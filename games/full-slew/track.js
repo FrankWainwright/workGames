@@ -35,8 +35,8 @@
   const CIRCUITS = {
     carousel: {
       id: 'carousel',
-      name: 'Carousel',
-      about: 'Wide, bright and quick. One loop, one leap, one hairpin.',
+      name: 'Meridian Bay',
+      about: 'A city on the water at dusk. Wide and quick: one loop, one leap, one hairpin.',
       start: [0, 190, 0],
       pieces: [
         { go: 520, pads: [[0.8, 0]] },
@@ -60,8 +60,8 @@
     },
     nightshift: {
       id: 'nightshift',
-      name: 'Nightshift',
-      about: 'Tight, twisting and dark. Two corkscrews, two leaps and hardly a straight.',
+      name: 'Farside',
+      about: 'A moon base under a planet. Tight: two corkscrews, two leaps, no rest.',
       start: [0, 150, 0],
       pieces: [
         { go: 420, pads: [[0.7, 0]] },
@@ -82,6 +82,28 @@
         { go: 240, pads: [[0.5, 0]] },
         { turn: 64, radius: 270, bank: 30 },
         { turn: -92, radius: 260, bank: 32, climb: 35 },
+        { home: true },
+      ],
+    },
+    infall: {
+      id: 'infall',
+      name: 'Infall',
+      about: 'A road coiled round a black hole. One long dive, one longer climb.',
+      start: [0, 640, 0],
+      pieces: [
+        { go: 400, pads: [[0.75, 0]] },
+        { turn: 200, radius: 410, bank: 44, climb: -150 },
+        { go: 170, pads: [[0.6, 0]] },
+        { leap: 0.17 },
+        { go: 130 },
+        { turn: -80, radius: 270, bank: 34, climb: -30 },
+        { roll: -1, over: 620, pads: [[0.05, 0]] },
+        { turn: 120, radius: 300, bank: 34 },
+        { go: 160 },
+        { loop: 128, shift: -60 },
+        { go: 170, pads: [[0.6, 0]] },
+        { turn: 430, radius: 300, bank: 46, climb: 190 },
+        { hill: 60, over: 540 },
         { home: true },
       ],
     },

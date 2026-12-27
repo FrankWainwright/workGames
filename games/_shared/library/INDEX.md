@@ -80,6 +80,7 @@ Every shape is centred on x and z and stands on y = 0, so stacking means adding 
 | `L.shapes.extrude([[x, y], …], depth, { side })` | Flat outline pushed out along z (concave works: arches, stars, letters) |
 | `L.shapes.tube(path, radius or fn(t), { sides, closed, caps })` | Tube along [x, y, z] points: branches, pipes, ropes, tails |
 | `L.shapes.loft(rings, { closed, caps, flat })` | Skin over rings of points: hulls, bodies |
+| `L.shapes.foil([{ from, to, thick }, …], { crease })` | Wing, fin or curved blade, from the front edge to the back edge of each station |
 | `L.shapes.plane(w, d, { segments, height: (x, z) => y, colour: c or fn })` | Ground or terrain patch |
 | `L.shapes.torus(R, r, { sides, rings })` | Ring lying flat |
 | `L.shapes.join(a, [b, t], …)` | Several meshes as one |
@@ -95,7 +96,7 @@ A mesh `m` has `m.pos`, `m.nor`, `m.col` (0 to 1), `m.uv` and `m.idx` as plain a
 | `m.add(other, t)` | Copy another mesh in, moved (parts and anchors too) |
 | `m.transform(t)` | Move, turn or scale it where it is |
 | `m.paint(c or fn(x, y, z, nx, ny, nz, old))` | Recolour corners: by height, by slope, by noise |
-| `m.flat()`, `m.smooth()` | Faceted (low-poly) or smooth normals |
+| `m.flat()`, `m.smooth()`, `m.crease(degrees)` | Faceted (low-poly) normals; smooth ones; smooth with crisp edges where faces meet at more than `degrees` (35) |
 | `m.bounds()`, `m.stand()` | `{ min, max, size }`; centre it and stand it on y = 0 |
 | `m.part(name, mesh, pivot)`, `m.anchor(name, point)` | A moving part (`m.parts`), a named point (`m.anchors`) |
 | `m.vert(x, y, z, nx, ny, nz, u, v, c)`, `m.tri(a, b, c)`, `m.quad(a, b, c, d)`, `m.clone()` | Building by hand (counter-clockwise from outside) |

@@ -188,6 +188,47 @@
       }
       return this;
     }
+    /**
+     * Smooth, but with crisp edges: faces that meet at more than `degrees` do not share a normal. Panels, hulls, blades.
+     * Triangles with no area go.
+     */
+    crease(degrees = 35) {
+      const { pos, uv, col, idx } = this;
+      const least = Math.cos((degrees * Math.PI) / 180);
+      const key = (v) => `${Math.round(pos[v * 3] * 1e4)},${Math.round(pos[v * 3 + 1] * 1e4)},${Math.round(pos[v * 3 + 2] * 1e4)}`;
+      const faces = [];
+      const round = new Map(); // the faces round each place
+      for (let i = 0; i < idx.length; i += 3) {
+        const n = faceNormal(pos, idx[i], idx[i + 1], idx[i + 2], false);
+        const l = Math.hypot(n[0], n[1], n[2]);
+        if (l < 1e-12) continue;
+        const face = { v: [idx[i], idx[i + 1], idx[i + 2]], n, unit: [n[0] / l, n[1] / l, n[2] / l] };
+        faces.push(face);
+        for (const v of face.v) {
+          const k = key(v);
+          if (round.has(k)) round.get(k).push(face);
+          else round.set(k, [face]);
+        }
+      }
+      const out = new Mesh();
+      const made = new Map();
+      for (const { v: corners, unit: u } of faces) {
+        const ids = corners.map((v) => {
+          const n = [0, 0, 0];
+          for (const f of round.get(key(v))) {
+            if (f.unit[0] * u[0] + f.unit[1] * u[1] + f.unit[2] * u[2] < least) continue;
+            for (let k = 0; k < 3; k++) n[k] += f.n[k];
+          }
+          const l = Math.hypot(n[0], n[1], n[2]) || 1;
+          const name = `${v},${n.map((a) => Math.round((a / l) * 1e3)).join()}`;
+          if (!made.has(name)) made.set(name, out.vert(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], n[0] / l, n[1] / l, n[2] / l, uv[v * 2], uv[v * 2 + 1], col.slice(v * 3, v * 3 + 3)));
+          return made.get(name);
+        });
+        out.tri(...ids);
+      }
+      for (const k of ['pos', 'nor', 'uv', 'col', 'idx']) this[k] = out[k];
+      return this;
+    }
     /** { min: [x, y, z], max, size } of the corners, parts included. */
     bounds() {
       const min = [Infinity, Infinity, Infinity];
@@ -610,6 +651,34 @@
   }
 
   /**
+   * A wing, fin or blade: stations is [{ from: [x, y, z] (front edge), to: [x, y, z] (back edge), thick }, …] from one tip
+   * to the other. Curved ones work too: every station stands across the way the blade runs. o: { colour, crease: 40 }.
+   */
+  function foil(stations, o = {}) {
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const n = stations.length;
+    const mid = stations.map(({ from, to }) => from.map((v, k) => (v + to[k]) / 2));
+    // Along the chord, and how much of the thickness is there.
+    const shape = [[0, 0.12], [0.16, 0.8], [0.42, 1], [0.78, 0.6], [1, 0.1]];
+    const rings = stations.map(({ from, to, thick }, i) => {
+      const run = sub(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)]);
+      const chord = sub(to, from);
+      const up = [run[1] * chord[2] - run[2] * chord[1], run[2] * chord[0] - run[0] * chord[2], run[0] * chord[1] - run[1] * chord[0]];
+      const l = Math.hypot(...up) || 1;
+      const at = ([t, k], side) => from.map((v, a) => v + chord[a] * t + (up[a] / l) * k * thick * 0.5 * side);
+      return [...shape.map((q) => at(q, 1)), ...shape.slice().reverse().map((q) => at(q, -1))];
+    });
+    const inside = loft(rings, o);
+    let volume = 0;
+    for (let i = 0; i < inside.idx.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => inside.pos.slice(inside.idx[i + k] * 3, inside.idx[i + k] * 3 + 3));
+      volume += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    const m = volume < 0 ? loft(rings.map((r) => r.slice().reverse()), o) : inside;
+    return m.crease(o.crease === undefined ? 40 : o.crease);
+  }
+
+  /**
    * Ground: a grid of w × d metres, centred, with height(x, z) giving y. o: { segments: 16 or [x, z], height, colour: a
    * colour or fn(x, y, z) → colour }. Its UVs are metres.
    */
@@ -662,5 +731,5 @@
     return m;
   }
 
-  L.shapes = { Mesh, mesh, matrix, triangulate, box, cylinder, cone, sphere, ico, rock, lathe, extrude, tube, loft, plane, torus, join };
+  L.shapes = { Mesh, mesh, matrix, triangulate, box, cylinder, cone, sphere, ico, rock, lathe, extrude, tube, loft, foil, plane, torus, join };
 })();

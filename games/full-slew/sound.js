@@ -6,7 +6,7 @@
 //   sound.hear(name, data);        // the player's events, from race.js
 //   sound.hush(); sound.close();
 //
-// Ball wheels do not squeal, they sing: sliding sounds like a finger on the rim of a glass, higher the wider the angle.
+// Lifters do not squeal, they sing: sliding sounds like a finger on the rim of a glass, higher the wider the angle.
 // Past the speed of sound the car leaves its own noise behind, so everything drops to a hum and rushing air.
 (() => {
   'use strict';
