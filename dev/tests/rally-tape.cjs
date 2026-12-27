@@ -2,7 +2,7 @@
 //   node dev/tests/rally-tape.cjs <file.zip or unpacked folder>            speed of the PC, does it replay, every big slide, every marked moment
 //   node dev/tests/rally-tape.cjs <file> from 12 to 15                     a line for every tenth of a second in between
 //   node dev/tests/rally-tape.cjs <file> what-if steering=full grip=lots   the same keys with other settings, slide by slide
-//        steering, feet, gears, brakes, grip, override (a surface), weather, or a number: hands.follow=0.3 spec.centre=600 surfaces.gravel.mu=0.6
+//        steering, wheel (slow, normal, fast), feet, gears, brakes, grip, override (a surface), weather, or a number: hands.follow=0.3 spec.centre=600 surfaces.gravel.mu=0.6
 //   node dev/tests/rally-tape.cjs <file> pictures <folder>                 only unpack the pictures
 // A what-if starts each piece where the recording has a new start, and the driver does not react to what now goes otherwise:
 // it says how the car answers the same keys, not how the lap would have gone.
@@ -89,6 +89,7 @@ function replay({ drive, frames }, { change = {}, seen } = {}) {
       car.grip = Rally.GRIPS[a.grip];
       Object.assign(driver, { steering: a.steering, feet: a.feet, gears: a.gears });
       Rally.thaw(car, driver, start.state);
+      if (Rally.WHEELS[a.wheel]) driver.speed = Rally.WHEELS[a.wheel].by; // a number, so the state brings its own
     }
     const raw = { steer: f.key_steer, throttle: f.key_gas, brake: f.key_brake, handbrake: f.key_handbrake, analog: !!f.pad };
     for (let i = 0; i < f.steps; i++) car.step(driver.step(raw));

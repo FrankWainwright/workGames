@@ -141,7 +141,7 @@ function watch(id, kmh, seconds, keys, o) {
   for (const id of ['tarmac', 'hardpack', 'gravel', 'snow', 'ice']) {
     const long = id === 'ice' ? 2 : 1; // everything takes longer on ice
     const pull = (t) => ({ steer: t > 0.2 && t < long ? 1 : 0, handbrake: t > 0.35 && t < long ? 1 : 0 });
-    const r = watch(id, 55, 6, pull);
+    const r = watch(id, 55, id === 'ice' ? 7.5 : 6, pull);
     const no = watch(id, 55, 6, (t) => ({ ...pull(t), handbrake: 0 }));
     assert(r.slide > no.slide + 8, `${id}: the handbrake should bring the tail round: ${no.slide.toFixed(0)}° without, ${r.slide.toFixed(0)}° with`);
     between(Math.abs(r.car.slide) * DEG, 0, 6, `${id}: hands off the keys after a handbrake turn, still sideways`);
@@ -156,8 +156,9 @@ function watch(id, kmh, seconds, keys, o) {
   assert(alone.worst > 60, `with no help at all it should spin, and only reached ${alone.worst.toFixed(0)}°`);
 }
 {
-  // With steering help on Some, which is how the game starts, a car that is sideways goes on turning when the key is let
-  // go, and does not come back by itself. Full does bring it back. Steering the other way catches it on both.
+  // With steering help on Some a car that is sideways goes on turning when the key is let go, and does not come back by
+  // itself. Full does bring it back, but at the speed of hands: stopping the turn at once is what felt like rails.
+  // Steering the other way catches it on both.
   const after = (id, kmh, steering, other, grip = 'real') => {
     const rig = B.setUp(id, { kmh, steering });
     rig.car.grip = Rally.GRIPS[grip];
@@ -189,7 +190,7 @@ function watch(id, kmh, seconds, keys, o) {
     const full = after(id, kmh, 'full');
     assert(some.soon > 0.6, `${id} at ${kmh}: a quarter of a second after the key is let go only ${(some.soon * 100).toFixed(0)}% of the turning is left`);
     assert(some.on > 4 && some.on > full.on + 6, `${id} at ${kmh}: the nose goes on for ${some.on.toFixed(0)}°, and for ${full.on.toFixed(0)}° with full help`);
-    assert(full.soon < 0.2, `${id} at ${kmh}: full help should stop the turn, and ${(full.soon * 100).toFixed(0)}% is left`);
+    assert(full.soon < 0.5 && full.end < 6, `${id} at ${kmh}: full help should stop the turn, and ${(full.soon * 100).toFixed(0)}% is left`);
     const caught = after(id, kmh, 'some', true);
     assert(caught.most < 60 && caught.past < caught.most / 2 && caught.end < 6, `${id} at ${kmh}: the other key should catch it: ${caught.most.toFixed(0)}° at most, ${caught.past.toFixed(0)}° past, ${caught.end.toFixed(0)}° at the end`);
     say(`${id} at ${kmh}: let go, and the nose goes on for ${some.on.toFixed(0)}° (${full.on.toFixed(0)}° on full help); caught with the other key at ${caught.most.toFixed(0)}°`);
@@ -207,6 +208,48 @@ function watch(id, kmh, seconds, keys, o) {
   const rig = B.setUp('gravel', { steering: 'some' });
   B.run(rig, 0.3, () => ({ steer: 1 }));
   assert(rig.driver.wheel > 0.1, `the wheel does not turn on the spot: ${rig.driver.wheel}`);
+}
+{
+  // The steering wheel on the keys: it has a place of its own, and a key turns it for as long as it is down.
+  const { HANDS, WHEELS } = Rally;
+  const press = (ms, kmh, options = {}, id = 'hardpack') => {
+    const rig = B.setUp(id, { kmh, steering: options.steering || 'off' });
+    rig.driver.speed = WHEELS[options.wheel || 'normal'].by;
+    const out = { most: 0, at: Infinity, home: Infinity, on: 0, back: 0 };
+    let last = 0;
+    B.run(rig, ms / 1000 + 1.5, (t) => ({ throttle: 0.35, steer: t < ms / 1000 ? 1 : 0 }), (t) => {
+      const { wheel } = rig.driver;
+      const part = t < ms / 1000 ? 'on' : 'back';
+      out[part] = Math.max(out[part], Math.abs(wheel - last) / Rally.DT);
+      last = wheel;
+      if (wheel > out.most + 1e-6) [out.most, out.at] = [wheel, t];
+      if (t > ms / 1000 && wheel < out.most * 0.1) out.home = Math.min(out.home, t - ms / 1000);
+    });
+    return out;
+  };
+  for (const steering of ['off', 'some', 'full']) for (const kmh of [50, 100]) {
+    // Half of all presses in the owner's recordings are shorter than 160 ms, so those have to be small and all different.
+    const [a, b, c] = [80, 160, 270].map((ms) => press(ms, kmh, { steering }).most);
+    assert(b > a * 1.6 && c > b * 1.35, `${steering} at ${kmh}: a longer press should turn the wheel further: ${[a, b, c].map((v) => (v * DEG).toFixed(1)).join(', ')}°`);
+    const long = press(1600, kmh, { steering });
+    assert(a < 0.45 * long.most, `${steering} at ${kmh}: a tap already turns the wheel ${(a * DEG).toFixed(1)}° of ${(long.most * DEG).toFixed(1)}°`);
+    if (steering === 'off') between(long.most, 0.59, 0.61, `without help a held key goes to full lock at ${kmh}`);
+    else assert(long.most < 0.45, `${steering} at ${kmh}: help should stop the wheel where the tyres hold best, and it went to ${(long.most * DEG).toFixed(0)}°`);
+    // Help adds nothing to a key that is held, and brings the wheel back no faster than the fastest hands.
+    assert(long.on < HANDS.turn * 1.05 && long.back < HANDS.rate, `${steering} at ${kmh}: the wheel moved at ${long.on.toFixed(1)} radians a second with the key down and ${long.back.toFixed(1)} on its way back`);
+  }
+  const lock = ['slow', 'normal', 'fast'].map((wheel) => press(2400, 50, { wheel }).at);
+  between(lock[1], 0.6, 0.95, 'seconds to full lock at 50 km/h');
+  assert(lock[0] > lock[1] * 1.3 && lock[1] > lock[2] * 1.3, `the wheel speeds should differ: ${lock.map((v) => v.toFixed(2)).join(', ')} s to full lock`);
+  between(press(2400, 50).home, 0.3, 1.2, 'seconds until the wheel is back from full lock');
+  assert(HANDS.turn > HANDS.fine, 'the wheel should turn slower at speed');
+  // A gamepad's stick is a place, so there the wheel goes where it points, as fast as hands can.
+  const pad = B.setUp('hardpack', { kmh: 50, steering: 'off' });
+  B.run(pad, 0.5, () => ({ analog: true, steer: 0.5, throttle: 0.3 }));
+  const half = pad.driver.wheel;
+  B.run(pad, 0.5, () => ({ analog: true, steer: 0.5, throttle: 0.3 }));
+  between(half / pad.driver.wheel, 0.9, 1.1, 'a stick held still holds the wheel still');
+  say(`the wheel follows the key: ${lock.map((v) => v.toFixed(2)).join(', ')} s to full lock on slow, normal and fast; short taps are small`);
 }
 say('lifting tightens the line, a flick turns in faster, the handbrake brings the tail round, slides can be held and caught');
 

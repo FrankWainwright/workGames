@@ -57,7 +57,7 @@ run('rally-tape', async (page, { shot }) => {
 
   await page.setViewportSize({ width: 560, height: 350 });
 
-  // ---- everything that breaks into a drive: a mark, a reset, other brakes, another road, a slider, gears by hand
+  // ---- everything that breaks into a drive: a mark, a reset, other brakes, another road, a slider, another steering wheel, gears by hand
   await drive(page, { throttle: 1 }, 2);
   await press(page, 'KeyF');
   await drive(page, { throttle: 0.713, steer: -0.381, analog: true }, 0.8);
@@ -66,6 +66,7 @@ run('rally-tape', async (page, { shot }) => {
   await drive(page, { throttle: 1, steer: -1 }, 0.8);
   await press(page, 'KeyG');
   await press(page, 'KeyB');
+  await press(page, 'KeyJ');
   await drive(page, { brake: 1, steer: 1 }, 0.7);
   await press(page, 'Digit4');
   await drive(page, { throttle: 1 }, 1);
@@ -130,6 +131,9 @@ run('rally-tape', async (page, { shot }) => {
   replay(tape, { change: { grip: 'lots' }, seen: (f, car) => (far = Math.max(far, Math.hypot(car.x - f.x, car.z - f.z))) });
   assert(far > 0.3, `with other grip it goes ${far.toFixed(2)} m elsewhere`);
   replay(tape, { change: { 'surfaces.gravel.mu': 0.9 } });
+  far = 0;
+  replay(tape, { change: { wheel: 'slow' }, seen: (f, car) => (far = Math.max(far, Math.hypot(car.x - f.x, car.z - f.z))) });
+  assert(far > 0.3, `with a slower steering wheel it goes ${far.toFixed(2)} m elsewhere`);
   assert.throws(() => replay(tape, { change: { 'spec.nothing': 1 } }), /no such number/);
   for (const args of [[], ['from', '2', 'to', '3'], ['what-if', 'steering=full']]) assert(execFileSync(process.execPath, [path.join(__dirname, 'rally-tape.cjs'), to, ...args]).length > 200, `the reader has nothing to say: ${args}`);
 
