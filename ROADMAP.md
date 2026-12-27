@@ -19,10 +19,12 @@ Decided by the owner:
 - She is only seen when riding. In the yard the player looks through her eyes.
 - Keyboard for riding, mouse for the yard. A phone is a bonus, not a target; the ring has simple touch controls.
 - Riding matters most, so the first trail comes right after the yard.
+- The steering feels good, but following a set path all the time feels restrictive. So there is open country to ride in, loosely after Cannock Chase.
+- Brushing, a farrier and adopting horses are wanted.
 
 ### How it fits together
 
-A day is about 5 minutes: pick three jobs out of those on offer. Each job is a mini-game of 1 to 3 minutes. Every third day is a show, which uses what the jobs built up. Two shows make a year, so a foal can be ridden after about two hours of play. The numbers are set with a scripted player in Node (`dev/tests/hock-yard.cjs`): a poor rider opens the last show after about 50 days, a fair one after 11, and a fair one wins it about once in 75 days.
+A day is about 5 minutes: pick three jobs. All of them are on offer every day, under Riding and Care. Each job is a mini-game of 1 to 3 minutes. Every third day is a show, which uses what the jobs built up. Two shows make a year, so a foal can be ridden after about two hours of play. The numbers are set with a scripted player in Node (`dev/tests/hock-yard.cjs`): a poor rider opens the last show after about 50 days, a fair one after 11, and a fair one wins it about once in 75 days.
 
 Each horse carries four things a player can change. Every one has to be felt in the saddle, not only read off a bar:
 
@@ -31,7 +33,10 @@ Each horse carries four things a player can change. Every one has to be felt in 
 | Trust | Grooming, a foal's early days | Fewer refusals, and a horse that settles sooner |
 | Schooling | Training, riding to music | Tighter turns, and how far it can stretch or shorten a stride to meet a fence |
 | Fitness | Riding out, jumping | It keeps its speed and its jump to the end of the course |
-| Shine | Grooming. Fades in a few days | Marks for turnout at shows |
+| Shine | Grooming, combing. Fades in a few days | Marks for turnout at shows |
+| Feet | The farrier. Shoes wear with every ride | Every ride teaches it up to 12% more, or less |
+
+Hair tangles too, faster in the field and in the woods. It has no bar: it shows in the job's line, on the horse while it is combed, and to the judge of a turnout class.
 
 What a horse is born with comes from its parents: coat, how high it can jump, how fast it is, how bold it is.
 
@@ -43,6 +48,8 @@ What a horse is born with comes from its parents: coat, how high it can jump, ho
 | Show jumping | Choose the line and the pace; the horse does as much of the rest as its schooling allows | Jumping, refusing | Fences with poles that fall, a jump that can go wrong |
 | Breeding | Pick a pair, read the odds, raise the foal | Genetics, foals, growing up | Inherited talent, a page for the pair |
 | Grooming | Brush off mud and find the spots it likes, by watching its ears | The horse, moving ears | Mud that brushes off, brushes |
+| Mane and tail | Comb out burrs and knots, from the tips up, without pulling | Hair that moves | Knots, a comb |
+| The farrier | Clean a foot, rasp it, shape a hot shoe, nail it on | Hooves | A foot from below, an anvil, tools |
 | A foal's trust | Come closer while it is calm, stop when it tenses | Foals, moving ears, grazing | Stepping back, sniffing a hand |
 | Design a course | Lay out fences, ride it, copy a code to share it | The jumping | An editor seen from above, codes |
 | Ride to music | Change pace and turn on the beat. The tune is written to fit the horse's stride, not the other way round | Exact stride times, hoof beats | Tunes made in code |
@@ -53,7 +60,7 @@ Shows are not a ninth mini-game. A show is a day of two or three of these under 
 ### Rules for keeping it good
 
 - Riding comes first. If the ring is not fun by itself, stop there and fix it, because everything else rests on it.
-- No chores: no mucking out, feed bills, hoof picking or lunging. Players of horse games complain about these most.
+- No chores: no mucking out, feed bills or lunging. Cleaning a foot is only ever the first quarter of a visit from the farrier. Players of horse games complain about these most.
 - A job is never compulsory, and never the same twice in a row: a new pattern, a different coat of mud, another mood.
 - Grooming a well-kept horse takes less time, not more.
 - There is no money. Rosettes open bigger shows, more stalls (3 at first, 6 at most) and new tack colours.
@@ -66,7 +73,7 @@ Each step can be played when it is done.
 
 - [x] 0. Try `dev/viewer/horse.html` on a real machine. The owner says it runs well, even on a phone.
 - [x] 1. The ring: a sandy school with letters, steering, five gaits and longer or steadier strides, three cameras, and tests in three grades, made fresh each time out of eight figures and marked out of 10. Three horses for now (green Bracken, steady Pewter, wise Honey). Schooling can be felt, and good tests raise it.
-  - [ ] Nobody has said yet whether the steering feels right, and whether following a line is fun or homework. Everything ridden rests on this.
+  - [x] The owner says it feels good.
 - [x] 2. Show jumping: seven kinds of fence with poles that fall, faults, time, and six courses from 0.55 to 1.3 m (`makeCourse` makes any number more). The player steers and sets the stride; marks on the sand show where the strides will fall. How a jump goes follows from stride, pace, angle and what the horse can do, with only a little luck. Numbers checked with a scripted rider: a good one goes clear round the small courses on any horse, and needs a schooled horse for the big ones.
 - [x] 3. The yard: days, jobs, three horses, saving, four levels of show against five rivals, rosettes that open stalls and tack colours, retiring to the field. The ring and the courses are still there as Practice, which changes nothing in the yard. Rivals ease off a little each time a level is too much for the player.
 - [x] 4. Riding out: Withy Brook, a trail of 550 m and about two minutes, with five logs, a brook to ford and five things to spot out of twelve, kept in a notebook. Shy animals run from a canter. A horse that trusts its rider walks straight into the water, and one that stops at a log walks round it, so nobody is ever stuck.
@@ -77,6 +84,10 @@ Each step can be played when it is done.
 - [x] 9. Ride to music: a tune is written for each horse at the pace of its own strides, so its hooves land on the beat (within a few thousandths of a second, tested). The horse finds its way by itself; the player asks for every change of pace, turn, stretch and change of leg on the beat, read off a strip along the foot of the screen, so it works with the sound off too. Ride well and more of the band joins in. Three levels, a different ride and tune each time. It is a job of the yard, and a class at every other show from the second level up, where the schooling test would be. It learns how late a player's keyboard and screen always are and does not count that.
   - [ ] The owner listens to it. The tunes were checked by measuring them (in key, no clipping, loud where small speakers can play), not by ear.
 - [x] 10. More trails: Skylark Down (770 m, high and open: walls and straw bales, room to gallop, no water) opens at 2 rosettes and Tern Strand (650 m: through the dunes, along the beach, a canter in the shallows) at 6. All three can be ridden in Practice from the start. There are 27 things to spot between them, and picking a trail in the yard says how many of its sights are still missing from the notebook.
+- [x] 11. The Chase: open country, 1440 by 1200 m, loosely after Cannock Chase and not to scale. 21 km of tracks with 57 crossings, about 16,000 trees (pine, birch, old oaks), heath, bracken and open fields, deer, 16 places to find, 24 lost shoes and 79 things to jump. There is no path to follow and nothing to finish: ride anywhere, look at the map, come home when you like. Wood too thick to ride through turns the horse aside.
+- [x] 12. Mane and tail, and the farrier: two more jobs by hand, about a minute each for a scripted player. All three can be practised, and a turnout class has time for the brush and the comb.
+- [x] 13. Horses to adopt: eight on the list, made up afresh for every yard, one or two new ones every day, each with a past that shows in its numbers. It costs nothing but room, one horse a day.
+- [ ] The owner plays 11 to 13 on a real machine. The Chase draws far more than anything before it, and its speed has only been measured without a graphics chip.
 
 Ideas for later, not agreed: rivals who ride the same horses each year, classes for youngsters led in hand, cross-country (after riding out), other light than evening, a second outfit.
 
