@@ -238,6 +238,26 @@
         G.begin('trust', { foal: as(x), other: other && as(other), seed: yard.seed + yard.day * 37 + yard.done.length }, job);
       },
     };
+    JOBS.lead = {
+      line: (x) => (x.led ? `${H.Leading.thingsFor(x.led)} things to walk up to today` : Yard.WORK.lead.line),
+      go: (x, job) => G.begin('lead', { horse: { ...x, bold: x.talent.bold, age: Yard.ageOf(x, yard.day), coat: coat(x) }, seed: yard.seed + yard.day * 41 + yard.done.length }, job),
+    };
+    const trained = (x) => H.Tricks.LIST.filter((t) => Yard.knows(x, t.id));
+    const pupil = (x) => ({ horse: { ...x, age: Yard.ageOf(x, yard.day), coat: coat(x) }, seed: yard.seed + yard.day * 43 + yard.done.length, yard: true });
+    JOBS.tricks = {
+      line: (x) => {
+        const next = H.Tricks.LIST.find((t) => !Yard.knows(x, t.id));
+        const how = next && x.tricks && x.tricks[next.id];
+        return next ? `${how ? `It half knows how to ${next.id}` : `Next: ${next.name.toLowerCase()}`}. ${next.what}` : Yard.WORK.tricks.line;
+      },
+      go: (x, job) => G.begin('tricks', pupil(x), job),
+    };
+    // what it knows it does for the asking, any day, for nothing
+    const asks = (x) => {
+      if (!trained(x).length || Yard.ageOf(x, yard.day) < 2) return [];
+      const back = { label: 'Back to the yard', onClick: () => open(x.id) };
+      return [[`Ask ${x.name} to ${trained(x).map((t) => t.id).join(' or ')}`, () => G.begin('tricks', { ...pupil(x), show: true }, { horse: x, kind: 'day', title: `Tricks, ${x.name}`, leave: { label: back.label, go: back.onClick }, done: () => ({ button: back }) })]];
+    };
     /** A groom is over: what came of it. */
     function groomed(x, result) {
       if (result.likes) x.likes = result.likes;
@@ -268,10 +288,17 @@
       const kind = page.kindOf;
       const shown = all.some((id) => kind(id) === hands) ? hands : 'ride';
       const tab = (id, name) => h('button', { type: 'button', class: 'hh-tab', 'aria-pressed': String(shown === id), onclick: () => ((hands = id), draw()) }, name);
-      return h('div', {}, !field && h('div', { class: 'hh-tabs' }, tab('ride', 'Riding'), tab('care', 'Care'), all.some((id) => kind(id) === 'teach') && tab('teach', 'Teaching')), h('div', { class: 'hh-jobs' }, all.filter((id) => field || kind(id) === shown).map((id) => {
+      if (field) {
+        // what does not suit this horse is one line, instead of a wall of buttons
+        const can = all.filter((id) => !Yard.WORK[id].who(who, yard)).sort((a, b) => (kind(b) === 'teach') - (kind(a) === 'teach'));
+        const not = all.filter((id) => !can.includes(id)).map((id) => Yard.WORK[id].name.toLowerCase());
+        return h('div', {}, h('div', { class: 'hh-jobs' }, can.map(one)), not.length > 0 && h('p', { class: 'hh-soft' }, `Not for ${who.name} now: ${not.join(', ')}`));
+      }
+      return h('div', {}, h('div', { class: 'hh-tabs' }, tab('ride', 'Riding'), tab('care', 'Care'), all.some((id) => kind(id) === 'teach') && tab('teach', 'Teaching')), h('div', { class: 'hh-jobs' }, all.filter((id) => kind(id) === shown).map(one)));
+      function one(id) {
         const why = Yard.cannot(yard, who, id);
         return h('button', { type: 'button', class: 'hh-job', disabled: !!why, onclick: () => JOBS[id].go(who, work(who, id)) }, h('strong', {}, Yard.WORK[id].name), h('em', {}, why || (Yard.isFree(yard, id) ? `${Yard.WORK[id].what}. Free` : Yard.WORK[id].what)), h('span', {}, JOBS[id].line(who)));
-      })));
+      }
     }
     let hands = 'ride'; // which jobs are shown: 'ride' from the saddle, 'care' with a brush, 'teach'
     let level = 0; // the show picked
@@ -317,6 +344,7 @@
           show && !able && h('p', { class: 'hh-news' }, `${Yard.cannotShow(yard, who)}. Pick another horse to take to the show.`),
           show ? shows() : s === 'working' ? jobs() : h('div', { class: 'hh-idle' }, h('p', {}, idleLine(who, s)), ...PANELS.map((f) => f(who, s)).filter(Boolean), jobs(true)),
           h('div', { class: 'hh-links' }, [
+            ...asks(who),
             ...LINKS.flatMap((f) => f(who, s)),
             ...(!show && s === 'working' && age >= Yard.REST ? [[`Retire ${who.name} to the field`, () => retire(who)]] : []),
           ].map(([label, go]) => h('button', { type: 'button', class: 'hh-link', onclick: go }, label))),

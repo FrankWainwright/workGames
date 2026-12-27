@@ -108,14 +108,25 @@
       who: (h, yard) => (ageOf(h, yard.day) >= GROWN ? `${h.name} knows you by now` : ''),
       open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), young: true,
     },
+    lead: {
+      name: 'Lead it out', what: 'Courage, a head start', care: true, teach: true, line: 'On foot, past things that flap. Steady it before it has had enough',
+      who: (h, yard) => (ageOf(h, yard.day) >= GROWN ? `${h.name} is ridden past worse than this` : ageOf(h, yard.day) < 1 ? `${h.name} stays by its mother until it is one` : ''),
+      open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), young: true,
+    },
+    tricks: {
+      name: 'Teach a trick', what: 'Trust, a trick', care: true, teach: true, line: 'To bow, to spin, to rear. Say yes at the right moment',
+      who: (h, yard) => (ageOf(h, yard.day) < 2 ? `${h.name} is still finding out what its legs do` : ['bow', 'spin', 'rear'].every((t) => knows(h, t)) ? `${h.name} knows every trick there is` : ''),
+    },
   };
+  /** Whether it has learnt a trick for good. */
+  const knows = (h, trick) => !!h.tricks && h.tricks[trick] >= 1;
   const grow = (h, what, by, most = 1) => {
     const from = h[what];
     h[what] = clamp(from + by * Math.max(0, most * 1.05 - from), 0, Math.max(from, most));
     return { what, from, to: h[what] };
   };
-  /** Do a job with a horse. quality: how well it went, 0 to 1. mud, tangle: how much is left. clip: the pattern. Returns what changed. */
-  function train(h, job, quality, day = 0, { mud, tangle, clip } = {}) {
+  /** Do a job with a horse. quality: how well it went, 0 to 1. mud, tangle: how much is left. clip: the pattern. trick, known: what it was taught, and how well it knows it. Returns what changed. */
+  function train(h, job, quality, day = 0, { mud, tangle, clip, trick, known } = {}) {
     const q = clamp(quality);
     const fit = fittest(ageOf(h, day));
     const sound = lerp(0.88, 1.12, h.feet) * lerp(1, 1.1, h.fed || 0); // and one with good shoes and a good breakfast gets more out of a ride
@@ -156,6 +167,16 @@
         return [grow(h, 'trust', 0.04 * q)];
       },
       trust: () => [grow(h, 'trust', 0.2 * q)],
+      lead: () => {
+        // what it has walked past on a rope it will canter past later on, and it starts under the saddle with a little in hand
+        h.led = clamp((h.led || 0) + 0.2 * q);
+        h.talent.bold = Math.max(h.talent.bold, Math.min(0.85, h.talent.bold + 0.035 * q));
+        return [grow(h, 'trust', 0.07 * q), grow(h, 'schooling', 0.05 * q, 0.3)];
+      },
+      tricks: () => {
+        if (trick) h.tricks = { ...h.tricks, [trick]: known };
+        return [grow(h, 'trust', 0.05 * q)];
+      },
     }[job]();
     if (!WORK[job].who) {
       // work leaves its mark on a coat
@@ -175,8 +196,8 @@
     h.shine = Math.max(from, lerp(from, 1, 0.82 * q));
     return { what: 'shine', from, to: h.shine };
   }
-  /** What the judge of a turnout class sees, 0 to 100. A clip counts for as long as it can be seen, if the day is given. */
-  const turnout = (h, day) => Math.round(clamp(56 + 48 * h.shine - 42 * h.mud - 9 * (h.tangle || 0) + 7 * (h.plait || 0) + (day && h.clip ? 3 * h.clip.q * shortOf(h, day) : 0), 20, 100));
+  /** What the judge of a turnout class sees, 0 to 100. A clip counts for as long as it can be seen, if the day is given; a bow always charms. */
+  const turnout = (h, day) => Math.round(clamp(56 + 48 * h.shine - 42 * h.mud - 9 * (h.tangle || 0) + 7 * (h.plait || 0) + (knows(h, 'bow') ? 2 : 0) + (day && h.clip ? 3 * h.clip.q * shortOf(h, day) : 0), 20, 100));
   /** How the horse looks today: the same all day, but for what is brushed off. See coatOf in groom.js. */
   const coat = (h, day) => ({ mud: h.mud, shine: h.shine, seed: h.seed * 13 + day, plait: h.plait || 0, clip: shortOf(h, day) > 0 ? { mask: h.clip.mask, short: shortOf(h, day) } : null });
   /** The score of a schooling test, 0 to 100, as a quality. */
@@ -386,7 +407,7 @@
 
   H.Yard = {
     YEAR, SHOW, JOBS, GROWN, REST, OLD, WORK, LEVEL, CLASS, classesOf, RIVALS, TACK, PAR, NIGHT, NAMES, STALL_AT,
-    open, fresh, make, train, quality, turnout, coat, shortOf, KNOTTY, gradeFor, levelFor, offers, cannot, cannotShow, left, isFree, isShow, endDay, grow, ageOf, stageOf, sexOf, ageText, paceOf, rosettes, stalls, trails, inStalls,
+    open, fresh, make, train, quality, turnout, coat, shortOf, KNOTTY, gradeFor, levelFor, offers, cannot, cannotShow, left, isFree, isShow, knows, endDay, grow, ageOf, stageOf, sexOf, ageText, paceOf, rosettes, stalls, trails, inStalls,
     LEVELS: Object.keys(LEVEL).map(Number), START, show, judged, settle, rank, rivalsIn, nameFor, morning,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = H;

@@ -291,6 +291,56 @@ const open = async (page) => {
         }
       }
     };
+    /** Lead the horse up to so many things: straight there, stopping when it is unsure. Keys, as a player would. */
+    window.leadOn = (many = 9, secs = 230) => {
+      const { play } = G;
+      const { s } = play;
+      const { near, Leading } = G.H;
+      const down = {};
+      const hold = (code, on) => {
+        if (!!down[code] === !!on) return;
+        window.dispatchEvent(new KeyboardEvent((down[code] = !!on) ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
+      };
+      let [goal, lined, wait, stroke] = [null, false, 0, 0];
+      for (let n = 0; n < secs * 60 && s.met < many && !s.over && G.mode === 'ride'; n++) {
+        const { x, z, heading } = G.view.horse.at;
+        if (!goal || goal.done) (goal = s.things.filter((t) => !t.done).sort((a, b) => a.gap - b.gap)[0]), (lined = false);
+        if (!goal) {
+          G.step(1 / 60, false);
+          continue;
+        }
+        const [a] = Leading.local(goal, x, z);
+        const [side, c, m] = [a > 0 ? 1 : -1, Math.cos(goal.turn), Math.sin(goal.turn)];
+        const through = goal.how === 'through';
+        const front = { x: goal.x + c * 4 * side, z: goal.z - m * 4 * side };
+        if (Math.hypot(front.x - x, front.z - z) < 1.3) lined = true;
+        const to = !(through || goal.id === 'sheet') ? goal : !lined ? front : through ? { x: goal.x - c * side * 3, z: goal.z + m * side * 3 } : goal;
+        const q = near(Math.atan2(-(to.z - z), to.x - x) - heading);
+        if (s.fear > 0.32 || (s.wind > 0 && s.minds && s.minds.flaps)) wait = 0.5;
+        const still = (wait -= 1 / 60) > 0 || s.sniffs;
+        stroke = still ? stroke + 1 / 60 : 0;
+        if (stroke > 3.2) stroke = 0;
+        hold('Space', still && stroke < 2.8);
+        hold('ArrowUp', !still);
+        hold('ArrowLeft', !still && !s.round && q > 0.07);
+        hold('ArrowRight', !still && !s.round && q < -0.07);
+        G.step(1 / 60, false);
+      }
+      for (const code of Object.keys(down)) hold(code, false);
+      return s.met;
+    };
+    /** Teach a trick: yes to the good tries only, at their deepest point. Until it knows so much, or the lesson ends. */
+    window.teachOn = (upTo = 2) => {
+      const { play } = G;
+      const { s } = play;
+      let of = null;
+      for (let n = 0; n < 200 * 60 && !s.over && s.known < upTo && G.mode === 'ride'; n++) {
+        const o = s.offer;
+        if (o && o !== of && o.right && o.part === 'top' && s.depth >= s.mark - 0.03) (of = o), tap('Space');
+        G.step(1 / 60, false);
+      }
+      return s.known;
+    };
     window.shoeOn = (upTo = 'done') => {
       const { play } = G;
       const { s } = play;

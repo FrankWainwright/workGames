@@ -162,6 +162,38 @@ for (const age of [0.5, 1, 4]) {
 }
 console.log('grazing, hair and tack');
 
+// ---- tricks: hooves stay down, the knee does not go into the ground, and it ends where it began
+for (const age of [0, 0.5, 1, 2, 4]) for (const name of ['bow', 'rear', 'paw']) for (const deep of [0.3, 1]) {
+  const what = `${name} (${deep}) at ${age} years`;
+  let began = 0;
+  let [nose, knee, high] = [9, 9, 0];
+  const r = ride(age, 7, {
+    from: 0.5,
+    each: (h, t) => t > 0.5 && !began && ((began = t), assert(h.trick(name, { deep, hold: 0.6 }), what), assert(!h.trick('bow'), 'one at a time')),
+    watch: (h, rig) => {
+      nose = Math.min(nose, rig.carry('head', new THREE.Vector3(...rig.anchors.muzzle)).y);
+      knee = Math.min(knee, rig.at.cannonR.y, rig.at.cannonL.y);
+      high = Math.max(high, rig.at.head.y);
+    },
+  });
+  under(r.short, 0.004, `${what}: legs too short`);
+  under(r.sink, 0.004, `${what}: sinks`);
+  under(r.slip, 0.004, `${what}: hooves slide`);
+  under(-r.low, 0.006, `${what}: hooves in the ground`);
+  assert(knee > 0.04, `${what}: a knee ${knee.toFixed(3)} m above the ground`);
+  const k = rigOf(age).frame.height / 1.6;
+  if (deep === 1 && name === 'bow' && age >= 1) assert(nose < 0.75 * k && knee < 0.16, `${what}: right down, nose at ${nose.toFixed(2)}`);
+  if (deep === 1 && name === 'rear' && age >= 1) assert(high > 2.3 * k, `${what}: right up, head at ${high.toFixed(2)}`);
+  assert(r.horse.doing === 'halt' && !r.horse.showing, `${what}: and then it stands`);
+  assert.deepStrictEqual(r.events.filter((e) => e.type === 'trick').map((e) => e.part), ['hold', 'end'], what);
+  assert(Math.hypot(r.horse.at.x, r.horse.at.z) < 0.01, `${what}: on the same spot`);
+}
+{
+  const { horse } = ride(4, 3, { each: (h) => (h.ask.speed = 3) });
+  assert(!horse.trick('bow'), 'not while it is on the move');
+}
+console.log('bows, rears and paws');
+
 // ---- coats
 let seed = 11;
 const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
