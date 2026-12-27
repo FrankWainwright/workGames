@@ -21,19 +21,20 @@ WorkGames.registerGame('rally', {
     if (signal.aborted) return undefined;
     const THREE = window.THREE;
     const { Rally } = globalThis;
-    const { SURFACES, IN_RAIN, PICK, STAGES, WEATHER, BRAKES, GRIPS, DT } = Rally;
+    const { SURFACES, IN_RAIN, PICK, STAGES, WEATHER, BRAKES, GRIPS, WHEELS, DT } = Rally;
     const DEBUG = /[?&]debug\b/.test(location.search);
     const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 
     // ================================================================ choices
     const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const prefs = {
-      road: 'loop', surface: 'hardpack', weather: 'clear', paint: 'works', picture: null, steering: 'full', feet: 'full', brakes: 'strong', grip: 'more', gears: 'auto', camera: 'chase', units: 'km/h', sound: 'off', panel: false,
+      road: 'loop', surface: 'hardpack', weather: 'clear', paint: 'works', picture: null, steering: 'full', feet: 'full', wheel: 'normal', brakes: 'strong', grip: 'more', gears: 'auto', camera: 'chase', units: 'km/h', sound: 'off', panel: false,
       ...storage.get('prefs', {}),
     };
     if (!STAGES[prefs.road]) prefs.road = 'loop';
     if (!BRAKES[prefs.brakes]) prefs.brakes = 'strong';
     if (!GRIPS[prefs.grip]) prefs.grip = 'more';
+    if (!WHEELS[prefs.wheel]) prefs.wheel = 'normal';
     if (!WEATHER[prefs.weather]) prefs.weather = 'clear';
     if (prefs.surface !== 'built' && !PICK.includes(prefs.surface)) prefs.surface = 'hardpack';
     const keep = () => storage.set('prefs', prefs);
@@ -155,13 +156,13 @@ WorkGames.registerGame('rally', {
     car.obstacles = (x, z) => stage.obstacles(x, z);
     car.brakes = BRAKES[prefs.brakes];
     car.grip = GRIPS[prefs.grip];
-    const driver = Rally.makeDriver(car, { steering: prefs.steering, feet: prefs.feet, gears: prefs.gears });
+    const driver = Rally.makeDriver(car, { steering: prefs.steering, feet: prefs.feet, gears: prefs.gears, speed: WHEELS[prefs.wheel].by });
     const record = Rally.makeRecorder(car, (i) => (i >= 0 && stage.within[i] >= 0 ? stage.sections[stage.within[i]].id : null));
     const panel = Rally.makePanel(container, { car, record, signal, storage, onChange: () => (run.counts = false) });
 
     const tape = Rally.makeTape({
       canvas, car, driver,
-      about: () => ({ road: stage.id, override: stage.override, weather: stage.weather, picture, brakes: prefs.brakes, grip: prefs.grip, steering: driver.steering, feet: driver.feet, gears: driver.gears, camera: view.camera, scale: view.scale, tune: JSON.parse(JSON.stringify(panel.tune)) }),
+      about: () => ({ road: stage.id, override: stage.override, weather: stage.weather, picture, brakes: prefs.brakes, grip: prefs.grip, steering: driver.steering, wheel: prefs.wheel, feet: driver.feet, gears: driver.gears, camera: view.camera, scale: view.scale, tune: JSON.parse(JSON.stringify(panel.tune)) }),
       gpu: () => gpu,
     });
 
@@ -240,6 +241,13 @@ WorkGames.registerGame('rally', {
       tell(what === 'grip' ? `Grip: ${name.toLowerCase()}, ${about}` : `${name} brakes: ${about}`, 2600);
     }
 
+    /** How fast the steering wheel turns on the keys. It changes no rules, so times stay what they are. */
+    function wheel(id) {
+      prefs.wheel = id;
+      keep();
+      driver.speed = WHEELS[id].by;
+    }
+
     /** To the start line, standing. */
     function toStart() {
       const p = stage.at(stage.closed ? -12 : 14);
@@ -304,7 +312,7 @@ WorkGames.registerGame('rally', {
       overlay.show({
         kicker: 'Early build',
         title: 'In Progress Rally Game',
-        text: 'One car, eight kinds of ground. Arrows or WASD to drive, Space for the handbrake, B for other brakes, H for more or less grip, N for the weather, and 1 to 8 change the road while you drive. P shows all the keys.',
+        text: 'One car, eight kinds of ground. Arrows or WASD to drive, Space for the handbrake, B for other brakes, H for more or less grip, J for a slower or faster steering wheel, N for the weather, and 1 to 8 change the road while you drive. P shows all the keys.',
         options: [
           {
             id: 'road', label: 'Road', value: prefs.road,
@@ -363,9 +371,10 @@ WorkGames.registerGame('rally', {
       const help = [['full', 'Full'], ['some', 'Some'], ['off', 'Off']];
       overlay.show({
         title: 'Settings',
-        text: 'Steering help on Full straightens every slide for you. On Some the car goes on turning when you let go, and you catch it with the other key. Off is meant for a gamepad: on the keys the car will spin.',
+        text: 'Hold a key to turn the wheel further. Help stops it where the tyres grip best. Full also catches big slides; on Some you do that, with the other key.',
         options: [
           pick('steering', 'Steering help', help, (v) => (driver.steering = v)),
+          pick('wheel', 'Wheel speed (J)', Object.entries(WHEELS).map(([id, w]) => [id, w.name]), wheel),
           pick('feet', 'Pedal help', help, (v) => (driver.feet = v)),
           pick('gears', 'Gears', [['auto', 'Automatic'], ['manual', 'Manual (Q and E)']], (v) => (driver.gears = v)),
           pick('camera', 'Camera (C)', [['chase', 'Behind'], ['far', 'Further back'], ['bonnet', 'Bonnet']], (v) => {
@@ -593,7 +602,11 @@ WorkGames.registerGame('rally', {
       if (c === 'KeyC') nextCamera();
       else if (c === 'KeyB') next('brakes');
       else if (c === 'KeyH') next('grip');
-      else if (c === 'KeyN') nextWeather();
+      else if (c === 'KeyJ') {
+        const all = Object.keys(WHEELS);
+        wheel(all[(all.indexOf(prefs.wheel) + 1) % all.length]);
+        tell(`${WHEELS[prefs.wheel].name} steering wheel: ${WHEELS[prefs.wheel].about}`, 2600);
+      } else if (c === 'KeyN') nextWeather();
       else if (c === 'KeyM') {
         prefs.sound = prefs.sound === 'on' ? 'off' : 'on';
         keep();
