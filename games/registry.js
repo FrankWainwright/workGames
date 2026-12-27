@@ -49,7 +49,7 @@ WorkGames.games = [
     id: 'hock-and-hoof',
     title: 'Hock and Hoof',
     description:
-      'Run a small yard, one long summer evening after another. Three jobs a day: school a horse in the ring, jump a course, ride to a tune written for its stride, brush off the mud, make friends with a nervous foal, or ride out through the woods, over the down and along the beach. Every third day is a show, and rosettes open more stalls, trails and tack. Breed your own foals and collect their colours. Each horse answers in its own way: green Bracken drifts and dawdles, wise old Honey turns on a sixpence. Nobody fails and nothing goes wrong for long.',
+      'Run a small yard, one long summer evening after another. Three jobs a day: school a horse in the ring, jump a course, ride to a tune written for its stride, brush off the mud, comb out the burrs, shoe a foot with the farrier, make friends with a nervous foal, or ride out. The Chase is open country with 21 km of tracks through heath, pine woods and old oaks, and no path you have to follow. Every third day is a show, and rosettes open more stalls, trails and tack. Adopt horses that need a home, breed your own foals and collect their colours. Each horse answers in its own way: green Bracken drifts and dawdles, wise old Honey turns on a sixpence. Nobody fails and nothing goes wrong for long.',
     genre: 'arcade',
     tags: ['Horses', 'Riding', 'Breeding', '3D'],
     players: '1 Player',

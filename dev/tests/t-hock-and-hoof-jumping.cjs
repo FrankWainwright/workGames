@@ -57,8 +57,11 @@ run('hock-jump', async (page, { shot }) => {
   const rough = await page.evaluate(() => {
     G.prefs.horse = 'bracken';
     G.prefs.course = 4;
-    G.begin('jump');
-    jumpOn(75, null, true);
+    // one bad round in forty is a lucky one, so there are three goes at it
+    for (let i = 0; i < 3 && !(i && G.round.faults >= 8); i++) {
+      G.begin('jump');
+      jumpOn(75, null, true);
+    }
     return { faults: G.round.faults, mode: G.mode };
   });
   assert(rough.faults >= 8 && rough.mode === 'ride', JSON.stringify(rough));

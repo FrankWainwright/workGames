@@ -763,6 +763,7 @@
             o.copy(x);
             const gust = 1 + 0.45 * Math.sin(time * 5.1 + gd.phase + f * 2.2) + 0.25 * Math.sin(time * 9.7 + gd.phase * 2.3);
             const k = drag * dt * dt;
+            if (gd.pull) x.addScaledVector(gd.pull, f * dt * dt);
             x.x += vx + wind.x * gust * k * (0.35 + f);
             x.y += vy + (wind.y * gust + wind.length() * 0.35 * Math.sin(time * 7 + gd.phase * 1.7 + f * 4)) * k * (0.35 + f) - 9.8 * dt * dt * 1.1;
             x.z += vz + (wind.z + wind.length() * 0.3 * Math.sin(time * 6.3 + gd.phase * 3.1 + f * 3)) * k * (0.35 + f);
@@ -868,8 +869,23 @@
             oy /= l;
             oz /= l;
             const sx = ty * oz - tz * oy, sy = tz * ox - tx * oz, sz = tx * oy - ty * ox;
-            const side = form[q * 6 + 1] + Math.sin(form[q * 6 + 3] + time * 1.5) * form[q * 6 + 2];
-            const up = form[q * 6 + 4];
+            let side = form[q * 6 + 1] + Math.sin(form[q * 6 + 3] + time * 1.5) * form[q * 6 + 2];
+            let up = form[q * 6 + 4];
+            if (gd.knots || gd.rough) {
+              // drawn together at a knot, and every which way round it
+              const t = (i / steps) * r.len;
+              let [tight, wild] = [0, (gd.rough || 0) * 0.55 * Math.min(1, t * 3)];
+              for (const n of gd.knots || []) if (n.size > 0) {
+                const d = Math.abs(t - n.at);
+                if (d < 0.05) tight = Math.max(tight, n.size * (1 - d / 0.05));
+                if (d < 0.2) wild += n.size * (1 - d / 0.2);
+              }
+              if (wild) {
+                const w = Math.min(1, wild) * 0.016;
+                side = side * (1 - 0.8 * tight) + Math.sin(t * 61 + r.seed * 40) * w * (1 - tight);
+                up = up * (1 - 0.6 * tight) + Math.sin(t * 47 + r.seed * 90) * w * (1 - tight);
+              }
+            }
             cx += sx * side + ox * up;
             cy += sy * side + oy * up;
             cz += sz * side + oz * up;
@@ -926,7 +942,8 @@
       at: { p: A.forelock[i], w: [['head', 1]] }, dir: new V3(0.85, 0.3, (i - 3) * 0.12 + 0.1).normalize(), out: new V3(0.75, 0.65, 0.1).normalize(),
       len: span(0.17, 0.26) * maneSize, width: 0.013 * maneWide, ribbons: 3, spread: 0.014, curl: 0.01, waves: 5, phase: span(0, 6.28), lift: 0.008,
     });
-    hair('mane', manes, { nodes: 7, stiff: 0.22 + 0.5 * young, droop: 1.4 - 1.1 * young, drag: 2.8, balls: () => neckBalls.map((f) => f()) });
+    const locks = { mane: null, tail: null }; // the guides, for whoever combs them: each may get a pull (m/s²), knots [{ at, size }], and be rough (0 to 1)
+    locks.mane = hair('mane', manes, { nodes: 7, stiff: 0.22 + 0.5 * young, droop: 1.4 - 1.1 * young, drag: 2.8, balls: () => neckBalls.map((f) => f()) }).list;
 
     const tailBalls = [
       capsule('hips', [-0.64, 1.35, 0.09], 'hips', [-0.64, 1.35, -0.09], 0.215),
@@ -942,7 +959,7 @@
         len: span(0.76, 1.0) * 1.08 * (0.3 + 0.7 * T), width: 0.021 * maneWide, ribbons: 5, spread: 0.045 * wide('dock'), curl: 0.026, waves: 6 + 5 * young, phase: a, lift: 0.01,
       });
     }
-    hair('tail', tails, { nodes: 9, steps: 16, stiff: 0.3, droop: 1.5, drag: 1.7, balls: () => tailBalls.map((f) => f()) });
+    locks.tail = hair('tail', tails, { nodes: 9, steps: 16, stiff: 0.3, droop: 1.5, drag: 1.7, balls: () => tailBalls.map((f) => f()) }).list;
 
     if (rider) {
       const y = RY;
@@ -1218,7 +1235,7 @@
       if (me.mud) me.mud.dispose(); // paint.js keeps a picture of its mud here
       group.removeFromParent();
     }
-    const me = { group, meshes, bones: byName, skeleton, bind, pose, flow: (dt, blow) => flow(dt, blow), finish, settle, show, seat, lids, carry, sole, dispose, at: Wp, anchors: A, age, grown: T, frame: { bones: BONES, height: 1.6 * (grow ? (bind.chest.y + 0.25 * wide('chest')) / 1.6 : 1) } };
+    const me = { group, meshes, bones: byName, skeleton, bind, pose, flow: (dt, blow) => flow(dt, blow), finish, settle, show, seat, lids, locks, carry, sole, dispose, at: Wp, anchors: A, age, grown: T, frame: { bones: BONES, height: 1.6 * (grow ? (bind.chest.y + 0.25 * wide('chest')) / 1.6 : 1) } };
     return me;
   };
   window.HorseRig.grown = grown;

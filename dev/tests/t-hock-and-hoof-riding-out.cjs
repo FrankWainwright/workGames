@@ -56,7 +56,7 @@ const job = run('hock-hack-job', async (page, { shot }) => {
   await page.click('.hh-stall:text-is("Bracken")');
   const was = await horse(page, 'bracken');
   await offer(page, 'hack');
-  await page.click('.hh-job:has(strong:text-is("Ride out"))');
+  await page.click('.hh-job:has(strong:text-is("Ride a trail"))');
   await page.evaluate(() => (hackOn(1e4, 3), go(3)));
   assert(/Fitness.*\+\d/.test(await text(page, '.hh-gains')));
   await button(page, 'Back to the yard');
@@ -117,7 +117,7 @@ const trails = run('hock-hack-trails', async (page, { shot }) => {
     G.page.open('honey');
   });
   await offer(page, 'hack');
-  await page.click('.hh-job:has(strong:text-is("Ride out"))');
+  await page.click('.hh-job:has(strong:text-is("Ride a trail"))');
   assert.strictEqual(await text(page, '.kit-title'), 'Which way?');
   assert(await page.locator('.hh-job:has(strong:text-is("Tern Strand"))').isDisabled(), 'the beach takes more rosettes');
   await page.evaluate(() => look());

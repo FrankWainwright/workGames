@@ -37,7 +37,7 @@
   });
   /** How fast it goes for the gait asked for: 1 is an ordinary horse. */
   const paceOf = (h) => 0.94 + 0.14 * h.talent.pace;
-  const make = (day, { years, coat, genes, ...h }) => ({ mud: 0.3, shine: 0.4, best: {}, rides: 0, won: 0, retired: false, ...h, genes: genes || JSON.parse(JSON.stringify(Coats().STOCK[coat])), born: day - years * YEAR });
+  const make = (day, { years, coat, genes, ...h }) => ({ mud: 0.3, shine: 0.4, tangle: 0.45, feet: 0.5, best: {}, rides: 0, won: 0, retired: false, ...h, genes: genes || JSON.parse(JSON.stringify(Coats().STOCK[coat])), born: day - years * YEAR });
 
   const ageOf = (h, day) => Math.max(0, (day - h.born) / YEAR);
   /** What it can do today: a foal grows, a youngster watches, a grown horse works, an old one rests. out: it could work, but lives in the field. */
@@ -60,19 +60,28 @@
   const fittest = (age) => (age < 15 ? 1 : lerp(1, 0.6, clamp((age - 15) / 5)));
 
   // ================================================================ jobs
-  // what: the thing it raises most, as the player reads it
+  // what: the thing it raises most, as the player reads it. care: done by hand, not from the saddle
   const WORK = {
+    chase: { name: 'Ride the Chase', what: 'Fitness, trust', line: 'Open country. Go where you like, for as long as you like' },
     flat: { name: 'Schooling test', what: 'Schooling', line: 'Circles, bends and changes of pace' },
     jump: { name: 'Jump a course', what: 'Fitness, trust', line: 'A new course every day' },
-    hack: { name: 'Ride out', what: 'Fitness, trust', line: 'Things to jump, and things to spot' },
-    music: { name: 'Ride to music', what: 'Schooling, trust', line: 'Every change on the beat of a tune' },
+    hack: { name: 'Ride a trail', what: 'Fitness, trust', line: 'Things to jump and to spot' },
+    music: { name: 'Ride to music', what: 'Schooling, trust', line: 'Every change on the beat' },
     groom: {
-      name: 'Groom', what: 'Trust, shine', line: 'Get the mud off, and find where it loves to be brushed',
+      name: 'Groom', what: 'Trust, shine', care: true, line: 'Get the mud off, and find where it loves to be brushed',
       who: (h, yard) => (ageOf(h, yard.day) < 1 ? `${h.name} is too shy of brushes yet` : ''),
+    },
+    mane: {
+      name: 'Mane and tail', what: 'Trust, shine', care: true, line: 'Get the knots out, from the tips up',
+      who: (h, yard) => (ageOf(h, yard.day) < 2 ? `There is not enough of ${h.name}'s mane to comb yet` : ''),
+    },
+    farrier: {
+      name: 'The farrier', what: 'Feet, trust', care: true, line: 'Clean a foot, rasp it, shape a shoe and nail it on',
+      who: (h, yard) => (ageOf(h, yard.day) < 3 ? `${h.name} is too young for shoes` : h.feet > 0.9 ? 'These shoes are as good as new' : ''),
     },
     // open: whether there is such a job today. free: see isFree. young: nothing for a grown horse
     trust: {
-      name: 'Make friends', what: 'Trust', line: 'Walk up to it, and stop when it asks you to',
+      name: 'Make friends', what: 'Trust', care: true, line: 'Walk up to it, and stop when it asks you to',
       who: (h, yard) => (ageOf(h, yard.day) >= GROWN ? `${h.name} knows you by now` : ''),
       open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), free: true, young: true,
     },
@@ -82,24 +91,38 @@
     h[what] = clamp(from + by * Math.max(0, most * 1.05 - from), 0, Math.max(from, most));
     return { what, from, to: h[what] };
   };
-  /** Do a job with a horse. quality: how well it went, 0 to 1. mud: how much is left on it. Returns what changed. */
-  function train(h, job, quality, day = 0, { mud } = {}) {
+  /** Do a job with a horse. quality: how well it went, 0 to 1. mud, tangle: how much is left. Returns what changed. */
+  function train(h, job, quality, day = 0, { mud, tangle } = {}) {
     const q = clamp(quality);
     const fit = fittest(ageOf(h, day));
-    const learn = lerp(0.75, 1.35, h.trust); // a horse that trusts her tries harder
+    const sound = lerp(0.88, 1.12, h.feet); // and one with good shoes gets more out of a ride
+    const learn = lerp(0.75, 1.35, h.trust) * sound; // a horse that trusts her tries harder
     const did = {
       flat: () => [grow(h, 'schooling', 0.055 * q * learn), grow(h, 'trust', 0.02 * q), grow(h, 'fitness', 0.03, fit)],
-      jump: () => [grow(h, 'fitness', 0.08, fit), grow(h, 'trust', 0.04 * q), grow(h, 'schooling', 0.022 * q * learn)],
-      hack: () => [grow(h, 'fitness', 0.13, fit), grow(h, 'trust', 0.05 * q)],
+      jump: () => [grow(h, 'fitness', 0.08 * sound, fit), grow(h, 'trust', 0.04 * q), grow(h, 'schooling', 0.022 * q * learn)],
+      hack: () => [grow(h, 'fitness', 0.13 * sound, fit), grow(h, 'trust', 0.05 * q)],
+      chase: () => [grow(h, 'fitness', (0.05 + 0.09 * q) * sound, fit), grow(h, 'trust', 0.055 * q)],
       music: () => [grow(h, 'schooling', 0.045 * q * learn), grow(h, 'trust', 0.045 * q), grow(h, 'fitness', 0.03, fit)],
       groom: () => [grow(h, 'trust', 0.1 * q), groomed(h, q, mud)],
+      mane: () => {
+        h.tangle = tangle === undefined ? h.tangle * (1 - q) : tangle;
+        return [grow(h, 'trust', 0.07 * q), grow(h, 'shine', 0.16 * q)];
+      },
+      farrier: () => {
+        h.shod = (h.shod || 0) + 1;
+        const from = h.feet;
+        h.feet = Math.max(from, lerp(0.6, 1, q)); // new shoes, better or worse
+        return [{ what: 'feet', from, to: h.feet }, grow(h, 'trust', 0.05 * q)];
+      },
       trust: () => [grow(h, 'trust', 0.2 * q)],
     }[job]();
     if (!WORK[job].who) {
       // work leaves its mark on a coat
       h.rides++;
-      h.mud = clamp(h.mud + { flat: 0.04, jump: 0.05, hack: 0.14, music: 0.04 }[job]);
+      h.mud = clamp(h.mud + { flat: 0.04, jump: 0.05, hack: 0.14, chase: 0.16, music: 0.04 }[job]);
       h.shine *= 0.94;
+      h.feet = clamp(h.feet - 0.055); // shoes wear
+      h.tangle = clamp(h.tangle + ({ hack: 0.05, chase: 0.09 }[job] || 0.02));
     }
     return did.filter((d) => Math.round(d.to * 100) !== Math.round(d.from * 100));
   }
@@ -111,7 +134,7 @@
     return { what: 'shine', from, to: h.shine };
   }
   /** What the judge of a turnout class sees, 0 to 100. */
-  const turnout = (h) => Math.round(clamp(52 + 48 * h.shine - 42 * h.mud, 20, 100));
+  const turnout = (h) => Math.round(clamp(56 + 48 * h.shine - 42 * h.mud - 9 * (h.tangle || 0), 20, 100));
   /** How the horse looks today: the same all day, but for what is brushed off. See coatOf in groom.js. */
   const coat = (h, day) => ({ mud: h.mud, shine: h.shine, seed: h.seed * 13 + day });
   /** The score of a schooling test, 0 to 100, as a quality. */
@@ -120,18 +143,8 @@
   const gradeFor = (h) => (h.schooling < 0.35 ? 1 : h.schooling < 0.7 ? 2 : 3);
   const levelFor = (h) => (h.schooling + h.trust < 0.8 ? 1 : h.schooling + h.trust < 1.25 ? 2 : h.schooling + h.trust < 1.65 ? 3 : 4);
 
-  /** Which jobs are on offer today. Never more than four, and not the same four every day. */
-  function offers(yard) {
-    const all = Object.keys(WORK).filter((w) => !WORK[w].open || WORK[w].open(yard));
-    const rest = all.filter((w) => !WORK[w].free);
-    if (rest.length <= 4) return all;
-    const rnd = H.dice(yard.seed * 31 + yard.day * 7);
-    // whatever was left out yesterday comes first
-    const missed = rest.filter((w) => !(yard.offered || []).includes(w));
-    const pool = rest.filter((w) => !missed.includes(w)).map((w) => [rnd(), w]).sort((a, b) => a[0] - b[0]).map(([, w]) => w);
-    const pick = [...missed, ...pool].slice(0, 4);
-    return all.filter((w) => WORK[w].free || pick.includes(w));
-  }
+  /** Which jobs there are today: all of them, but for those with nothing to do them for. */
+  const offers = (yard) => Object.keys(WORK).filter((w) => !WORK[w].open || WORK[w].open(yard));
   const isShow = (day) => day % SHOW === 0;
   /** The first job of this kind today is one more than the three: time spent with a foal is not taken from the others. */
   const isFree = (yard, job) => !!WORK[job].free && !yard.done.some((d) => d.job === job);
@@ -158,8 +171,7 @@
   // ================================================================ days
   const morning = (yard) => {
     yard.done = [];
-    const was = yard.offers;
-    yard.offers = offers({ ...yard, offered: was });
+    yard.offers = offers(yard);
   };
   /** Night falls. Returns what there is to tell in the morning: [{ kind, horse, … }]. */
   function endDay(yard) {
@@ -172,6 +184,7 @@
       const field = stageOf(h, yard.day) !== 'working';
       h.shine *= 0.72;
       h.mud = clamp(h.mud + (field ? 0.45 : 0.24) * (0.5 + rnd()) * lerp(1.25, 0.8, h.shine));
+      h.tangle = clamp(h.tangle + (field ? 0.13 : 0.075) * (0.5 + rnd()), 0, 0.95);
       if (h.fitness > 0.3) h.fitness -= (h.fitness - 0.3) * 0.045;
       h.fitness = Math.min(h.fitness, fittest(age));
       if (h.trust > 0.4) h.trust -= (h.trust - 0.4) * 0.012;
@@ -229,7 +242,7 @@
     { id: 'wren', name: 'Wren Hollis', horse: 'Midnight Oil', flat: -0.4, jump: -0.5, turnout: -0.2, music: -0.9, line: 'New to this, and loving it' },
   ];
   // what an ordinary rival gets at each level, and how much that swings
-  const PAR = { 1: { flat: 91, music: 88, faults: 4.2, turnout: 73 }, 2: { flat: 88, music: 90, faults: 3.6, turnout: 78 }, 3: { flat: 89, music: 88, faults: 3.4, turnout: 83 }, 4: { flat: 91, music: 93, faults: 4.2, turnout: 88 } };
+  const PAR = { 1: { flat: 91, music: 88, faults: 4.2, turnout: 73 }, 2: { flat: 88, music: 90, faults: 3.6, turnout: 78 }, 3: { flat: 89, music: 88, faults: 3.4, turnout: 83 }, 4: { flat: 91, music: 93, faults: 4.2, turnout: 90 } };
   const bell = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 1.15;
   /** How the rivals do in a class: [{ id, score }], with { faults, time } for jumping. */
   function rivalsIn(kind, level, seed, allowed = 60, ease = 0) {
@@ -307,8 +320,8 @@
   function open(saved, seed, old = null) {
     if (saved && saved.v === 1 && Array.isArray(saved.horses) && saved.horses.length) {
       const yard = { rosettes: {}, tack: 'cream', done: [], names: 0, book: {}, ...saved };
-      yard.horses = saved.horses.map((h) => ({ mud: 0.3, shine: 0.4, fitness: 0.5, trust: 0.5, best: {}, rides: 0, won: 0, ...h }));
-      if (!yard.offers || !yard.offers.length || yard.offers.some((o) => !WORK[o])) yard.offers = offers(yard);
+      yard.horses = saved.horses.map((h) => ({ mud: 0.3, shine: 0.4, tangle: 0.45, feet: 0.5, fitness: 0.5, trust: 0.5, best: {}, rides: 0, won: 0, ...h }));
+      yard.offers = offers(yard);
       return yard;
     }
     const yard = fresh(seed);

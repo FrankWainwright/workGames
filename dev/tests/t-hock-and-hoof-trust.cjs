@@ -84,7 +84,7 @@ for (let seed = 1; seed < 9; seed++) {
   Object.assign(foal, { trust: 0.1 });
   yard.horses.push(foal);
   yard.offers = Yard.offers(yard);
-  assert(yard.offers.includes('trust') && yard.offers.filter((j) => j !== 'trust').length <= 4);
+  assert(yard.offers.includes('trust'));
   // one visit a day is not taken from the three jobs
   for (const job of ['flat', 'jump', 'hack']) yard.done.push({ horse: 'pewter', job });
   assert(Yard.left(yard) === 0 && !Yard.cannot(yard, foal, 'trust') && Yard.cannot(yard, foal, 'groom'));

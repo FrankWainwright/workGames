@@ -96,6 +96,8 @@
 /* large tabs */
 .hh-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0 0 14px; }
 .hh-tab { min-height: 46px; padding: 6px 10px; border: 0; border-bottom: 3px solid var(--hh-line); background: none; color: var(--hh-soft); font: 800 1.12rem "Hoof Text", sans-serif; cursor: pointer; }
+.hh-tabs.is-many { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.hh-tabs.is-many .hh-tab { min-height: 38px; }
 .hh-tab:hover { color: var(--hh-ink); }
 .hh-tab[aria-pressed="true"] { border-bottom-color: var(--hh-red); color: var(--hh-ink); }
 .hh-pick { display: grid; gap: 5px; margin: 0 0 12px; font-weight: 800; }
@@ -125,6 +127,8 @@
 .hh-now i { flex: none; width: 26px; height: 7px; border: 1.5px solid var(--hh-ink); border-radius: 2px; background: var(--c, #fffdf4); }
 .hh-map { right: 14px; width: clamp(150px, 19vw, 250px); padding: 6px; }
 .hh-map canvas { display: block; width: 100%; }
+.hh-map:not(:disabled) { pointer-events: auto; cursor: pointer; }
+.hh-map:not(:disabled):hover { background: #fff9ea; }
 
 .hh-foot { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; }
 .hh-hint { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 6px; background: rgba(43, 35, 32, 0.86); color: #fdf3dc; font-size: 1.18rem; font-weight: 800; white-space: nowrap; }
@@ -146,9 +150,12 @@
 .hh-mark b { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 6px; border-radius: 22px; background: var(--hh-green); color: #fdf3dc; font: 400 1.3rem "Hoof Display", Georgia, serif; }
 /* a flag over the next fence, or an arrow at the edge of the screen towards it */
 .hh-flag { position: absolute; left: 0; top: 0; will-change: transform; }
-.hh-flag b { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; min-width: 38px; height: 38px; padding: 0 6px; border: 2px solid var(--hh-ink); border-radius: 20px; background: var(--hh-red); color: #fdf3dc; font: 400 1.25rem "Hoof Display", Georgia, serif; }
+.hh-flag b { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; min-width: 38px; height: 38px; padding: 0 6px; border: 2px solid var(--hh-ink); border-radius: 20px; white-space: nowrap; background: var(--hh-red); color: #fdf3dc; font: 400 1.25rem "Hoof Display", Georgia, serif; }
 .hh-flag i { position: absolute; left: -7px; top: 17px; border: 7px solid transparent; border-top-color: var(--hh-ink); border-bottom: 0; }
 .hh-flag.is-off i { left: 0; top: 0; border: 9px solid transparent; border-left: 14px solid var(--hh-ink); border-right: 0; transform-origin: 0 50%; margin-top: -9px; transform: rotate(var(--turn)) translateX(21px); }
+.hh-flag.is-wide b { height: 30px; padding: 0 12px; font-size: 1.05rem; }
+.hh-flag.is-wide i { top: 13px; }
+.hh-flag.is-wide.is-off i { top: 0; transform: translateX(var(--edge)) rotate(var(--turn)) translateX(2px); }
 .hh-mark.is-fair b { background: #8a6420; }
 .hh-mark.is-poor b { background: var(--hh-red); }
 .hh-mark span { display: grid; line-height: 1.15; font-size: 1.05rem; }
@@ -163,6 +170,11 @@
 .hh-total b { font: 400 2.9rem/1 "Hoof Display", Georgia, serif; color: var(--hh-red); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .hh-total span { font-size: 1.08rem; line-height: 1.25; }
 .hh-sheet canvas { display: block; align-self: center; width: min(100%, 56dvh); flex: none; }
+.hh-sheet .hh-chart { width: min(100%, 44dvh); height: auto; border: 2px solid var(--hh-ink); border-radius: 5px; margin: 0 0 10px; }
+.hh-maps .hh-chart { width: min(100%, 64dvh); cursor: pointer; }
+[data-theme="hock"] .kit-panel:has(.hh-maps) { width: min(820px, 100%); }
+.hh-maps .hh-soft { margin: 0 0 8px; }
+.hh-maps .hh-stalls { flex: 0 1 auto; min-height: 44px; overflow: auto; }
 .hh-key { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 2px 0 8px; font-size: 0.98rem; color: var(--hh-soft); }
 .hh-key i { display: inline-block; width: 20px; height: 4px; margin: 0 6px 3px 0; background: var(--c); }
 .hh-key i.is-dash { height: 0; background: none; border-top: 3px dashed var(--hh-ink); opacity: 0.6; }
@@ -196,7 +208,7 @@
   .hh-marks { top: 278px; width: 100%; }
   .hh-gaits span { width: 62px; font-size: 0.95rem; }
   .hh-foot { bottom: 10px; }
-  .hh-hint { font-size: 1rem; }
+  .hh-hint { max-width: calc(100vw - 24px); font-size: 1rem; line-height: 1.25; white-space: normal; text-wrap: balance; text-align: center; }
   .hh-tap { top: 232px; right: 10px; }
   .hh-horse p { min-height: 0; }
 }
@@ -243,7 +255,8 @@
 .hh-stall:hover { background: var(--hh-paper2); }
 .hh-stall[aria-pressed="true"] { background: var(--hh-green); color: #fdf6e6; }
 .hh-stall.is-out { border-style: dashed; }
-.hh-stall.is-empty { border: 2px dashed var(--hh-line); color: var(--hh-soft); font-weight: 500; cursor: default; background: none; }
+.hh-stall.is-empty { border: 2px dashed var(--hh-line); color: var(--hh-soft); background: none; }
+.hh-stall.is-empty:hover { border-color: var(--hh-ink); color: var(--hh-ink); }
 [data-theme="hock"] .kit-panel:has(.hh-yard) { padding: 18px 24px 18px; }
 [data-theme="hock"] .kit-panel:has(.hh-yard) .kit-content { margin: 0 0 14px; }
 .hh-yard .kit-title { margin: 0; font-size: 2.2rem; }
@@ -305,6 +318,22 @@
   .hh-job { min-height: 44px; padding: 4px 12px 5px; }
 }
 
+/* ---------- horses waiting for a home ---------- */
+.hh-waiting { display: grid; gap: 6px; max-height: min(58dvh, 520px); overflow: auto; margin: 0 -6px 14px 0; padding: 2px 6px 2px 2px; }
+.hh-offer { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; column-gap: 12px; padding: 6px 12px 7px 8px; border: 2px solid var(--hh-ink); border-radius: 7px; background: #fdf5e4; color: var(--hh-ink); font: 500 1.02rem/1.25 "Hoof Text", sans-serif; text-align: left; cursor: pointer; }
+.hh-offer:hover { background: #fffaf0; }
+.hh-offer .hh-coat { grid-row: 1 / 3; }
+.hh-offer strong { font-size: 1.14rem; font-weight: 800; }
+.hh-offer i { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: var(--hh-red); color: #fdf3dc; font-size: 0.82rem; font-style: normal; font-weight: 800; }
+.hh-offer em { color: var(--hh-green, #2b5a4f); font-style: normal; font-weight: 800; font-size: 0.96rem; }
+.hh-offer > span:last-child { grid-column: 2 / -1; color: var(--hh-soft); }
+
+.hh-sheet .hh-naming:last-child { margin-bottom: 14px; }
+@media (max-width: 760px) {
+  .kit-panel:has(.hh-yard) .kit-btn { padding-inline: 13px; }
+  .hh-links { display: flex; flex-wrap: wrap; column-gap: 18px; }
+}
+
 /* ---------- grooming and other work by hand ---------- */
 .hh-hud.is-hands .hh-gaits, .hh-hud.is-hands .hh-map, .hh-hud.is-hands .hh-stride { display: none; }
 .hh-bench { display: flex; gap: 8px; pointer-events: auto; }
@@ -312,6 +341,8 @@
 .hh-tool:hover { background: var(--hh-paper2); }
 .hh-tool[aria-pressed="true"] { background: var(--hh-green); color: #fdf6e6; }
 .hh-tool strong { font-weight: 800; }
+/* how hard a comb pulls: a ring round it that fills */
+.hh-pull { position: absolute; left: -44px; top: -44px; z-index: 11; width: 88px; height: 88px; border-radius: 50%; pointer-events: none; background: conic-gradient(var(--c) var(--v), rgba(43, 35, 32, 0.28) 0); -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 83%); mask: radial-gradient(closest-side, transparent 80%, #000 83%); }
 @media (max-width: 760px) {
   .hh-bench { gap: 5px; }
   .hh-tool { padding: 5px 9px; font-size: 0.95rem; }
@@ -410,4 +441,21 @@
   .hh-touch.is-music .hh-pads { bottom: 96px; grid-template-columns: repeat(3, auto); }
   .hh-touch.is-music .hh-pads button { min-height: 48px; }
   .hh-touch.is-music .hh-pads button:last-child { grid-column: auto; grid-row: 1 / 3; }
+}
+
+/* ---------- the yard's pages: whatever is on them, the buttons and the day bar stay in sight and the middle scrolls ---------- */
+[data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { display: flex; flex-direction: column; max-height: calc(100dvh - 48px); }
+[data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel > :not(.kit-content) { flex: none; }
+[data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel:not(:has(.hh-sheet)) .kit-content { flex: 0 1 auto; min-height: 0; overflow: auto; margin: 0 -6px 14px; padding: 5px 6px 2px; }
+@media (min-width: 761px) and (max-width: 1080px) {
+  .hh-pips em, .hh-wins span:last-child { display: none; }
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-overlay { padding-inline: 66px 16px; }
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { max-width: calc(100vw - 388px); }
+}
+@media (min-width: 761px) and (max-height: 500px) {
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-overlay { padding-block: 12px; }
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { max-height: calc(100dvh - 24px); }
+}
+@media (max-width: 760px) {
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { max-height: calc(100dvh - 82px); }
 }

@@ -1,12 +1,12 @@
 // A scripted player for the yard in Hock and Hoof, in Node: goes to work, trains, and enters every show it can. For setting
 // the numbers in yard.js. It does not ride: what a ride scores is taken from what the scripted riders get (hock-rider.cjs
 // and hock-jumper.cjs), so thousands of days take a second.
-//   node dev/tests/hock-yard.cjs [yards] [days]
+//   node dev/tests/hock-yard.cjs [yards] [days] [adopt]     // adopt: it takes in horses from the paddock too
 const path = require('path');
 const base = path.resolve(__dirname, '..', '..', 'games', 'hock-and-hoof');
-for (const f of ['ring', 'ride', 'course', 'yard', 'family', 'groom']) require(path.join(base, `${f}.js`));
+for (const f of ['ring', 'ride', 'course', 'yard', 'family', 'adopt', 'groom']) require(path.join(base, `${f}.js`));
 const H = (globalThis.window || globalThis).HockAndHoof; // hock-rider.cjs makes a window
-const { Yard, Family } = H;
+const { Yard, Family, Adopt } = H;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /** What a rider of this skill (0 poor, 0.5 fair, 1 good) gets on this horse. Read off the two scripted riders. */
@@ -25,12 +25,12 @@ function round(h, level, skill, rnd) {
   return { faults, time: 60 * lerp(0.95, 0.8, skill) + faults * 0.6 };
 }
 
-function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true } = {}) {
+function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true, adopting = false } = {}) {
   const yard = Yard.fresh(seed);
   const rnd = H.dice(seed * 77);
-  const log = { opened: { 1: 1 }, places: { 1: [], 2: [], 3: [], 4: [] }, day: [], foals: 0, bred: 0, homebred: 0, stuck: 0, news: [] };
+  const log = { opened: { 1: 1 }, places: { 1: [], 2: [], 3: [], 4: [] }, day: [], foals: 0, bred: 0, adopted: 0, homebred: 0, stuck: 0, news: [] };
   const work = (h, job) => {
-    const q = { flat: () => Yard.quality(flat(h, Yard.gradeFor(h), skill, rnd)), music: () => Yard.quality(music(h, Yard.gradeFor(h), skill, rnd)), jump: () => Math.max(0, 1 - round(h, Yard.levelFor(h), skill, rnd).faults / 24), groom: () => lerp(0.4, 1, skill ** 0.5), trust: () => lerp(0.55, 1, skill) }[job];
+    const q = { flat: () => Yard.quality(flat(h, Yard.gradeFor(h), skill, rnd)), music: () => Yard.quality(music(h, Yard.gradeFor(h), skill, rnd)), jump: () => Math.max(0, 1 - round(h, Yard.levelFor(h), skill, rnd).faults / 24), groom: () => lerp(0.4, 1, skill ** 0.5), mane: () => lerp(0.6, 1, skill), farrier: () => lerp(0.6, 1, skill), trust: () => lerp(0.55, 1, skill) }[job];
     Yard.train(h, job, q ? q() : lerp(0.5, 1, skill), yard.day);
     yard.done.push({ horse: h.id, job });
   };
@@ -38,6 +38,12 @@ function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true
   const family = () => {
     if (yard.looking) Family.takeIn(yard);
     const promise = (h) => h.talent.jump * 2 + h.talent.bold + h.talent.pace * 0.5;
+    if (adopting) {
+      // the most useful one there is, if it is better than somebody at home
+      const value = (h) => promise(h) + h.schooling * 2.5;
+      const [first] = Adopt.listed(yard).filter((h) => Yard.stageOf(h, yard.day) === 'working' && !Adopt.whyNot(yard, h)).sort((a, b) => value(b) - value(a));
+      if (first && Family.inField(yard).length < 7 && (Family.free(yard) || value(first) > Math.min(...Yard.inStalls(yard).map(value)) + 0.3)) (Adopt.adopt(yard, first), log.adopted++);
+    }
     const inWork = Yard.inStalls(yard);
     const waits = yard.horses.filter((h) => Yard.stageOf(h, yard.day) === 'out').sort((a, b) => promise(b) - promise(a))[0];
     // a better one is waiting: the least use of those in the stalls makes room
@@ -72,7 +78,7 @@ function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true
       const h = able.sort((a, b) => worth(b) - worth(a))[0];
       s.horse = h.id;
       if (h.from) log.homebred++;
-      if (s.classes[0].kind === 'turnout') Yard.train(h, 'groom', lerp(0.4, 1, skill ** 0.5), yard.day);
+      if (s.classes[0].kind === 'turnout') for (const job of ['groom', 'mane']) Yard.train(h, job, lerp(0.4, 1, skill ** 0.5), yard.day);
       s.classes.forEach((c, i) => Yard.judged(s, i, c.kind === 'jump' ? round(h, s.level, skill, rnd) : c.kind === 'turnout' ? { score: Yard.turnout(h) } : { score: Math.round((c.kind === 'music' ? music : flat)(h, c.grade, skill, rnd)) }, 60));
       const r = Yard.settle(yard, s);
       log.places[s.level].push(r.place);
@@ -85,7 +91,7 @@ function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true
         // and one growing up, until it trusts people
         const young = yard.horses.filter((h) => Yard.ageOf(h, yard.day) < Yard.GROWN && h.trust < 0.85).sort((a, b) => b.talent.jump - a.talent.jump)[0];
         if (young && Yard.isFree(yard, 'trust') && !Yard.cannot(yard, young, 'trust')) work(young, 'trust');
-        for (const h of pick) for (const job of yard.offers) if (!Yard.cannot(yard, h, job)) jobs.push([({ flat: 1 - h.schooling, jump: 0.8 - h.fitness, groom: 0.75 - h.shine, hack: 0.9 - h.fitness, music: 0.8 - h.schooling, trust: 0.8 - h.trust }[job] || 0) + rnd() * 0.3, h, job]);
+        for (const h of pick) for (const job of yard.offers) if (!Yard.cannot(yard, h, job)) jobs.push([({ flat: 1 - h.schooling, jump: 0.8 - h.fitness, groom: 0.75 - h.shine, hack: 0.9 - h.fitness, chase: 0.9 - h.fitness, music: 0.8 - h.schooling, trust: 0.8 - h.trust, mane: (h.tangle - 0.35) * 0.8, farrier: 0.55 - h.feet }[job] || 0) + rnd() * 0.3, h, job]);
         if (!jobs.length) break;
         const [, h, job] = jobs.sort((a, b) => b[0] - a[0])[0];
         work(h, job);
@@ -106,9 +112,10 @@ module.exports = { play, H, Yard };
 if (require.main === module) {
   const n = +process.argv[2] || 60;
   const days = +process.argv[3] || 60;
+  const adopting = process.argv[4] === 'adopt';
   const mean = (a) => (a.length ? a.reduce((p, q) => p + q, 0) / a.length : NaN);
   for (const [name, skill] of [['poor', 0.1], ['fair', 0.5], ['good', 0.95]]) {
-    const logs = Array.from({ length: n }, (_, i) => play({ seed: i + 1, days, skill }));
+    const logs = Array.from({ length: n }, (_, i) => play({ seed: i + 1, days, skill, adopting }));
     const top3 = [1, 2, 3, 4].map((l) => { const p = logs.flatMap((g) => g.places[l]); return p.length ? `${Math.round((p.filter((x) => x <= 3).length / p.length) * 100)}% (${Math.round((p.filter((x) => x === 1).length / p.length) * 100)}% won)` : '-'; });
     const opened = [2, 3, 4].map((l) => { const d = logs.map((g) => g.opened[l]).filter(Boolean); return `${d.length ? mean(d).toFixed(0) : '-'} (${Math.round((d.length / n) * 100)}%)`; });
     console.log(name.padEnd(5), 'top three at each level:', top3.join(', '), '| day levels 2, 3, 4 opened:', opened.join(', '), '| rosettes', mean(logs.map((g) => Yard.rosettes(g.yard))).toFixed(0), '| champion', mean(logs.map((g) => g.yard.champion || 0)).toFixed(1), '| foals', mean(logs.map((g) => g.foals)).toFixed(1), 'coats', mean(logs.map((g) => Object.keys(g.yard.book).length)).toFixed(1), 'shows on a home-bred', mean(logs.map((g) => g.homebred)).toFixed(1), 'horses', mean(logs.map((g) => g.yard.horses.length)).toFixed(1), 'days with nobody to ride', mean(logs.map((g) => g.stuck)).toFixed(2));

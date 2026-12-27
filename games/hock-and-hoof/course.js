@@ -367,7 +367,7 @@
   };
 
   // ================================================================ riding round
-  function jumper(horse, rider, course, { schooling = 0.5, trust = 0.5, fitness = 0.5, talent = {}, seed = 1, free = false } = {}) {
+  function jumper(horse, rider, course, { schooling = 0.5, trust = 0.5, fitness = 0.5, talent = {}, seed = 1, free = false, round = false } = {}) {
     const rnd = H.dice(seed * 13 + 1);
     const who = { schooling, trust, talent };
     const { fences } = course;
@@ -489,7 +489,7 @@
           horse.at.x += c0 * push;
           horse.at.z -= s0 * push;
         }
-        if (f === aimed || Math.hypot(a, c) > 12) continue;
+        if (f === aimed || round || Math.hypot(a, c) > 12) continue;
         const hit = crossing(f, 1.3 + v * 0.45 + v * v * 0.11);
         if (!hit) continue;
         const [fx, fz] = forward(heading);
