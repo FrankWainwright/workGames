@@ -21,10 +21,11 @@ Decided by the owner:
 - Riding matters most, so the first trail comes right after the yard.
 - The steering feels good, but following a set path all the time feels restrictive. So there is open country to ride in, loosely after Cannock Chase.
 - Brushing, a farrier and adopting horses are wanted.
+- So are mucking out, a feed room, plaiting, clipping, cross-country, leading a youngster and teaching tricks. Small jobs in the yard are free, once a day each; rides still cost one of the three.
 
 ### How it fits together
 
-A day is about 5 minutes: pick three jobs. All of them are on offer every day, under Riding and Care. Each job is a mini-game of 1 to 3 minutes. Every third day is a show, which uses what the jobs built up. Two shows make a year, so a foal can be ridden after about two hours of play. The numbers are set with a scripted player in Node (`dev/tests/hock-yard.cjs`): a poor rider opens the last show after about 50 days, a fair one after 11, and a fair one wins it about once in 75 days.
+A day is about 5 minutes: pick three jobs. All of them are on offer every day, under Riding, Care and Teaching. Every kind of job done by hand is free once a day; do it with a second horse on the same day and it costs one of the three. Each job is a mini-game of 1 to 3 minutes. Every third day is a show, which uses what the jobs built up. Two shows make a year, so a foal can be ridden after about two hours of play. The numbers are set with a scripted player in Node (`dev/tests/hock-yard.cjs`): a poor rider opens the last show after about 22 days, a fair one after 9, and a fair one wins it about once in 25 days.
 
 Each horse carries four things a player can change. Every one has to be felt in the saddle, not only read off a bar:
 
@@ -54,13 +55,20 @@ What a horse is born with comes from its parents: coat, how high it can jump, ho
 | Design a course | Lay out fences, ride it, copy a code to share it | The jumping | An editor seen from above, codes |
 | Ride to music | Change pace and turn on the beat. The tune is written to fit the horse's stride, not the other way round | Exact stride times, hoof beats | Tunes made in code |
 | Riding out | A short trail: small jumps, a stream, things to spot | Slopes, uneven ground | A landscape. By far the most art |
+| Cross-country | Find a line over the Chase from flag to flag, and be home on time, not early | The Chase | Flags, a clock, a horse that gets out of breath |
+| Mucking out | Lift the dirty straw in as few forkfuls as you can and save the clean | Nothing | A stall from above, a fork, a barrow |
+| Feed room | Read each card, and weigh out what fits the horse and what it will eat | Nothing | Scales, scoops, cards |
+| Plaiting | Cross three strands in turn, pulled equally tight, and stop when it flicks an ear | Combed hair | Plaits that stay on the horse |
+| Clipping | Chalk a pattern, then shave it against the way the hair grows | Mud on a grid of squares | Chalk, clippers, a coat that grows back |
+| Leading | Walk a young horse past a sheet, a scarecrow, a puddle: stop and steady it before it has had enough | Walking on foot, moving ears | Six things in the ring, a rope |
+| Tricks | Say yes to the right movement at its deepest point; eight pieces of carrot | Nothing | A bow, a rear, pawing |
 
 Shows are not a ninth mini-game. A show is a day of two or three of these under show rules, against rivals, for rosettes. Four levels, with fences from 0.6 m to 1.3 m, which is the range the kit is tested for.
 
 ### Rules for keeping it good
 
 - Riding comes first. If the ring is not fun by itself, stop there and fix it, because everything else rests on it.
-- No chores: no mucking out, feed bills or lunging. Cleaning a foot is only ever the first quarter of a visit from the farrier. Players of horse games complain about these most.
+- No chores. Players of horse games complain about these most. The owner wants mucking out and feeding all the same, so both are puzzles with an answer, take about a minute, are never needed, and there are still no feed bills and no lunging. Cleaning a foot is only ever the first quarter of a visit from the farrier.
 - A job is never compulsory, and never the same twice in a row: a new pattern, a different coat of mud, another mood.
 - Grooming a well-kept horse takes less time, not more.
 - There is no money. Rosettes open bigger shows, more stalls (3 at first, 6 at most) and new tack colours.
@@ -88,8 +96,10 @@ Each step can be played when it is done.
 - [x] 12. Mane and tail, and the farrier: two more jobs by hand, about a minute each for a scripted player. All three can be practised, and a turnout class has time for the brush and the comb.
 - [x] 13. Horses to adopt: eight on the list, made up afresh for every yard, one or two new ones every day, each with a past that shows in its numbers. It costs nothing but room, one horse a day.
 - [ ] The owner plays 11 to 13 on a real machine. The Chase draws far more than anything before it, and its speed has only been measured without a graphics chip.
+- [x] 14. Seven more: cross-country, mucking out, the feed room, plaiting, clipping, leading a youngster and teaching tricks (see the table above). Jobs by hand became free, once a day each. Checked with scripted players: better hands do better at every one, and a poor pair still gets somewhere. A plaited mane counts 7 at a turnout class, a clip up to 3, a bow 2.
+- [ ] The owner plays step 14. If mucking out or the feed room is a chore after a week, take it out.
 
-Ideas for later, not agreed: rivals who ride the same horses each year, classes for youngsters led in hand, cross-country (after riding out), other light than evening, a second outfit.
+Ideas for later, not agreed: rivals who ride the same horses each year, classes for youngsters led in hand (leading is there now), sheep to round up, a ride by a drawn map, photographs from the saddle, races round poles, other light than evening, a second outfit.
 
 ### The assets
 
