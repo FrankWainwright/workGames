@@ -1,7 +1,7 @@
 // Full Slew: draws a race. It reads the race and the track, hears events, and never changes either.
 //
 //   const view = FullSlew.makeView({ THREE, L, canvas, calm });
-//   view.enter(track, cars);                 // builds the place and the cars
+//   view.enter(track, cars, liveries);       // builds the place (places.js) and the cars (craft.js)
 //   view.frame(dt, race, { car, camera });   // camera: chase | low | nose | orbit | show
 //   view.hear(name, data, car);              // the events of race.js
 //   view.size(width, height, ratio); view.quality('high' | 'low'); view.dispose();
@@ -18,11 +18,13 @@
   function makeView({ THREE, L, canvas, calm = false }) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
     renderer.autoClear = false;
-    const paint = FS.makePaint(THREE);
+    const paint = FS.makePaint(THREE, L);
+    const skies = FS.makeSkies(THREE, renderer);
     const M = FS.models(L);
+    const C = FS.crafts(L);
     const { set } = paint;
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 14000);
+    const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 14000);
     const dice = L.rng('full-slew look');
     let track = null;
     let world = null;
@@ -36,232 +38,18 @@
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), paint.sky);
     dome.scale.setScalar(9000);
     dome.frustumCulled = false;
-    dome.renderOrder = -10;
+    dome.renderOrder = 10;
     scene.add(dome);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(12000, 48).rotateX(-Math.PI / 2), paint.floor);
-    floor.renderOrder = -9;
-    floor.frustumCulled = false;
-    scene.add(floor);
-    const maps = {};
-    /** The ground far below: soft clouds, or a city's streets and lamps. Red is the big shapes, green the lights. */
-    function floorMap(kind) {
-      if (maps[kind]) return maps[kind];
-      const clouds = L.tex.clouds({ size: 256, scale: 4, cover: 0.55, soft: 0.45, seed: 5, colours: ['#000000', '#ffffff'] });
-      const size = 512;
-      const city = kind === 'city';
-      const tex = L.tex.make(size, size, (u, v, out, x, y) => {
-        const i = ((y >> 1) * 256 + (x >> 1)) * 4;
-        out[0] = clouds.data[i];
-        out[1] = 0;
-        if (city) {
-          const [gx, gy] = [x % 64, y % 64];
-          const main = gx < 2 || gy < 2;
-          const small = gx % 16 === 8 || gy % 16 === 8;
-          const roll = (L.hash(x, y, 7) % 1000) / 1000;
-          out[1] = main ? 150 + roll * 100 : small ? 40 + (roll > 0.6 ? 90 : 0) : roll > 0.965 ? 210 : 0;
-        }
-        out[2] = 0;
-      });
-      const map = L.three.texture(THREE, tex, { colour: false });
-      map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      return (maps[kind] = map);
-    }
-
     // ================================================================ the place
     const here = {};
-    const basis = new THREE.Matrix4();
     const vec = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-    /** A matrix that stands a thing on the road at s, x metres right and h up, its z looking back down the road. */
-    function onRoad(s, x = 0, h = 0, scale = 1, turn = 0) {
-      const p = track.at(s, here);
-      const m = new THREE.Matrix4().makeBasis(vec(p.r), vec(p.u), vec(p.f).negate());
-      m.setPosition(p.x + p.r[0] * x + p.u[0] * h, p.y + p.r[1] * x + p.u[1] * h, p.z + p.r[2] * x + p.u[2] * h);
-      if (turn) m.multiply(new THREE.Matrix4().makeRotationY(turn));
-      return m.scale(typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : vec(scale));
-    }
-    function many(mesh, mats, material, colours) {
-      const inst = new THREE.InstancedMesh(geo(mesh), material, mats.length);
-      mats.forEach((m, i) => inst.setMatrixAt(i, m));
-      if (colours) colours.forEach((c, i) => inst.setColorAt(i, new THREE.Color(c)));
-      inst.frustumCulled = false;
-      return inst;
-    }
-
-    /** The road itself: one mesh, a ring of corners every 6 m, nothing where there is a gap. */
-    function roadMesh() {
-      const H = track.half;
-      // [x, h, part, what goes in info.x]; pairs make the flat strips. A rail's info.x is 100 + metres up it.
-      // The deck is eight strips wide: a corkscrew twists it, and one flat strip would put a kink in every line.
-      const deck = Array.from({ length: 8 }, (_, i) => [-H + (i * H) / 4, -H + ((i + 1) * H) / 4]).map(([a, b]) => [[a, 0, 0, a], [b, 0, 0, b], [0, 1]]);
-      const strips = [
-        ...deck,
-        [[H, 0, 1, 100], [H, 1.3, 1, 101.3], [-1, 0]],
-        [[H, 1.3, 2, 0], [H + 0.8, 1.3, 2, 0], [0, 1]],
-        [[H + 0.8, 1.3, 4, 0], [H + 0.8, -1.5, 4, 0], [1, 0]],
-        [[H + 0.8, -1.5, 3, 0], [H * 0.5, -3.6, 3, 0], [0.24, -0.97]],
-        [[H * 0.5, -3.6, 3, 0], [-H * 0.5, -3.6, 3, 0], [0, -1]],
-        [[-H * 0.5, -3.6, 3, 0], [-H - 0.8, -1.5, 3, 0], [-0.24, -0.97]],
-        [[-H - 0.8, -1.5, 4, 0], [-H - 0.8, 1.3, 4, 0], [-1, 0]],
-        [[-H - 0.8, 1.3, 2, 0], [-H, 1.3, 2, 0], [0, 1]],
-        [[-H, 1.3, 1, 101.3], [-H, 0, 1, 100], [1, 0]],
-      ];
-      const every = 3;
-      const rings = Math.floor(track.N / every);
-      const per = strips.length * 2;
-      const pos = new Float32Array((rings + 1) * per * 3);
-      const nor = new Float32Array((rings + 1) * per * 3);
-      const info = new Float32Array((rings + 1) * per * 4);
-      const idx = [];
-      let v = 0;
-      for (let j = 0; j <= rings; j++) {
-        const s = j === rings ? track.length : j * every * track.step;
-        const p = track.at(s, here);
-        // Bends are shown a little early, so that the arrows warn you.
-        const bend = track.bend(s + 20, s + 130);
-        for (const [a, b, n] of strips) {
-          for (const c of [a, b]) {
-            for (let k = 0; k < 3; k++) {
-              pos[v * 3 + k] = [p.x, p.y, p.z][k] + p.r[k] * c[0] + p.u[k] * c[1];
-              nor[v * 3 + k] = p.r[k] * n[0] + p.u[k] * n[1];
-            }
-            info.set([c[3], s, c[2], bend], v * 4);
-            v++;
-          }
-        }
-        if (j === rings) break;
-        const i = j * every;
-        if (track.gap[i] || track.gap[(i + every) % track.N]) continue;
-        for (let k = 0; k < strips.length; k++) {
-          const a = j * per + k * 2;
-          idx.push(a, a + 1, a + per + 1, a, a + per + 1, a + per);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      g.setAttribute('info', new THREE.BufferAttribute(info, 4));
-      g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
-      const mesh = new THREE.Mesh(g, paint.road);
-      mesh.frustumCulled = false;
-      return mesh;
-    }
-
-    function build(theme) {
-      const group = new THREE.Group();
-      const turning = [];
-      const [c0, c1, c2, c3, c4] = theme.candy;
-      const solid = paint.solid();
-      const lit = paint.solid({ glow: 0.75 });
-      group.add(roadMesh());
-
-      // Hoops: close together over gaps and corkscrews, far apart elsewhere, none on bends, where they hide the road.
-      const kinds = track.circuit.pieces;
-      const hoops = [];
-      const lamps = [];
-      let next = 150;
-      for (let s = 0; s < track.length - 60; s += 10) {
-        const p = track.at(s, here);
-        const piece = kinds[p.piece];
-        const calmRoad = Math.abs(track.bend(s, s + 120)) < 0.0012;
-        if (s >= next && calmRoad) {
-          hoops.push(onRoad(s, 0, 2));
-          next = s + (p.gap ? 60 : piece.roll ? 78 : piece.loop ? 150 : 260);
-        }
-        if (s % 60 === 0 && !p.gap && !track.at(s + 12, here).gap) {
-          lamps.push(onRoad(s, track.half + 0.5, 1.2), onRoad(s, -track.half - 0.5, 1.2));
-        }
-      }
-      group.add(many(M.hoop([c1, c0]), hoops, solid));
-      group.add(many(M.fin(theme.windows ? theme.hull : c1, theme.rail), lamps, lit));
-
-      // Boost pads.
-      const pad = paint.light('pad', theme.pad, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-      flat.setAttribute('fade', new THREE.BufferAttribute(new Float32Array(4).fill(1), 1));
-      for (const q of track.pads) {
-        const mesh = new THREE.Mesh(flat, pad);
-        mesh.matrixAutoUpdate = false;
-        mesh.matrix = onRoad(q.s + q.long / 2, q.x, 0.08, [q.half * 2, 1, q.long * 1.6]);
-        mesh.frustumCulled = false;
-        group.add(mesh);
-      }
-
-      // Towers from the ground up, kept well clear of the road.
-      const roll = L.rng(`place ${track.id}`);
-      const samples = [];
-      let [x0, x1, z0, z1] = [1e9, -1e9, 1e9, -1e9];
-      for (let i = 0; i < track.N; i += 8) {
-        const [x, y, z] = [track.P[i * 3], track.P[i * 3 + 1], track.P[i * 3 + 2]];
-        samples.push([x, y, z]);
-        [x0, x1, z0, z1] = [Math.min(x0, x), Math.max(x1, x), Math.min(z0, z), Math.max(z1, z)];
-      }
-      /** The room round a point of the ground, up to height h. */
-      const room = (x, z, h) => samples.reduce((m, p) => (p[1] < h + 45 ? Math.min(m, Math.hypot(p[0] - x, p[2] - z)) : m), 1e9);
-      const towers = [];
-      const tints = [];
-      const city = theme.floor === 'city';
-      for (let i = 0; i < 1500 && towers.length < (city ? 420 : 170); i++) {
-        const x = roll.range(x0 - 900, x1 + 900);
-        const z = roll.range(z0 - 900, z1 + 900);
-        const h = (city ? roll.range(60, 200) : roll.range(120, 330)) * (roll.chance(0.12) ? 1.7 : 1);
-        const w = city ? roll.range(38, 80) : h * roll.range(0.2, 0.3);
-        if (room(x, z, h) < 46 + w) continue;
-        const m = new THREE.Matrix4().makeRotationY(city ? 0 : roll.range(0, 6));
-        m.setPosition(x, city ? h / 2 - h / 2 : -20, z);
-        towers.push(m.scale(new THREE.Vector3(w, h, city ? roll.range(38, 80) : w)));
-        tints.push(city ? roll.pick([c0, c2, c4]) : '#ffffff');
-      }
-      if (city) group.add(many(M.block('#ffffff'), towers, paint.solid({ windows: 1 }), tints));
-      else {
-        const half = towers.filter((_, i) => i % 2);
-        group.add(many(M.spire(c1, c0), half, solid));
-        group.add(many(M.spire(c1, c2), towers.filter((_, i) => !(i % 2)), solid));
-      }
-
-      // Great pinwheels on the outside of the bends, turned to face whoever is coming.
-      const wheelMesh = geo(M.wheel(city ? [c1, theme.rail, c4] : [c0, c1, c2, c1]));
-      const wheelPaint = paint.solid({ glow: city ? 0.55 : 0.12 });
-      let last = -1e9;
-      for (let s = 200; s < track.length; s += 40) {
-        const bend = track.bend(s, s + 160);
-        if (Math.abs(bend) < 0.0019 || s - last < 620) continue;
-        const R = roll.range(75, 125);
-        const q = track.at(s + 330, here);
-        const from = track.at(s - 260, {});
-        const at = new THREE.Vector3(from.x, from.y, from.z).addScaledVector(vec(from.f), 800 + R);
-        at.y = q.y + R * 0.25;
-        const near = samples.reduce((m, p) => Math.min(m, Math.hypot(p[0] - at.x, p[1] - at.y, p[2] - at.z)), 1e9);
-        if (near < R + 55) continue;
-        const big = new THREE.Mesh(wheelMesh, wheelPaint);
-        big.position.copy(at);
-        big.scale.setScalar(R);
-        big.lookAt(from.x, at.y, from.z);
-        const spin = new THREE.Group();
-        group.add(big);
-        turning.push({ big, rate: roll.range(0.25, 0.5) * roll.sign(), spin });
-        last = s;
-      }
-
-      // Balloons, or lanterns after dark, beside the road and above it.
-      const balloons = [[], []];
-      for (let i = 0; i < 400 && balloons[0].length + balloons[1].length < 90; i++) {
-        const s = roll.range(0, track.length);
-        const q = track.spot(s, roll.sign() * roll.range(45, 190), 0);
-        const at = [q[0], q[1] + roll.range(-40, 90), q[2]];
-        const size = roll.range(9, 24);
-        if (samples.some((p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < 40 + size)) continue;
-        const m = new THREE.Matrix4().makeRotationY(roll.range(0, 6));
-        m.setPosition(...at);
-        balloons[i % 2].push(m.scale(new THREE.Vector3(size, size, size)));
-      }
-      const skin = city ? lit : solid;
-      group.add(many(M.balloon(c0, c1), balloons[0], skin), many(M.balloon(c3, city ? c1 : c4), balloons[1], skin));
-      return { group, turning };
-    }
+    const onRoad = (...a) => world.onRoad(...a);
+    /** The big pictures of the sky: smaller ones on Low. */
+    const wear = () => paint.wear(FS.THEMES[track.id], skies.paint(FS.THEMES[track.id], high ? 1024 : 512));
 
     // ================================================================ the cars
     const shared = {
-      ball: geo(M.ball()),
+      lift: geo(C.lift()),
       flame: (() => {
         const g = new THREE.CylinderGeometry(0.36, 0.05, 1, 12, 6, true).translate(0, 0.5, 0);
         // v runs from the nozzle (0) to the tip (1); the flame points along −z
@@ -278,6 +66,11 @@
         return g;
       })(),
       shadow: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      pool: (() => {
+        const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+        g.setAttribute('fade', new THREE.BufferAttribute(new Float32Array(4).fill(1), 1));
+        return g;
+      })(),
     };
     const shadowPaint = new THREE.ShaderMaterial({
       uniforms: { uDark: { value: 0.6 } },
@@ -286,6 +79,18 @@
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     });
+
+    // Whoever has raced once keeps their shape and their decals until the game is left.
+    const garage = new Map();
+    function garaged(livery) {
+      if (garage.has(livery)) return garage.get(livery);
+      const { mesh, jets, lifts } = C.car(livery);
+      const decals = new THREE.CanvasTexture(C.decals(livery));
+      Object.assign(decals, { flipY: false, premultiplyAlpha: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
+      const made = { body: geo(mesh), decals, jets, lifts };
+      garage.set(livery, made);
+      return made;
+    }
 
     const TAIL = 64; // points of a ribbon
     function ribbon(colour) {
@@ -306,7 +111,7 @@
       mesh.frustumCulled = false;
       return { mesh, g, points: [], started: false };
     }
-    /** Add where the wheel is now, and lay the strip through where it was. */
+    /** Add where the lifter is now, and lay the strip through where it was. */
     function trail(r, at, side, width, heat, dt) {
       for (const p of r.points) p.heat *= Math.exp(-dt * 1.7);
       r.points.unshift({ at, side, width, heat });
@@ -324,39 +129,48 @@
       pos.needsUpdate = fade.needsUpdate = true;
     }
 
+    const HANG = 0.12; // how far the whole car hangs above where its lifters would touch the road
     function dress(car, livery) {
+      const { body: shape, decals, jets, lifts } = garaged(livery);
       const group = new THREE.Group();
       group.matrixAutoUpdate = false;
-      const skin = paint.car();
-      const body = new THREE.Mesh(geo(M.car(livery)), skin);
+      const skin = paint.car(decals, livery.glow);
+      const body = new THREE.Mesh(shape, skin);
       const lean = new THREE.Group();
       lean.add(body);
-      const rubber = paint.ball(livery.glow);
-      const balls = FS.WHEELS.map(([x, z]) => {
-        const b = new THREE.Mesh(shared.ball, rubber);
-        b.position.set(x * 1.06, FS.BALL, z);
-        group.add(b);
+      const slots = paint.lift(livery.glow);
+      const feet = lifts.map(([x, y, z, size]) => {
+        const b = new THREE.Mesh(shared.lift, slots);
+        b.position.set(x, y + 0.1, z);
+        b.scale.setScalar(size);
+        lean.add(b);
         return b;
       });
       const fire = paint.light('flame', livery.glow);
-      const flame = new THREE.Mesh(shared.flame, fire);
-      flame.position.set(0, 0.72, -2.75);
-      lean.add(flame);
+      const flames = jets.map(([x, y, z, r]) => {
+        const f = new THREE.Mesh(shared.flame, fire);
+        f.position.set(x, y, z + 0.06);
+        f.size = r / 0.36;
+        lean.add(f);
+        return f;
+      });
       group.add(lean);
-      group.traverse((o) => (o.frustumCulled = false));
+      const spill = paint.light('pool', livery.glow, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      const pool = new THREE.Mesh(shared.pool, spill);
       const shadow = new THREE.Mesh(shared.shadow, shadowPaint.clone());
-      shadow.matrixAutoUpdate = false;
-      shadow.frustumCulled = false;
       const glow = paint.light('ribbon', livery.glow);
       const tails = [ribbon(glow), ribbon(glow)];
-      scene.add(group, shadow, tails[0].mesh, tails[1].mesh);
-      return { car, livery, group, lean, body, skin, rubber, balls, fire, flame, shadow, glow, tails, tilt: 0, burn: 0, flash: 0, heat: 0, at: new THREE.Vector3() };
+      for (const o of [shadow, pool]) o.matrixAutoUpdate = false;
+      for (const o of [group, shadow, pool]) o.traverse((q) => Object.assign(q, { frustumCulled: false, renderOrder: o === group ? -3 : 0 })); // the near things first: they hide the rest
+      scene.add(group, shadow, pool, tails[0].mesh, tails[1].mesh);
+      // The ribbons come from the back lifters: the last two.
+      return { car, livery, group, lean, body, skin, slots, feet, fire, flames, shadow, pool, spill, glow, tails, from: lifts.slice(-2), tilt: 0, burn: 0, flash: 0, heat: 0, at: new THREE.Vector3() };
     }
     function undress(r) {
-      for (const o of [r.group, r.shadow, r.tails[0].mesh, r.tails[1].mesh]) scene.remove(o);
-      r.body.geometry.dispose();
+      for (const o of [r.group, r.shadow, r.pool, r.tails[0].mesh, r.tails[1].mesh]) scene.remove(o);
       for (const t of r.tails) t.g.dispose();
-      for (const m of [r.skin, r.rubber, r.fire, r.glow, r.shadow.material]) m.dispose();
+      for (const m of [r.skin, r.slots, r.fire, r.spill, r.glow]) paint.drop(m);
+      r.shadow.material.dispose();
     }
 
     const flat = {};
@@ -370,34 +184,43 @@
       r.at.set(p.x + p.r[0] * car.x + p.u[0] * car.h, p.y + p.r[1] * car.x + p.u[1] * car.h, p.z + p.r[2] * car.x + p.u[2] * car.h);
       r.group.matrix.makeBasis(left, u, f).setPosition(r.at);
       r.group.matrixWorldNeedsUpdate = true;
-      r.group.visible = r.shadow.visible = car.down <= 0;
+      r.group.visible = r.shadow.visible = r.pool.visible = car.down <= 0;
       const slip = wrap(car.nose - car.dir);
       const near = 1 - Math.exp(-dt * 9);
       r.tilt += (clamp(slip * 0.22 + car.steer * 0.05, -0.3, 0.3) - r.tilt) * near;
       r.lean.rotation.z = r.tilt;
       r.lean.rotation.x = car.air ? clamp(-car.vh * 0.004, -0.2, 0.2) : 0;
-      r.lean.position.y = calm ? 0 : Math.sin(time * 47 + car.id) * 0.012 * clamp(car.v / 200);
-      for (const b of r.balls) b.rotation.y = slip;
+      // It bobs on its lifters, and trembles at speed.
+      r.lean.position.y = HANG + (calm ? 0 : Math.sin(time * 2.1 + car.id * 1.9) * 0.05 * (1 - clamp(car.v / 90)) + Math.sin(time * 47 + car.id) * 0.012 * clamp(car.v / 200));
+      // The lifters point where the car goes, whatever its nose does.
+      for (const b of r.feet) b.rotation.y = slip;
       r.burn += ((car.boosting ? 1 : car.kick > 0 ? 0.75 : 0.26) * clamp(car.v / 60) - r.burn) * (1 - Math.exp(-dt * 12));
-      r.flame.scale.set(0.8 + r.burn * 0.9, 0.8 + r.burn * 0.9, 0.8 + r.burn * 4.4);
+      for (const f of r.flames) {
+        const wide = f.size * (0.86 + r.burn * 0.34);
+        f.scale.set(wide, wide, (0.8 + r.burn * 4.6) * (0.45 + f.size * 0.6));
+      }
       r.fire.uniforms.uPower.value = 0.5 + r.burn * 0.9;
       r.flash = Math.max(0, r.flash - dt * 5);
       r.skin.uniforms.uFlash.value = r.flash;
+      r.skin.uniforms.uBurn.value = r.burn;
       r.skin.uniforms.uUp.value.copy(u);
       const hot = car.air || car.down > 0 ? 0 : car.side ? clamp(0.45 + Math.abs(slip) * 0.7) : car.boosting ? 0.35 : 0;
       r.heat += (hot - r.heat) * (1 - Math.exp(-dt * 14));
-      r.rubber.uniforms.uHot.value = r.heat;
+      r.slots.uniforms.uHot.value = r.heat;
       r.tails.forEach((t, i) => {
-        const [wx, wz] = FS.WHEELS[2 + i];
+        const [wx, , wz] = r.from[i];
         const at = [r.at.x + left.x * wx + f.x * wz + u.x * 0.1, r.at.y + left.y * wx + f.y * wz + u.y * 0.1, r.at.z + left.z * wx + f.z * wz + u.z * 0.1];
         const [sd, cd] = [Math.sin(car.dir), Math.cos(car.dir)];
         trail(t, at, [p.r[0] * cd - p.f[0] * sd, p.r[1] * cd - p.f[1] * sd, p.r[2] * cd - p.f[2] * sd], 0.5, r.heat, dt);
       });
       // The shadow stays on the road.
       const under = new THREE.Vector3(p.x + p.r[0] * car.x + p.u[0] * 0.05, p.y + p.r[1] * car.x + p.u[1] * 0.05, p.z + p.r[2] * car.x + p.u[2] * 0.05);
-      r.shadow.matrix.makeBasis(left, u, f).setPosition(under).scale(new THREE.Vector3(4.3 + car.h * 0.1, 1, 8 + car.h * 0.1));
+      r.shadow.matrix.makeBasis(left, u, f).setPosition(under).scale(new THREE.Vector3(4.9 + car.h * 0.1, 1, 9.4 + car.h * 0.1));
       r.shadow.matrixWorldNeedsUpdate = true;
-      r.shadow.material.uniforms.uDark.value = p.gap ? 0 : 0.62 / (1 + Math.max(0, car.h) * 0.12);
+      r.shadow.material.uniforms.uDark.value = p.gap ? 0 : 0.72 / (1 + Math.max(0, car.h) * 0.12);
+      r.pool.matrix.makeBasis(left, u, f).setPosition(under.addScaledVector(u, 0.03)).scale(new THREE.Vector3(5.6, 1, 7.6));
+      r.pool.matrixWorldNeedsUpdate = true;
+      r.spill.uniforms.uPower.value = p.gap ? 0 : (0.34 + r.heat * 0.6) / (1 + Math.max(0, car.h) * 0.7);
     }
 
     // ================================================================ sparks, streaks, the sound barrier
@@ -549,16 +372,19 @@
       eye.shake = Math.max(0, eye.shake - dt * 2.4);
       if (mode === 'orbit' || mode === 'show') {
         // Beside the car and swinging round it: the start, the finish and the start screen.
-        const a = mode === 'show' ? time * 0.16 : time * 0.35 + 2;
-        const d = mode === 'show' ? 13 : 11;
-        const p = track.at(car.s + Math.cos(a) * d, behind);
+        const show = mode === 'show';
+        const a = show ? 0.55 + Math.sin(time * 0.21) * 0.95 : time * 0.35 + 2;
+        const d = show ? 9.4 : 10.5;
         const side = clamp(car.x + Math.sin(a) * d, -track.half + 1.5, track.half - 1.5);
-        const h = 2.1 + Math.sin(time * 0.21) * 0.9 + Math.max(0, car.h);
+        // The start screen stays as far off when the rail is in the way: further ahead instead.
+        const on = show ? Math.sqrt(Math.max(1, d * d - (side - car.x) ** 2)) : Math.cos(a) * d;
+        const p = track.at(car.s + on, behind);
+        const h = (show ? 2.3 : 2.4) + Math.sin(time * 0.17) * (show ? 0.7 : 0.9) + Math.max(0, car.h);
         camera.position.set(p.x + p.r[0] * side + p.u[0] * h, p.y + p.r[1] * side + p.u[1] * h, p.z + p.r[2] * side + p.u[2] * h);
         eye.up.set(...p.u);
         const q = track.at(car.s, front);
         target.set(q.x + q.r[0] * car.x + q.u[0] * (car.h + 1), q.y + q.r[1] * car.x + q.u[1] * (car.h + 1), q.z + q.r[2] * car.x + q.u[2] * (car.h + 1));
-        eye.fov = 62;
+        eye.fov = show ? 50 : 58;
         eye.ready = false;
       } else {
         const nose = mode === 'nose';
@@ -601,6 +427,9 @@
         camera.rotateY(Math.sin(time * 83 + 1) * k);
       }
       camera.fov = eye.fov;
+      // The start screen's panel covers the left: the car stands in what is left of the picture.
+      if (mode === 'show' && width > height) camera.setViewOffset(width, height, -width * 0.2, 0, width, height);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     }
 
@@ -639,7 +468,7 @@
         void main() {
           vec2 way = vUv - uCentre;
           float d = length(way * vec2(uAspect, 1.0));
-          vec2 st = way * uRush * smoothstep(0.16, 0.95, d) * 0.125;
+          vec2 st = way * uRush * smoothstep(0.2, 1.0, d) * 0.085;
           // Each pixel starts a little further along, so six looks make a smear and not six copies.
           float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           vec2 from = vUv - st * grain;
@@ -668,7 +497,9 @@
         size(w, h, samples) {
           drop();
           const o = { type: THREE.UnsignedByteType, depthBuffer: false };
-          big = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, samples });
+          // The stencil is not used, but asking for one gives 24 bits of depth. Without it three.js takes 16, and from a
+          // kilometre away things 30 m behind each other shine through.
+          big = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, samples, stencilBuffer: true });
           const [sw, sh] = [Math.max(1, w >> 2), Math.max(1, h >> 2)];
           small = [new THREE.WebGLRenderTarget(sw, sh, o), new THREE.WebGLRenderTarget(sw, sh, o)];
           finish.uniforms.uAspect.value = w / h;
@@ -724,25 +555,27 @@
 
     return {
       renderer, camera, scene, paint,
+      get place() {
+        return world;
+      },
       get rigs() {
         return rigs;
       },
-      enter(newTrack, cars) {
+      enter(newTrack, cars, liveries) {
         if (newTrack !== track) {
           if (world) {
             scene.remove(world.group);
-            world.group.traverse((o) => o.geometry && o.geometry.dispose());
+            world.dispose();
           }
           track = newTrack;
-          const theme = FS.THEMES[track.id];
-          paint.wear(theme, floorMap(theme.floor));
+          wear();
           set.uHalf.value = track.half;
           set.uLength.value = track.length;
-          world = build(theme);
+          world = FS.makePlace({ THREE, L, paint, M, track, theme: paint.theme });
           scene.add(world.group);
         }
         rigs.forEach(undress);
-        rigs = cars.map((car) => dress(car, FS.LIVERIES[car.id % FS.LIVERIES.length]));
+        rigs = cars.map((car, i) => dress(car, liveries[i % liveries.length]));
         sparks.length = 0;
         eye.ready = false;
         eye.shake = flashes.power = 0;
@@ -754,14 +587,12 @@
         set.uTime.value = time;
         set.uBlur.value = calm ? 0.5 : clamp(car.v / 110, 0.1, 3.2);
         for (const r of rigs) place(r, dt);
-        for (const w of world.turning) w.big.rotateZ(w.rate * dt);
         look(dt, race, shot);
+        world.step(dt, camera);
         dome.position.copy(camera.position);
-        floor.position.set(camera.position.x, 0, camera.position.z);
         const riding = shot.camera !== 'orbit' && shot.camera !== 'show';
         const rig = rigs[cars(car)];
         if (rig) rig.lean.visible = shot.camera !== 'nose';
-        if (rig) rig.balls.forEach((b) => (b.visible = shot.camera !== 'nose'));
         const p = track.at(car.s, here);
         wind.set(...p.f).multiplyScalar(car.v);
         stepSparks(dt, wind);
@@ -820,12 +651,23 @@
       },
       quality(name) {
         high = name !== 'low';
+        paint.fine(high);
+        if (track) wear();
         resize();
       },
       dispose() {
         rigs.forEach(undress);
+        if (world) {
+          scene.remove(world.group);
+          world.dispose();
+        }
+        for (const { body, decals } of garage.values()) {
+          body.dispose();
+          decals.dispose();
+        }
+        for (const g of Object.values(shared)) g.dispose();
         scene.traverse((o) => o.geometry && o.geometry.dispose());
-        for (const m of Object.values(maps)) m.dispose();
+        skies.dispose();
         paint.dispose();
         post.dispose();
         renderer.dispose();

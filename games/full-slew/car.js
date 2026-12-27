@@ -5,7 +5,7 @@
 //
 // A car lives on the road, not in the world: `s` metres along it (never wrapped, so laps are s / length), `x` metres right
 // of the middle and `h` metres above it. Its speed is `v`, in the direction `dir`; its nose points at `nose`. Both angles
-// are measured from the way the road goes, right is positive. The wheels are balls, so the two need not agree: the
+// are measured from the way the road goes, right is positive. It hangs on lifters, not wheels, so the two need not agree: the
 // difference, `slip`, is the whole game.
 //
 //   Gripping   the nose turns with the keys and the car follows it, as tightly as SPEC.grip allows.

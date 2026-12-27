@@ -203,6 +203,7 @@
     ['ico', "S.ico(0.7, { detail: 1, colour: '#a86ac8' }).flat()", () => S.ico(0.7, { detail: 1, colour: '#a86ac8' }).flat()],
     ['rock', "S.rock(0.8, { seed: 4, colour: '#8a8680' })", () => S.rock(0.8, { seed: 4, colour: '#8a8680' })],
     ['lathe', "S.lathe([[0, 0], [0.45, 0], [0.6, 0.6], [0.25, 1.1], [0.32, 1.5], [0, 1.5]], { colour: '#3aa8a0' })", () => S.lathe([[0, 0], [0.45, 0], [0.6, 0.6], [0.25, 1.1], [0.32, 1.5], [0, 1.5]], { colour: '#3aa8a0' })],
+    ['foil', "S.foil([{ from: [0, 0.4, 0.5], to: [0, 0.4, -0.4], thick: 0.14 }, …], { colour: '#8a93a8' })", () => S.foil([{ from: [-1, 1.1, -0.1], to: [-1, 1.2, -0.6], thick: 0.05 }, { from: [-0.8, 0.5, 0.2], to: [-0.8, 0.5, -0.5], thick: 0.09 }, { from: [0, 0.35, 0.55], to: [0, 0.35, -0.45], thick: 0.14 }, { from: [0.8, 0.5, 0.2], to: [0.8, 0.5, -0.5], thick: 0.09 }, { from: [1, 1.1, -0.1], to: [1, 1.2, -0.6], thick: 0.05 }], { colour: '#8a93a8' })],
     ['extrude', "S.extrude(starPoints, 0.3, { colour: '#f2c14e', side: '#c8902a' })", () => S.extrude(starShape, 0.3, { colour: '#f2c14e', side: '#c8902a' })],
     ['tube', "S.tube(spiralPoints, (t) => 0.12 - t * 0.08, { colour: '#e86a8a' })", () => S.tube(spiral, (t) => 0.12 - t * 0.08, { colour: '#e86a8a' })],
     ['loft', "S.loft(rings, { colour: '#6a9ae8', flat: true })", () => S.loft(rings, { colour: '#6a9ae8', flat: true }).stand()],

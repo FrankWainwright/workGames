@@ -114,14 +114,24 @@ function sound(name, m) {
     tube: S.tube([[0, 0, 0], [1, 1, 0], [2, 1, 1], [3, 0, 1]], 0.2),
     torus: S.torus(1, 0.3),
     loft: S.loft([0, 1, 2].map((z) => [...Array(6).keys()].map((i) => [Math.cos((i / 6) * L.TAU), 1 + Math.sin((i / 6) * L.TAU), z]))),
+    foil: S.foil([{ from: [0, 0, 1], to: [0, 0, 0], thick: 0.1 }, { from: [1, 0.2, 0.9], to: [1, 0.2, 0.2], thick: 0.08 }, { from: [1.3, 0.9, 0.6], to: [1.3, 0.9, 0.2], thick: 0.04 }]),
+    'foil the other way': S.foil([{ from: [1, 0, 1], to: [1, 0, 0], thick: 0.1 }, { from: [0, 0, 0.9], to: [0, 0, 0.2], thick: 0.08 }]),
   };
   for (const [name, m] of Object.entries(closed)) {
     sound(name, m);
     assert(volume(m) > 0, `${name} faces outward (volume ${volume(m).toFixed(3)})`);
     const flat = m.clone().flat();
     assert(Math.abs(volume(flat) - volume(m)) < 1e-6, `${name}.flat() keeps the shape`);
+    const crisp = m.clone().crease();
+    sound(`${name}.crease()`, crisp);
+    assert(Math.abs(volume(crisp) - volume(m)) < 1e-6, `${name}.crease() keeps the shape`);
   }
   for (const name of ['box', 'cylinder', 'cone', 'sphere', 'ico', 'torus']) assert(Math.abs(closed[name].bounds().min[1]) < 1e-9, `${name} stands on y = 0`);
+  // A box keeps a normal for every face; a ball stays smooth.
+  const welded = S.box([1, 1, 1]).smooth();
+  assert(welded.nor.some((v) => Math.abs(v) > 0.1 && Math.abs(v) < 0.9), 'smooth() rounds a box');
+  assert(welded.crease().nor.every((v) => Math.abs(v) < 1e-6 || Math.abs(Math.abs(v) - 1) < 1e-6), 'crease() makes it crisp again');
+  assert(S.ico(1, { detail: 3 }).crease().vertices < S.ico(1, { detail: 3 }).flat().vertices / 3, 'crease() keeps a ball smooth');
   sound('plane', S.plane(4, 4, { height: (x, z) => Math.sin(x) * z }));
   const moved = S.box([1, 1, 1]).transform({ at: [5, 0, 0], turn: 1, scale: [2, 1, 1] });
   assert(Math.abs(moved.bounds().min[1]) < 1e-9 && moved.bounds().min[0] > 3.5, 'transform moves and turns');
