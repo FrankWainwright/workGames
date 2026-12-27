@@ -37,14 +37,15 @@ function plan(stage, push, bite = 1, hold = 1) {
   return v;
 }
 
-// How much a driver minds the tail: the weight of where the nose points, seconds they look ahead of its swing, how long
-// they wait before they do something, and how many times the best slip angle is sideways enough. A car that catches its
-// own slides needs none of that last one. One that does not is only driven well by somebody who steers against it.
+// How a driver steers: the weight of where the nose points, seconds they look ahead of its swing, how much of the best
+// slip angle they ask of the front tyres in a full corner, and how far off the wheel has to be, where 1 is the
+// best slip angle, before they press a key in a corner (start), let go of it (stop), or press one anyway (far).
 const TAIL = {
-  full: { nose: 0.45, swing: 0.22, wait: 1, enough: Infinity },
-  some: { nose: 0.45, swing: 0.22, wait: 1, enough: 1.3 },
-  off: { nose: 0.45, swing: 0.22, wait: 1, enough: 1.3 },
+  full: { nose: 0.45, swing: 0.22, look: 0.25, pull: 2.5, wait: 1, start: 0.3, stop: 0, far: 0.75 },
+  some: { nose: 0.45, swing: 0.22, look: 0.25, pull: 1.4, wait: 1, start: 0.3, stop: -0.1, far: 0.75 },
+  off: { nose: 0.45, swing: 0.4, look: 0.5, pull: 1.1, wait: 1, start: 0.3, stop: 0.15, far: 0.75 },
 };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /** Is the road bending here, or in a moment? */
 const inCorner = (stage, s) => Math.max(Math.abs(stage.at(s).k), Math.abs(stage.at(s + 6).k)) > 1 / 200;
@@ -89,7 +90,7 @@ function drive(stage, { skill = 0.7, help = 'full', feet = help, laps = 1, limit
       const vx = car.vx / v;
       const vz = car.vz / v;
       const loose = car.wheels[0].g.surface.ky; // the car answers later on loose ground: look further
-      const ahead = Math.max(7, v * (0.56 + 0.7 * loose));
+      const ahead = Math.max(7, v * (0.56 + tail.look + 0.7 * loose));
       const to = stage.at(s + ahead);
       // Where the car goes against where the road goes: positive means "further left".
       const dx = to.x - car.x;
@@ -102,12 +103,24 @@ function drive(stage, { skill = 0.7, help = 'full', feet = help, laps = 1, limit
       const mu = car.wheels[0].g.surface.mu;
       const want = ((2 * Math.sin(err)) / Math.hypot(dx, dz)) * v * v;
       const need = want / (mu * 9.81);
-      if (steer === 0) steer = Math.abs(need) > tail.wait * (0.28 + 0.75 * loose) ? Math.sign(need) : 0; // calmer hands on loose ground, or the car weaves
-      else if (need * steer < 0.16) steer = 0;
-      // Sideways enough: let go of the key, and past that steer the other way.
-      const over = car.slide / Math.atan(loose);
-      if (over * steer > tail.enough) steer = 0;
-      if (Math.abs(over) > tail.enough * 1.35 && v > 6) steer = -Math.sign(over);
+      // Where the front wheels have to point for that: the way the front of the car is going, and then as much further as
+      // the tyres need to pull. A slide needs no rule of its own: the front goes sideways, and the wheels have to follow it.
+      const going = Math.atan2(car.turning * car.spec.front - v * Math.sin(car.slide), Math.max(1, v * Math.cos(car.slide)));
+      const point = clamp(going + clamp(need, -1.1, 1.1) * Math.atan(loose) * tail.pull, -car.spec.lock, car.spec.lock);
+      // People know about where the wheel is, and what the presses they have already decided on will make of it.
+      const { HANDS } = Rally;
+      const pressing = HANDS.turn + (HANDS.fine - HANDS.turn) * clamp((v - 8) / 28, 0, 1);
+      const middle = help === 'off' ? 0 : going * 0.5;
+      let soon = driver.wheel;
+      for (const [, k] of queue) {
+        if (k.steer) soon += k.steer * pressing * 0.02;
+        else soon += clamp(middle - soon, -1, 1) * Math.min(1, (HANDS.spring + HANDS.home / Math.max(0.02, Math.abs(middle - soon))) * 0.02);
+      }
+      const gap = (point - soon) / Math.atan(loose);
+      // They leave small things alone: a key goes down for a corner, or because the wheel is far from where it has to be.
+      const turnIn = Math.abs(need) > tail.wait * (0.28 + 0.75 * loose) && need * gap > 0;
+      if (steer !== 0 && (gap * steer < tail.stop || (need * steer < 0.16 && gap * steer < tail.far))) steer = 0;
+      if (steer === 0 && (Math.abs(gap) > tail.far || (turnIn && Math.abs(gap) > tail.start))) steer = Math.sign(gap);
       let aim = target[Math.min(stage.n - 1, Math.floor(stage.closed ? (s + v * 0.12) % stage.n : s + v * 0.12))];
       if (here.i >= 0 && Math.abs(here.d) > stage.half[here.i] - 0.9) aim *= 0.8; // running wide: lift, as anybody would
       if (pedal === 1 && v > aim + 0.6) pedal = 0;
@@ -189,4 +202,4 @@ if (require.main === module) {
     for (let i = 0; i < Math.max(2, os.cpus().length - 1); i++) work();
   }
 }
-module.exports = { drive, stageFor, report };
+module.exports = { drive, stageFor, report, TAIL };

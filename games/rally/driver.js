@@ -6,14 +6,18 @@
 //
 // A key is either down or up, and a rally car driven like that spins at the first corner. So:
 //
-//   Steering  The front wheels of a real car turn by themselves to where the car is going (caster), which is how a slide
-//             is caught: let go and the wheel runs through your hands. Here a key asks for grip to one side of that
-//             direction. The left key always turns the car further left, however far sideways it is.
-//             Full: with no key the wheels follow the slide, so it straightens itself.
+//   Steering  The wheel has a place of its own. While a key is down it turns that way, at the speed of a pair of hands, and
+//             when the key is up it comes back by itself: quickly from full lock, slowly near the middle. A tap is a little
+//             steering, a long press is a lot, and tapping holds it somewhere in between. Help makes three things of that:
+//             a held key stops where the front tyres hold best, instead of going on to full lock; the wheel comes back to
+//             where the car is going (caster, which is how a slide is caught) instead of to the middle; and it helps to
+//             wind the wheel against a slide. It moves the wheel at the speed of hands too, never at once.
+//             A gamepad's stick is a place already, so there the wheel simply goes where the stick points.
+//             Full: with no key the wheels follow a slide, a small one by half, so it straightens itself.
 //             Some: with no key they stay nearly straight, so the car goes on turning until the other key is pressed.
 //             From then on the hands catch the slide, and see it through. A very wide slide they hold, so that it does
 //             not become a spin.
-//             Off: they never help.
+//             Off: they never help, and a key held long enough goes to full lock at any speed.
 //   Feet      With help on, the right foot eases off when the wheels spin far past their best, and the left foot when
 //             they lock. Full keeps both near their best, Some lets them go a long way past it, Off is off. On loose
 //             ground locked wheels stop the car sooner, so there the left foot lets them lock as long as it goes straight.
@@ -31,20 +35,26 @@
   // spin, lock: how far past its best slip a wheel may go before the foot eases off.
   // The rest is steering. How much the front wheels turn to where the car is going, where 1 catches any slide: with no key
   // (caster; null is HANDS.follow), in a very wide slide (holds), and once the key against the slide is pressed (catches).
-  // sense: how much the hands refuse to wind the wheel further into a slide.
+  // sense: how much the hands refuse to wind the wheel further into a slide. guide: how much faster the wheel gets there.
+  // keys: what is different on the keys. Full leaves small slides and a part of a big one to the player there, or the car
+  // runs on rails. edge: where a slide starts to count as wide, and is one, in best slip angles.
   const HELP = {
-    full: { spin: 1.5, lock: 1.15, caster: 1, holds: 1, catches: 1, sense: 1, name: 'Full' },
-    some: { spin: 3.5, lock: 2.2, caster: null, holds: 0.9, catches: 1, sense: 0.4, name: 'Some' },
-    off: { spin: Infinity, lock: Infinity, caster: 0, holds: 0, catches: 0, sense: 0, name: 'Off' },
+    full: { spin: 1.5, lock: 1.15, guide: 1, caster: 1, holds: 1, catches: 1, sense: 1, name: 'Full', keys: { caster: 0.5, edge: [0.6, 1.4], holds: 0.8 } },
+    some: { spin: 3.5, lock: 2.2, guide: 0.5, caster: null, holds: 0.9, catches: 1, sense: 0.4, name: 'Some' },
+    off: { spin: Infinity, lock: Infinity, guide: 0, caster: 0, holds: 0, catches: 0, sense: 0, name: 'Off' },
   };
   const HANDS = {
     reach: 1.15, // how far a held key turns the front tyres, where 1 is their best slip angle
     most: 1.3, // they never drag the front tyres further past their best than this many times it. Loose ground forgives more
     fast: 0.8, // the same at 130 km/h: nearly as much grip, and far less to undo afterwards
-    quick: 5.2, // how fast a key winds the wheel on, per second, at town speed
-    calm: 2.6, // the same at 130 km/h
-    back: 7.5, // how fast it unwinds
-    rate: 2.6, // the fastest hands: radians a second at the road wheels
+    turn: 0.9, // radians a second that a held key turns the front wheels, at town speed. Full lock is 0.6
+    fine: 0.5, // the same at 130 km/h
+    home: 0.4, // how fast they come back near the middle when the key is let go
+    spring: 2.5, // and how much faster for every radian they are away from it, as the wheel of a moving car does
+    over: 1.6, // through the middle to the other side, this many times as fast: that is pulling, not feeling
+    guide: 1.5, // radians a second that steering help on Full adds, to get to where the tyres hold best
+    slip: 1.6, // and this much more once a slide is caught: the wheel runs through the hands, or the car swings past
+    rate: 2.6, // the fastest hands, with a gamepad
     swing: [1.8, 4.2], // turning this many times faster than the grip can hold, the hands stop adding to it
     jump: 0.3, // share of a small slide that they correct while the front is in the air
     settle: 0.35, // seconds after a landing until the hands are back at work
@@ -57,8 +67,16 @@
     foresee: 0.2, // seconds ahead: the wheel is unwound before the tail has come back, or it swings past
   };
 
+  // How fast the wheel turns on the keys (J in the game). The car and its times are the same with all of them. The
+  // scripted driver is a little cleaner on Fast, but it never holds a key too long; for a person that may differ.
+  const WHEELS = {
+    slow: { name: 'Slow', about: 'finer taps, but turn in early', by: 0.7 },
+    normal: { name: 'Normal', about: 'about half a second to the most the tyres can use', by: 1 },
+    fast: { name: 'Fast', about: 'quicker into a corner, and easier to overdo', by: 1.5 },
+  };
+
   function makeDriver(car, options = {}) {
-    const me = { steering: 'full', feet: 'full', gears: 'auto', ...options, hand: 0, wheel: 0, travel: 0, gas: 0, stop: 0, easeGas: 0, easeStop: 0, wait: 0, reverse: false, still: 0, calm: 1, catching: 0, straight: 0 };
+    const me = { steering: 'full', feet: 'full', gears: 'auto', speed: 1, ...options, hand: 0, wheel: 0, travel: 0, gas: 0, stop: 0, easeGas: 0, easeStop: 0, wait: 0, reverse: false, still: 0, calm: 1, catching: 0, straight: 0 };
     const out = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
     const W = car.wheels;
 
@@ -71,13 +89,8 @@
       const pace = Math.max(v, car.speed);
       // ---------------------------------------------------------------- steering
       const want = clamp(raw.steer || 0, -1, 1);
-      if (raw.analog) me.hand += (want - me.hand) * Math.min(1, dt * 18);
-      else {
-        const on = lerp(HANDS.quick, HANDS.calm, smooth(12, 36, pace));
-        const away = Math.abs(want) > Math.abs(me.hand) && want * me.hand >= 0;
-        const speed = away ? on : HANDS.back;
-        me.hand += clamp(want - me.hand, -speed * dt, speed * dt);
-      }
+      // What the driver is asking for, not where the wheel is: that follows below.
+      me.hand += raw.analog ? (want - me.hand) * Math.min(1, dt * 18) : clamp(want - me.hand, -6 * dt, 6 * dt);
       // Where the front wheels are being carried, seen from the car: positive is to the left.
       const across = -(car.vx * car.r[0] + car.vy * car.r[1] + car.vz * car.r[2]) + car.turning * car.spec.front;
       // How fast the nose swings away from the way the car is going.
@@ -93,9 +106,11 @@
       // slide ends that at once.
       const away = -me.hand * Math.sign(car.slide);
       const against = smooth(0.03, 0.12, Math.abs(car.slide)) * clamp(away * 1.6);
-      me.catching = Math.max(against, me.catching - (dt / HANDS.through) * (away < -0.2 ? 6 : 1));
-      const free = help.caster ?? HANDS.follow;
-      const wide = lerp(free, Math.max(free, help.holds), smooth(HANDS.edge[0] * best, HANDS.edge[1] * best, Math.abs(car.slide)));
+      me.catching = Math.max(against, me.catching - (dt / HANDS.through) * (want && away < -0.2 ? 6 : 1));
+      const loose = (!raw.analog && help.keys) || help;
+      const edge = loose.edge || HANDS.edge;
+      const free = loose.caster ?? HANDS.follow;
+      const wide = lerp(free, Math.max(free, loose.holds), smooth(edge[0] * best, edge[1] * best, Math.abs(car.slide)));
       const follow = lerp(wide, Math.max(wide, help.catches), clamp(me.catching));
       const going = car.forward > 0.5 ? Math.atan2(across, car.forward) - HANDS.foresee * follow * swing : 0;
       me.travel += (going - me.travel) * Math.min(1, dt * 22);
@@ -108,27 +123,39 @@
       const grip = Math.max(0.085, best * lerp(HANDS.reach, HANDS.fast, smooth(14, 36, pace)));
       let span;
       if (help.catches) span = lerp(lock, grip, smooth(3, 13, pace));
-      else span = lerp(lock, Math.max(0.12, grip * 1.6), smooth(4, 26, pace)); // no help: only the lock shrinks with speed
-      // A tap at speed is a nudge, holding the key is a corner.
-      const bend = raw.analog ? 1 : lerp(1, 1.6, smooth(6, 25, pace));
-      let ask = Math.sign(me.hand) * Math.abs(me.hand) ** bend * span;
+      else if (raw.analog) span = lerp(lock, Math.max(0.12, grip * 1.6), smooth(4, 26, pace)); // no help: only the lock shrinks with speed
+      else span = lock; // and on the keys nothing does: how long the key is held is all there is
+      // Where a stick points, or where a held key would end up: the angle at which the tyres hold best that way.
+      let ask = (raw.analog ? me.hand : want) * span;
+      const way = Math.sign(ask);
       // Nobody goes on winding the wheel into a slide that is already as big as it should get.
-      if (help.sense) ask *= 1 - help.sense * 0.9 * smooth(0.35, 0.75, car.slide * Math.sign(me.hand)) * smooth(5, 9, pace);
+      if (help.sense) ask *= 1 - help.sense * 0.9 * smooth(0.35, 0.75, car.slide * way) * smooth(5, 9, pace);
       // Nor into one that already swings that way by itself: that is how a car starts to weave down a straight.
       const { mu } = W[0].g.surface;
       const hold = (mu * car.holds(mu, 0) * 9.81) / Math.max(pace, 5);
-      if (help.sense) ask *= 1 - help.sense * 0.75 * smooth(HANDS.swing[0], HANDS.swing[1], (car.turning * Math.sign(me.hand)) / Math.max(hold, 0.1)) * smooth(7, 12, pace);
+      if (help.sense) ask *= 1 - help.sense * 0.75 * smooth(HANDS.swing[0], HANDS.swing[1], (car.turning * way) / Math.max(hold, 0.1)) * smooth(7, 12, pace);
       if (help.catches) ask *= lerp(0.25, 1, flying ? 0 : me.calm);
       let target = me.travel * caster + ask;
       // At town speed there is lock to spare, and a held key would wind the front tyres on until they only scrape along:
       // on tarmac at 30 km/h they stood 21 degrees across the road, where 7 is their best.
       if (help.catches && ask && car.forward > 2) {
-        const way = Math.sign(ask);
         const most = Math.atan2(across, car.forward) * way + best * lerp(HANDS.most, 2.2, smooth(0.88, 0.95, W[0].g.surface.slide));
         target = way * Math.min(way * target, Math.max(most, grip));
       }
       target = clamp(target, -lock, lock);
-      me.wheel += clamp(target - me.wheel, -HANDS.rate * dt, HANDS.rate * dt);
+      // A stick is a place, so the wheel goes there. A key is a direction: while it is down the wheel turns, at the speed
+      // of a pair of hands, and when it is up the wheel comes back by itself, slower. Help adds a little speed towards the
+      // target, and stops the wheel there; it never puts it there at once, or the car would run on rails.
+      let speed = HANDS.rate;
+      if (!raw.analog) {
+        const on = want * (target - me.wheel) > 0;
+        const turn = lerp(HANDS.turn, HANDS.fine, smooth(8, 36, pace)) * (want * me.wheel < 0 ? HANDS.over : 1);
+        const back = HANDS.home + HANDS.spring * Math.abs(target - me.wheel);
+        // Winding on is left to the driver, but help joins in when they steer against a slide, and more when that is done.
+        const run = help.catches ? HANDS.slip * clamp(me.catching) : 0;
+        speed = (on ? turn : back) * me.speed + (on ? HANDS.guide * help.guide * against : HANDS.guide * help.guide + run);
+      }
+      me.wheel += clamp(target - me.wheel, -speed * dt, speed * dt);
       out.steer = me.wheel;
 
       // ---------------------------------------------------------------- feet
@@ -220,5 +247,5 @@
     return Object.assign(me, { step, reset, out });
   }
 
-  Object.assign(Rally, { makeDriver, HELP, HANDS });
+  Object.assign(Rally, { makeDriver, HELP, HANDS, WHEELS });
 })();

@@ -161,6 +161,24 @@ run('rally', async (page, { shot }) => {
   }
   assert(turned.Lots > turned.More + 2 && turned.More > turned.Real + 2, `turned after 2 s: ${JSON.stringify(turned)} degrees`);
 
+  // ---- the steering wheel: J makes it turn slower or faster, and a time stays what it is, for the car is the same
+  assert.strictEqual(await page.evaluate(() => window.__rally.prefs.wheel), 'normal', 'the wheel starts at the middle speed');
+  const wound = {};
+  for (const name of ['Fast', 'Slow', 'Normal']) {
+    await page.evaluate(() => { const r = window.__rally; r.run.time = 5; r.run.counts = true; r.loop.start(); });
+    await page.keyboard.press('KeyJ');
+    const now = await page.evaluate(() => { const r = window.__rally; return { pref: r.prefs.wheel, tell: document.querySelector('.rl-tell').textContent, counts: r.run.counts }; });
+    assert(now.pref === name.toLowerCase() && now.tell.startsWith(`${name} steering wheel: `), `J should bring ${name}: ${JSON.stringify(now)}`);
+    assert(now.counts, 'the speed of the wheel does not spoil a lap');
+    await page.keyboard.press('KeyG');
+    await drive(page, {}, 0.6);
+    const from = await page.evaluate(() => window.__rally.driver.wheel);
+    await drive(page, { steer: 1 }, 0.1);
+    wound[name] = (await page.evaluate(() => window.__rally.driver.wheel)) - from;
+    if (name === 'Fast') await shot('wheel');
+  }
+  assert(wound.Fast > wound.Normal * 1.25 && wound.Normal > wound.Slow * 1.25, `a tap turns the wheel by ${JSON.stringify(wound)}`);
+
   // ---- cameras
   for (const camera of ['far', 'bonnet', 'chase']) {
     await page.evaluate(() => window.__rally.loop.start());
@@ -275,6 +293,14 @@ await page.click(`.kit-seg[aria-label="Steering help"] .kit-seg__btn:text-is("${
     await open(page);
     assert.strictEqual(await hands(), id, `${label} stays when it was chosen`);
   }
+
+  // ---- and another speed of the steering wheel
+  await page.click('.kit-panel >> text=Settings');
+  await page.click('.kit-seg[aria-label="Wheel speed (J)"] .kit-seg__btn:text-is("Slow")');
+  await page.click('text=Done');
+  await home();
+  await open(page);
+  assert.deepStrictEqual(await page.evaluate(() => [window.__rally.prefs.wheel, window.__rally.driver.speed === Rally.WHEELS.slow.by]), ['slow', true], 'the wheel speed stays when it was chosen');
 
   // ---- the stage: a countdown, notes, and a finish
   await page.evaluate(() => window.__rally.menu());

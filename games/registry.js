@@ -191,7 +191,7 @@ WorkGames.games = [
     tags: ['Racing', 'Driving', '3D', 'Early build'],
     players: '1 Player',
     playtime: '3–15 min',
-    controls: 'Arrow keys or WASD, Space handbrake, 1–8 surface, N weather, C camera, R back on the road, T workshop, Esc pause. Or a gamepad',
+    controls: 'Arrow keys or WASD, Space handbrake, 1–8 surface, N weather, J wheel speed, C camera, R back on the road, T workshop, Esc pause. Or a gamepad',
     isNew: true,
   },
   {

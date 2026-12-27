@@ -260,7 +260,8 @@ There are three pictures, under Settings:
 | The car (weight, power, gears, springs, dampers, differentials) | `SPEC` in `car.js` |
 | The brake settings on the B key | `BRAKES` in `car.js`. Real is what the tyres can hold; the others add grip while you brake. |
 | The grip settings on the H key | `GRIPS` in `car.js`. Real is what the surface has; the others add grip in corners only. |
-| How the keys turn into steering and pedals, and how much help there is | `HANDS` in `driver.js` |
+| How the keys turn into steering and pedals, and how much help there is | `HANDS` and `HELP` in `driver.js`. `turn` and `fine` are how fast a held key turns the wheel, slow and fast. |
+| The wheel speeds on the J key | `WHEELS` in `driver.js` |
 | A road | `STAGES` in `stage.js` |
 | A kind of bumps (washboard, potholes, ruts) | `ROUGH` in `stage.js`. A road uses one with `go(70, { rough: 'potholes' })`. |
 | A kind of weather | `WEATHER` in `stage.js` (its name, and whether the ground gets wet), `LOOKS` in `real/looks.js` (sun, sky, air, film) and `AIR` in `draw.js` (the plain picture) |

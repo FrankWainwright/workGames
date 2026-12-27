@@ -45,10 +45,12 @@
   const DRIVER = [
     ['reach', 'Steering, slow', 0.4, 2, 0.05, 'How far a held key turns the tyres. 1 is their best'],
     ['fast', 'Steering, fast', 0.3, 2, 0.05, 'The same at 130 km/h'],
-    ['quick', 'Hands, slow', 1, 14, 0.2, 'How fast a key turns the wheel'],
-    ['calm', 'Hands, fast', 0.5, 14, 0.1, 'The same at 130 km/h'],
-    ['back', 'Unwinding', 1, 20, 0.5, 'How fast it comes back when you let go'],
-    ['follow', 'Self-centring', 0, 1, 0.01, 'Steering help on Some: how much a slide straightens itself with no key pressed. 0 keeps turning, 1 is the same as Full'],
+    ['turn', 'Wheel, slow', 0.3, 3, 0.05, 'How fast a held key turns the front wheels, in radians a second at town speed. Full lock is 0.6. J makes all of it slower or faster'],
+    ['fine', 'Wheel, fast', 0.2, 3, 0.05, 'The same at 130 km/h'],
+    ['home', 'Coming back', 0, 3, 0.05, 'How fast the wheel comes back near the middle when you let go'],
+    ['spring', 'Coming back, far', 0, 10, 0.25, 'How much faster it comes back the further it is turned'],
+    ['guide', 'Speed of the help', 0, 3, 0.05, 'How fast steering help moves the wheel by itself'],
+    ['follow', 'Self-centring', 0, 1, 0.01, 'Steering help on Some: how much a slide straightens itself with no key pressed. 0 keeps turning, 1 straightens all of it'],
     ['foresee', 'Catching slides', 0, 0.5, 0.01, 'Seconds the hands think ahead'],
   ];
   const dig = (o, path) => path.split('.').reduce((q, k) => q[k], o);
