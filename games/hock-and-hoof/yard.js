@@ -80,6 +80,14 @@
       name: 'The farrier', what: 'Feet, trust', care: true, line: 'Clean a foot, rasp it, shape a shoe and nail it on',
       who: (h, yard) => (ageOf(h, yard.day) < 3 ? `${h.name} is too young for shoes` : h.feet > 0.9 ? 'These shoes are as good as new' : ''),
     },
+    feed: {
+      name: 'Feed room', what: 'Fitness, learning', care: true, line: 'Read the cards and weigh it out. A horse that has eaten well learns more today',
+      who: (h, yard) => (ageOf(h, yard.day) < 1 ? `${h.name} is still on its mother's milk` : ''),
+    },
+    muck: {
+      name: 'Muck out', what: 'Trust, clean nights', care: true, line: 'A good bed means less mud in the morning',
+      who: (h, yard) => (stageOf(h, yard.day) !== 'working' ? `${h.name} sleeps out in the field` : ''),
+    },
     // open: whether there is such a job today. young: nothing for a grown horse
     trust: {
       name: 'Make friends', what: 'Trust', care: true, line: 'Walk up to it, and stop when it asks you to',
@@ -96,7 +104,7 @@
   function train(h, job, quality, day = 0, { mud, tangle } = {}) {
     const q = clamp(quality);
     const fit = fittest(ageOf(h, day));
-    const sound = lerp(0.88, 1.12, h.feet); // and one with good shoes gets more out of a ride
+    const sound = lerp(0.88, 1.12, h.feet) * lerp(1, 1.1, h.fed || 0); // and one with good shoes and a good breakfast gets more out of a ride
     const learn = lerp(0.75, 1.35, h.trust) * sound; // a horse that trusts her tries harder
     const did = {
       flat: () => [grow(h, 'schooling', 0.055 * q * learn), grow(h, 'trust', 0.02 * q), grow(h, 'fitness', 0.03, fit)],
@@ -115,6 +123,14 @@
         const from = h.feet;
         h.feet = Math.max(from, lerp(0.6, 1, q)); // new shoes, better or worse
         return [{ what: 'feet', from, to: h.feet }, grow(h, 'trust', 0.05 * q)];
+      },
+      feed: () => {
+        h.fed = q;
+        return [grow(h, 'fitness', 0.04 * q, fit), grow(h, 'trust', 0.02 * q)];
+      },
+      muck: () => {
+        h.bed = q;
+        return [grow(h, 'trust', 0.04 * q)];
       },
       trust: () => [grow(h, 'trust', 0.2 * q)],
     }[job]();
@@ -184,9 +200,11 @@
       const age = ageOf(h, yard.day);
       const was = ageOf(h, yard.day - 1);
       const field = stageOf(h, yard.day) !== 'working';
-      h.shine *= 0.72;
-      h.mud = clamp(h.mud + (field ? 0.45 : 0.24) * (0.5 + rnd()) * lerp(1.25, 0.8, h.shine));
-      h.tangle = clamp(h.tangle + (field ? 0.13 : 0.075) * (0.5 + rnd()), 0, 0.95);
+      const bed = field ? 0 : h.bed || 0; // how well it slept
+      h.bed = h.fed = 0;
+      h.shine *= lerp(0.72, 0.84, bed);
+      h.mud = clamp(h.mud + (field ? 0.45 : 0.24) * (0.5 + rnd()) * lerp(1.25, 0.8, h.shine) * lerp(1, 0.3, bed));
+      h.tangle = clamp(h.tangle + (field ? 0.13 : 0.075) * (0.5 + rnd()) * lerp(1, 0.6, bed), 0, 0.95);
       if (h.fitness > 0.3) h.fitness -= (h.fitness - 0.3) * 0.045;
       h.fitness = Math.min(h.fitness, fittest(age));
       if (h.trust > 0.4) h.trust -= (h.trust - 0.4) * 0.012;

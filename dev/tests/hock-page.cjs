@@ -210,6 +210,36 @@ const open = async (page) => {
       return t;
     };
     /** Shoe the foot with the mouse: every job of the four. Returns the seconds each took. */
+    const click = (play, at) => (play.pointer('move', ...play.spot(at)), play.pointer('down', ...play.spot(at)), play.pointer('up', ...play.spot(at)));
+    /** Muck out the stall: the forkfuls of the best way, up to so many, and then the straw. */
+    window.muckOn = (loads = 99, rake = true) => {
+      const { play } = G;
+      const { s } = play;
+      for (const p of s.best.path.slice(0, loads)) {
+        if (play.turned !== p.turned) tap('Digit1');
+        click(play, [p.i + (p.turned ? 1 : 1.5), p.j + (p.turned ? 1.5 : 1)]);
+        go(0.5);
+      }
+      if (!rake) return;
+      tap('Digit3');
+      for (let n = 0; n < 40 && s.stage === 'bed' && !s.finished(); n++) {
+        const y = 0.6 + (n % 8) * 0.95;
+        play.pointer('down', ...play.spot([0.4, y]));
+        for (let k = 1; k <= 12; k++) (play.pointer('move', ...play.spot([0.4 + k * 0.85, y])), go(0.03));
+        play.pointer('up', 0, 0);
+      }
+    };
+    /** Weigh out what the card asks for and feed it, for so many horses. */
+    window.feedOn = (many = 9) => {
+      const { play } = G;
+      const { s } = play;
+      for (let n = 0; n < many && !s.done; n++) {
+        while (s.bucket.length) tap('Backspace');
+        for (const id of G.H.FEEDING.solve(s.card.need, s.card.hates)) (click(play, id), go(0.6));
+        tap('Enter');
+        go(3.4);
+      }
+    };
     window.shoeOn = (upTo = 'done') => {
       const { play } = G;
       const { s } = play;

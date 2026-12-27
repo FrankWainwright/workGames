@@ -167,6 +167,33 @@
         },
       };
     };
-    return { heap, box, tube, ball, spray, flat, quad, shadeRing, make, drop, SHADE };
+    /** Four-cornered pieces that are moved and coloured while playing: set(i, corners, colour, light), then done(). */
+    const patches = (part, count, to) => {
+      const h = heap();
+      for (let i = 0; i < count; i++) quad(h, [[0, -9, 0], [0, -9, 0], [0, -9, 0], [0, -9, 0]], [0, 1, 0], [0, 1]);
+      const mesh = make(part, h, to);
+      mesh.frustumCulled = false;
+      const { position, normal, form } = mesh.geometry.attributes;
+      for (const a of [position, normal, form]) a.setUsage(window.THREE.DynamicDrawUsage);
+      return {
+        mesh,
+        set(i, q, colour, light = 1) {
+          const [a, b, , d] = q;
+          const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+          const w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+          const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+          const l = Math.hypot(...n) || 1;
+          for (let k = 0; k < 4; k++) {
+            position.setXYZ(i * 4 + k, q[k][0], q[k][1], q[k][2]);
+            normal.setXYZ(i * 4 + k, n[0] / l, n[1] / l, n[2] / l);
+            form.setXY(i * 4 + k, colour, light);
+          }
+        },
+        done() {
+          position.needsUpdate = normal.needsUpdate = form.needsUpdate = true;
+        },
+      };
+    };
+    return { heap, box, tube, ball, spray, flat, quad, shadeRing, patches, make, drop, SHADE };
   };
 })();

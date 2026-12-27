@@ -205,6 +205,28 @@
       line: (x) => (x.feet < 0.3 ? 'Its shoes are worn thin' : Yard.WORK.farrier.line),
       go: (x, job) => G.begin('farrier', { ...combs(x), foot: (x.shod || 0) % 4 }, job),
     };
+    JOBS.feed = {
+      line: (x) => (x.fed ? 'Fed for today' : Yard.WORK.feed.line),
+      go: (x, job) => {
+        // whoever lives next door gets a bucket as well
+        const all = rides().filter((q) => q !== x && !q.fed);
+        const horses = [x, ...all.slice(0, 2)].map((q) => ({ ...q, age: Yard.ageOf(q, yard.day), coat: coat(q) }));
+        G.begin('feed', { horses, seed: yard.seed + yard.day * 31 }, job);
+      },
+      done(x, { fed }) {
+        for (const f of fed) {
+          const q = find(f.id);
+          if (!q) continue;
+          q.tried = f.tried;
+          if (q !== x) Yard.train(q, 'feed', f.quality, yard.day);
+        }
+        return Yard.train(x, 'feed', fed[0].quality, yard.day);
+      },
+    };
+    JOBS.muck = {
+      line: () => Yard.WORK.muck.line,
+      go: (x, job) => G.begin('muck', { ...combs(x), hard: 0.25 + 0.75 * x.mud }, job),
+    };
     JOBS.trust = {
       line: (x) => (x.learnt >= 4 ? 'It follows you anywhere. Lead it a little further' : `Next: ${H.Trust.STAGES[H.Trust.aimOf(x)].name}`),
       go: (x, job) => {
@@ -229,7 +251,7 @@
         leave: { label: 'Back to the yard', go: () => open(x.id) },
         done(result) {
           if (id === 'trust') x.learnt = Math.max(x.learnt || 0, result.reached);
-          const did = id === 'groom' ? groomed(x, result) : Yard.train(x, id, result.quality, yard.day, result);
+          const did = JOBS[id].done ? JOBS[id].done(x, result) : id === 'groom' ? groomed(x, result) : Yard.train(x, id, result.quality, yard.day, result);
           yard.done.push({ horse: x.id, job: id });
           if (result.best) Object.assign(x.best, result.best);
           save();
