@@ -331,9 +331,6 @@
 .hh-sheet .hh-naming:last-child { margin-bottom: 14px; }
 @media (max-width: 760px) {
   .kit-panel:has(.hh-yard) .kit-btn { padding-inline: 13px; }
-  /* however many horses there are, the buttons stay where they are and the rest scrolls */
-  [data-theme="hock"] .kit-panel:has(.hh-yard) { display: flex; flex-direction: column; max-height: calc(100dvh - 82px); }
-  [data-theme="hock"] .kit-panel:has(.hh-yard) .kit-content { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 -6px 12px; padding: 5px 6px 0; }
   .hh-links { display: flex; flex-wrap: wrap; column-gap: 18px; }
 }
 
@@ -444,4 +441,21 @@
   .hh-touch.is-music .hh-pads { bottom: 96px; grid-template-columns: repeat(3, auto); }
   .hh-touch.is-music .hh-pads button { min-height: 48px; }
   .hh-touch.is-music .hh-pads button:last-child { grid-column: auto; grid-row: 1 / 3; }
+}
+
+/* ---------- the yard's pages: whatever is on them, the buttons and the day bar stay in sight and the middle scrolls ---------- */
+[data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { display: flex; flex-direction: column; max-height: calc(100dvh - 48px); }
+[data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel > :not(.kit-content) { flex: none; }
+[data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel:not(:has(.hh-sheet)) .kit-content { flex: 0 1 auto; min-height: 0; overflow: auto; margin: 0 -6px 14px; padding: 5px 6px 2px; }
+@media (min-width: 761px) and (max-width: 1080px) {
+  .hh-pips em, .hh-wins span:last-child { display: none; }
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-overlay { padding-inline: 66px 16px; }
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { max-width: calc(100vw - 388px); }
+}
+@media (min-width: 761px) and (max-height: 500px) {
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-overlay { padding-block: 12px; }
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { max-height: calc(100dvh - 24px); }
+}
+@media (max-width: 760px) {
+  [data-theme="hock"]:has(.hh-day:not([hidden])) .kit-panel { max-height: calc(100dvh - 82px); }
 }
