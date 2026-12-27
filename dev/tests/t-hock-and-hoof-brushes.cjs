@@ -129,6 +129,9 @@ const show = run('hock-turnout', async (page, { shot }) => {
   await page.evaluate(() => (go(0.5), combOn(), go(0.5), G.mode === 'ride' && G.play.turn('tail'), go(0.8), combOn(), go(1.6)));
   assert(await page.evaluate(() => G.page.yard.horses[1].tangle < 0.1), 'the knots are out');
   await shot('combed');
+  // a combed mane can be plaited, and need not be
+  await button(page, 'Back to the class');
+  assert.deepStrictEqual(await page.$$eval('.kit-panel button', (all) => all.map((b) => b.textContent)), ['Plait the mane', 'Go before the judge']);
   await button(page, 'Go before the judge');
   assert(/place/.test(await text(page, '.kit-title')));
   const mine = +(await text(page, '.is-me')).match(/(\d+)%/)[1];

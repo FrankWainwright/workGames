@@ -6,6 +6,7 @@
 //   h.ask.turn = 0.4;               // radians a second, positive to the left
 //   h.step(dt); rig.pose(h.pose()); // once a frame
 //   h.at                            // { x, y, z, heading }: put rig.group there
+//   h.trick('bow')                  // from a standstill: bow, rear or paw. h.showing is how far into it
 //
 // Hooves are planted in the world. While one is on the ground it does not move, whatever the horse
 // does; the legs are bent to reach it. So nothing slides on turns, slopes or changes of speed.
@@ -137,6 +138,37 @@
   const GRAZE = {
     y: -0.035, pitch: -3.2, loin: -1.5, back: -2, chest: -5, neck1: -82, neck2: -112, head: -33, dock: 2, sway: 0, ears: 0,
     rider: { rise: [0, 0], pelvis: 0, waist: -2, ribs: -6, neck: -10, head: -8, look: 0, twist: 0, hands: [0.14, -0.06], feet: [-0.02, -0.03], toe: 6 },
+  };
+
+  // Tricks, from a standstill. Some hooves step to where they are needed (step, in metres from where they stand), then
+  // the body goes into its shape with the hips at `hips`, the lifted legs into theirs, and it stays there and comes back.
+  // lift: shapes like those in FOLD, a little way into the trick and at the end of it. tilt: hoof and pastern of a leg
+  // that stays down. paw: seconds between one shape and the other and back, for a leg that keeps moving.
+  const TRICKS = {
+    bow: {
+      into: 1.05, back: 0.95, step: { FL: [0.36, 0.03] }, hips: [-0.2, -0.045], tilt: { FL: [0, 34] },
+      body: {
+        y: 0, pitch: -17.5, loin: -2, back: -2, chest: -5, neck1: -34, neck2: -80, head: -74, dock: 8, sway: 0, ears: 0.3,
+        rider: { rise: [-0.02, 0], pelvis: 3, waist: 2, ribs: -4, neck: -8, head: -6, look: 0, twist: 0, hands: [0.12, -0.04], feet: [0.05, -0.03], toe: 8 },
+      },
+      lift: { FR: [[-8, 34, -58, -96, -108], [-34, -4, -93, -99, -108]] },
+    },
+    rear: {
+      into: 0.75, back: 0.8, step: { HL: [0.2, 0], HR: [0.14, 0] }, hips: [-0.3, -0.2], tilt: { HL: [0, 14], HR: [0, 14] },
+      body: {
+        y: 0, pitch: 41, loin: 1, back: 0, chest: -2, neck1: 24, neck2: 8, head: -10, dock: 26, sway: 0, ears: 0.1,
+        rider: { rise: [-0.02, 0.04], pelvis: -14, waist: -20, ribs: -24, neck: -10, head: -4, look: 0, twist: 0, hands: [0.2, 0.02], feet: [-0.02, -0.03], toe: 6 },
+      },
+      lift: { FR: [[4, 48, -30, -72, -84], [8, 66, -26, -74, -90]], FL: [[-4, 34, -36, -78, -90], [0, 44, -42, -86, -100]] },
+    },
+    paw: {
+      into: 0.4, back: 0.4, step: {}, hips: [-0.02, -0.01], tilt: {}, paw: 0.72,
+      body: {
+        y: 0, pitch: -0.5, loin: 0, back: 0, chest: 0, neck1: -8, neck2: -12, head: -8, dock: 8, sway: 0, ears: 0.5,
+        rider: { rise: [0, 0], pelvis: 0, waist: 0, ribs: -2, neck: -4, head: -4, look: 0, twist: 0, hands: [0.05, -0.05], feet: [-0.02, -0.03], toe: 6 },
+      },
+      lift: { FR: [[-12, 10, -66, -100, -114], [2, 56, -24, -62, -72]] },
+    },
   };
 
   // ================================================================ the horse
@@ -375,14 +407,16 @@
     let grazing = 0;
     let bite = 0;
     function halt(dt) {
-      const eat = me.ask.graze && me.speed < 0.05;
+      const eat = me.ask.graze && me.speed < 0.05 && !act;
       grazing = clamp(grazing + (eat ? dt / 1.7 : -dt / 1.1));
       // grazing spreads the forelegs so the head can reach the grass
       const wide = 1 + 3.2 * (1 - k); // a foal's neck is short for its legs, so it has to straddle
       const want = { FL: [0.2, -0.02 * wide * wide], FR: [-0.13, 0.02 * wide * wide], HL: [0, 0], HR: [0, 0] };
-      for (const id of LEGS) legs[id].extra = eat ? [want[id][0] * k * wide, want[id][1] * k] : [0, 0];
+      const step = act ? act.T.step : {}; // getting its feet ready for a trick
+      for (const id of LEGS) legs[id].extra = eat ? [want[id][0] * k * wide, want[id][1] * k] : step[id] ? [step[id][0] * act.deep * k, step[id][1] * act.deep * k] : [0, 0];
       fidget -= dt;
-      if (fidget < 0) {
+      if (act) resting = null;
+      if (fidget < 0 && !act) {
         fidget = 5 + rnd() * 6;
         resting = me.ask.rest && !eat && rnd() < 0.62 ? (rnd() < 0.5 ? 'HR' : 'HL') : null;
         if (eat && rnd() < 0.7) bite = 1;
@@ -418,7 +452,81 @@
           if (d > worst[0]) worst = [d, id];
         }
         if (worst[1]) raise(legs[worst[1]], [0, 0, 0]);
+        return !up.length && !worst[1]; // every hoof is where it should be
       }
+      return false;
+    }
+
+    // ---------------------------------------------------------------- tricks
+    /**
+     * Do a trick: 'bow', 'rear' or 'paw'. deep: 0.1 to 1, how far into it to go; hold: seconds to stay there. Only from a
+     * standstill: false if it cannot. While it lasts, me.showing is { name, e, deep, part } with e how far into it the
+     * horse is and part 'ready', 'into', 'hold' or 'back'. Events: { type: 'trick', name, part: 'hold' or 'end' }.
+     */
+    me.trick = (name, { deep = 1, hold = 0.8 } = {}) => {
+      if (act || waiting || me.doing !== 'halt' || me.speed > 0.05 || grazing > 0.1) return false;
+      act = { kind: 'trick', name, T: TRICKS[name], deep: clamp(deep, 0.1, 1), hold, t: 0, e: 0, all: 0, part: 'ready' };
+      me.doing = 'trick';
+      me.showing = act;
+      return true;
+    };
+    me.showing = null;
+    function showOff(dt) {
+      const { T, deep } = act;
+      act.t += dt;
+      if (act.part === 'ready') {
+        if (halt(dt) || act.t > 2.5) Object.assign(act, { part: 'into', t: 0 });
+        return;
+      }
+      const long = 0.55 + 0.45 * deep;
+      const span = { into: T.into * long * tempo, hold: act.hold, back: T.back * long * tempo }[act.part];
+      if (act.part === 'into') act.e = deep * ease(act.t / span);
+      if (act.part === 'back') act.e = deep * (1 - ease(act.t / span));
+      act.all += dt;
+      const landing = act.part === 'back' && act.t > span;
+      const FOLDS = 0.36 * tempo; // seconds a leg takes to fold, or to come down again
+      const folded = act.part === 'into' ? ease(act.t / FOLDS) : act.part === 'back' ? ease((span - act.t) / FOLDS) : 1;
+      for (const id of LEGS) {
+        const L = legs[id];
+        const [a, b] = T.lift[id] || [];
+        if (!a) {
+          // stays where it is, and gives a little under the weight
+          const [hoof, pastern] = T.tilt[id] || [0, 0];
+          const q = 1 - Math.exp(-dt * 14);
+          L.hoof += (hoof * act.e - L.hoof) * q;
+          L.pastern += (pastern * act.e - L.pastern) * q;
+          continue;
+        }
+        if (L.down) raise(L, [0, 0, 0]);
+        const spot = place(L, 0);
+        if (landing) {
+          L.fold = 0;
+          L.shape = null;
+          L.hoof = L.pastern = L.bend = 0;
+          drop(L, spot);
+          continue;
+        }
+        // under it all the while, for as long as the leg is not yet folded, or not any more
+        const [wx, wz] = out(spot);
+        const end = fetlockOver({ g: L.g, slope: lie(wx, wz) }, spot[0], ground(wx, wz), 0, 0);
+        const q = act.part === 'into' ? 0 : 1;
+        L.fet = [lerp(L.from[0], end[0], q), lerp(L.from[1], end[1], q) - me.at.y, lerp(L.from[2], spot[1], q)];
+        for (const n of ['hoof', 'pastern']) L[n] = lerp(L.was[n], 0, q);
+        L.bend = 0;
+        L.fold = folded;
+        const w = T.paw ? 0.5 - 0.5 * Math.cos((act.all / T.paw) * TAU) : act.e;
+        L.shape = a.map((v, i) => lerp(v, b[i], w));
+      }
+      if (act.t < span) return;
+      const next = { into: 'hold', hold: 'back' }[act.part];
+      Object.assign(act, { part: next, t: 0 });
+      me.events.push({ type: 'trick', name: act.name, part: next === 'hold' ? next : 'end' });
+      if (next) {
+        if (next === 'back') me.events.pop(); // on its way back, not there yet
+        return;
+      }
+      act = me.showing = null;
+      me.doing = 'halt';
     }
 
     // ---------------------------------------------------------------- moving
@@ -717,7 +825,8 @@
 
       const before = {};
       for (const id of LEGS) before[id] = legs[id].down ? null : legs[id].fet;
-      if (act) perform(dt);
+      if (act && act.T) showOff(dt);
+      else if (act) perform(dt);
       else if (me.doing === 'halt') {
         halt(dt);
         if (A.speed > 0.15 && grazing < 0.35) {
@@ -747,7 +856,7 @@
         L.pace = b && !L.down ? L.fet.map((v, i) => (v - b[i]) / dt) : [-me.speed, 0, 0];
       }
       // fade the body from one way of going to the next
-      const now = act ? null : me.doing === 'halt' ? 'halt' : voice(me.gait, me.lead);
+      const now = act ? (act.T ? 'halt' : null) : me.doing === 'halt' ? 'halt' : voice(me.gait, me.lead);
       if (now && !voices[now]) voices[now] = { w: 0, ref: 0, gait: me.gait };
       if (now) {
         const step = dt / (now === 'halt' ? 0.55 : 0.42);
@@ -821,7 +930,7 @@
         r.rise = [r.rise[0] + 0.02 * open, r.rise[1] - 0.02 * open];
         r.hands = [r.hands[0] - 0.03 * open, r.hands[1]];
         r.feet = [r.feet[0] + 0.05 * open, r.feet[1]];
-      } else if (act) {
+      } else if (act && !act.T) {
         const u = act.t;
         const hold = ease(u / 0.22) * (1 - ease((u - 0.95) / 0.55));
         const sit = BODY.halt();
@@ -832,8 +941,8 @@
         const back = mix(sit.rider, STOP.rider, pitchOn);
         Object.assign(r, mix(r, back, ease(u / 0.2)));
         b.head += 5 * Math.sin(u * 13) * hold;
-      } else if (me.doing === 'halt' || grazing > 0) {
-        const still = voices.halt ? ease(voices.halt.w) : 0;
+      } else if (act || me.doing === 'halt' || grazing > 0) {
+        const still = (voices.halt ? ease(voices.halt.w) : 0) * (act ? 1 - act.e : 1);
         b.neck1 += Math.sin(t * 1.3) * 1.2 * still;
         b.neck2 += Math.sin(t * 1.3 - 0.4) * 1.5 * still;
         b.head += Math.sin(t * 0.9) * 2 * still;
@@ -846,13 +955,14 @@
           b.neck2 += 1.4 * Math.sin(t * 0.7) * e;
           b.neck1 += 1.2 * Math.sin(t * 0.7 - 0.5) * e;
         }
+        if (act) b = mix(b, act.T.body, act.e);
       }
       bodyY = b.y;
       // she and the horse look where they are going
       const bend = clamp((me.turn / Math.max(0.9, me.speed)) * 57.3, -34, 34);
       const body = bend * 0.95;
       const lean = -Math.atan((me.turn * me.speed) / G) / RAD;
-      const drift = me.doing === 'halt' ? (Math.sin(t * 0.37 + seed) + 0.6 * Math.sin(t * 0.83 + seed * 2)) * 7 * (1 - 0.6 * grazing) : 0;
+      const drift = me.doing === 'halt' || (act && act.T) ? (act ? 1 - act.e : 1) * (Math.sin(t * 0.37 + seed) + 0.6 * Math.sin(t * 0.83 + seed * 2)) * 7 * (1 - 0.6 * grazing) : 0;
       const look = me.ask.look + drift;
       const rest = resting ? legs[resting].hoof / -34 : 0;
       b.lean = lean * 0.78 + (b.sway || 0) * 0.5;
@@ -866,6 +976,7 @@
       const tilt = (b.pitch || 0) + pitch + slope;
       const M0 = turned([M.hips[0] - M.mid[0], 0], tilt);
       b.at = [M.mid[0] + M0[0] - M.hips[0], b.y * k + M0[1]];
+      if (act && act.T) b.at = b.at.map((v, i) => lerp(v, act.T.hips[i] * k, act.e));
       b.pitch = tilt;
       for (const n of ['pelvis', 'waist', 'ribs']) b.rider[n] -= slope * 0.55;
       b.neck1 += slope * 0.5;
@@ -873,7 +984,7 @@
       for (const id of LEGS) {
         const L = legs[id];
         const f = L.down ? fetNow(L) : L.fet;
-        b.legs[id] = { fet: f, hoof: L.hoof + L.slope, pastern: L.pastern + L.slope, bend: L.bend, down: L.down ? 1 : 0, fold: L.fold, floor: L.fold ? ground(...out([f[0], f[2]])) - me.at.y : 0, shape: L.fold ? FOLD[id].map((v) => v + (pitch - 6) * 0.75) : null };
+        b.legs[id] = { fet: f, hoof: L.hoof + L.slope, pastern: L.pastern + L.slope, bend: L.bend, down: L.down ? 1 : 0, fold: L.fold, floor: L.fold ? ground(...out([f[0], f[2]])) - me.at.y : 0, shape: L.fold ? L.shape || FOLD[id].map((v) => v + (pitch - 6) * 0.75) : null };
       }
       return b;
     };
@@ -891,13 +1002,13 @@
       Object.assign(me.at, { x: nx, z: nz, heading: nh, y: ground(nx, nz) });
       me.speed = me.turn = 0;
       me.doing = 'halt';
-      act = waiting = null;
+      act = waiting = me.showing = null;
       grazing = 0;
       voices = { halt: { w: 1, ref: 0 } };
       for (const id of LEGS) {
         const L = legs[id];
         const [wx, wz] = out(L.home);
-        Object.assign(L, { down: true, w: [wx, ground(wx, wz), wz], hoof: 0, pastern: 0, bend: 0, fold: 0, extra: [0, 0], slope: lie(wx, wz) });
+        Object.assign(L, { down: true, w: [wx, ground(wx, wz), wz], hoof: 0, pastern: 0, bend: 0, fold: 0, shape: null, extra: [0, 0], slope: lie(wx, wz) });
       }
     };
     return me;

@@ -40,18 +40,19 @@ WorkGames.registerGame('hock-and-hoof', {
     root.append(wait);
     await kit.script('games/_shared/vendor/three.min.js');
     for (const f of ['mesh', 'rig', 'moves', 'coats', 'face', 'paint', 'land']) await kit.script(`games/_shared/horse/${f}.js`);
-    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'adopt', 'trail', 'chase', 'groom', 'comb', 'farrier', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-groom', 'play-mane', 'play-farrier', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'adopt-page', 'design-page']) await kit.script(`${base}${f}.js`);
+    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'adopt', 'trail', 'chase', 'cross', 'groom', 'comb', 'farrier', 'muck', 'feed', 'clip', 'plait', 'trust', 'lead', 'tricks', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-cross', 'play-groom', 'play-mane', 'play-farrier', 'play-muck', 'play-feed', 'play-clip', 'play-plait', 'play-trust', 'play-lead', 'play-tricks', 'play-music', 'silhouette', 'yard-page', 'family-page', 'adopt-page', 'design-page']) await kit.script(`${base}${f}.js`);
     await Promise.all(['400 40px "Hoof Display"', '500 16px "Hoof Text"', '800 16px "Hoof Text"'].map((f) => document.fonts.load(f))).catch(() => {});
     if (signal.aborted) return undefined;
     const H = window.HockAndHoof;
     const debug = /[?&]debug\b/.test(location.search);
 
     // ================================================================ what is kept
-    const prefs = { horse: 'pewter', what: 'test', grade: 1, course: 0, tune: 1, trail: 'brook', help: 'some', camera: 'behind', sound: 'off', picture: 'auto', scale: 1, seen: false, ...storage.get('prefs', {}) };
+    const prefs = { horse: 'pewter', what: 'test', grade: 1, course: 0, tune: 1, trail: 'brook', cross: 1, help: 'some', camera: 'behind', sound: 'off', picture: 'auto', scale: 1, seen: false, ...storage.get('prefs', {}) };
     if (!H.CAMERAS.includes(prefs.camera)) prefs.camera = 'behind';
     if (!H.GRADES[prefs.grade]) prefs.grade = 1;
     if (!H.COURSES[prefs.course]) prefs.course = 0;
     if (!H.Music.LEVELS[prefs.tune]) prefs.tune = 1;
+    if (!H.CROSS.LEVELS[prefs.cross]) prefs.cross = 1;
     const savePrefs = () => storage.set('prefs', prefs);
     /** A horse of the yard that can be ridden, as the plays need it. */
     const horseOf = (id = prefs.horse) => {
@@ -66,8 +67,10 @@ WorkGames.registerGame('hock-and-hoof', {
     const nowWay = h('span');
     const nextDash = h('i');
     const nextText = h('span');
-    const nextLine = h('div', { class: 'hh-next' }, nextDash, nextText);
-    const now = h('div', { class: 'hh-now' }, nowName, h('div', {}, nowDash, nowWay), nextLine);
+    const nextBar = h('s', { hidden: true }, h('u'));
+    const nextLine = h('div', { class: 'hh-next' }, nextDash, nextText, nextBar);
+    const slate = h('div', { class: 'hh-slate', hidden: true }); // for whatever else a play has to show there: G.slate(node)
+    const now = h('div', { class: 'hh-now' }, nowName, h('div', {}, nowDash, nowWay), nextLine, slate);
     const map = h('canvas');
     // a play with a map of its own (play.chart) opens it when the small one is pressed
     const mapBox = h('button', { type: 'button', class: 'hh-map', tabindex: '-1', 'aria-label': 'Map', onclick: () => mode === 'ride' && play.chart && play.chart() }, map);
@@ -207,9 +210,16 @@ WorkGames.registerGame('hock-and-hoof', {
       jumps.set(null);
       ready();
     }
+    /** Something more under the card in the corner: rows of pips, a pattern. Nothing: put it away. */
+    function setSlate(...nodes) {
+      slate.replaceChildren(...nodes);
+      slate.hidden = !nodes.length;
+    }
     /** Buttons for a play, along the foot of the screen. None: put them away. */
     function setBench(...nodes) {
+      bench.className = 'hh-bench';
       bench.replaceChildren(...nodes);
+      setSlate();
       bench.hidden = !nodes.length;
     }
     /** Start a mini-game. For: the job or class it belongs to; nothing for practice. */
@@ -230,6 +240,7 @@ WorkGames.registerGame('hock-and-hoof', {
       return restart(options);
     }
     const FIRST = { ring: 'seen', jump: 'seenJump', hack: 'seenHack', chase: 'seenChase', groom: 'seenGroom', mane: 'seenMane', farrier: 'seenFarrier', trust: 'seenTrust', music: 'seenMusic' };
+    for (const id in H.HOW) FIRST[id] = `seen${id[0].toUpperCase()}${id.slice(1)}`;
     function restart(options) {
       jumps.set(null);
       view.arena.setTest(null);
@@ -304,11 +315,11 @@ WorkGames.registerGame('hock-and-hoof', {
       else say(`short${why}`, touchy() ? 'Hold Steady' : [key('Q')], touchy() ? why : `hold for steadier strides${why}`);
     }
 
-    /** The card in the corner: a name, a line under it with the colour of a gait, and a paler line. */
+    /** The card in the corner: a name, a line under it with the colour of a gait, and a paler line. bar: 0 to 1, how full one is after that. */
     const card = (() => {
       let last = '';
-      return ({ name, gait = null, way = '', next = '', nextGait = null }) => {
-        const all = [name, gait, way, next, nextGait].join('|');
+      return ({ name, gait = null, way = '', next = '', nextGait = null, bar: full = null }) => {
+        const all = [name, gait, way, next, nextGait, full === null ? '' : Math.round(full * 50)].join('|');
         if (all === last) return;
         last = all;
         nowName.textContent = name;
@@ -317,6 +328,11 @@ WorkGames.registerGame('hock-and-hoof', {
         if (gait) nowDash.style.setProperty('--c', colour[gait]);
         nextLine.hidden = !next;
         nextText.textContent = next;
+        nextBar.hidden = full === null;
+        if (full !== null) {
+          nextBar.firstChild.style.width = `${Math.round(full * 100)}%`;
+          nextBar.classList.toggle('is-low', full < 0.42);
+        }
         nextDash.hidden = !nextGait;
         if (nextGait) nextDash.style.setProperty('--c', colour[nextGait]);
       };
@@ -374,9 +390,10 @@ WorkGames.registerGame('hock-and-hoof', {
       camera: () => ({ label: 'Camera', choices: H.CAMERAS.map((c) => ({ value: c, label: words[c] })), after: () => ((view.camera = prefs.camera), (view.cut = true)) }),
       sound: () => ({ label: 'Sound', choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }], after: () => (sound.on = prefs.sound === 'on') }),
       picture: () => ({ label: 'Picture', choices: [{ value: 'auto', label: 'Auto' }, { value: 'sharp', label: 'Sharp' }, { value: 'fast', label: 'Fast' }], after: () => ((prefs.scale = 1), fit()) }),
-      help: () => ({ label: (mode === 'menu' ? ['trust', 'chase', 'groom', 'mane', 'farrier'].includes(prefs.what) : play && (play.hands || play.chart)) ? 'Hints' : 'Help with the line', choices: [{ value: 'lots', label: 'A lot' }, { value: 'some', label: 'A little' }, { value: 'none', label: 'None' }] }),
-      what: () => ({ label: 'What', choices: [{ value: 'test', label: 'Schooling' }, { value: 'jump', label: 'Jumping' }, { value: 'chase', label: 'The Chase' }, { value: 'hack', label: 'Trails' }, { value: 'music', label: 'Music' }, { value: 'groom', label: 'Grooming' }, { value: 'mane', label: 'Mane' }, { value: 'farrier', label: 'Farrier' }, { value: 'trust', label: 'Foal' }] }),
+      help: () => ({ label: (mode === 'menu' ? !['test', 'jump', 'hack', 'music'].includes(prefs.what) : play && (play.hands || play.chart)) ? 'Hints' : 'Help with the line', choices: [{ value: 'lots', label: 'A lot' }, { value: 'some', label: 'A little' }, { value: 'none', label: 'None' }] }),
+      what: () => ({ label: 'What', choices: [{ value: 'test', label: 'Schooling' }, { value: 'jump', label: 'Jumping' }, { value: 'chase', label: 'The Chase' }, { value: 'cross', label: 'Cross-country' }, { value: 'hack', label: 'Trails' }, { value: 'music', label: 'Music' }, { value: 'groom', label: 'Grooming' }, { value: 'mane', label: 'Mane' }, { value: 'farrier', label: 'Farrier' }, { value: 'trust', label: 'Foal' }, ...Object.entries(H.HOW).filter(([, a]) => a.practice).map(([id, a]) => ({ value: id, label: a.short }))] }),
       tune: () => ({ label: 'Tune', choices: Object.keys(H.Music.LEVELS).map((n) => ({ value: +n, label: H.Music.LEVELS[n].name })) }),
+      cross: () => ({ label: 'Course', choices: Object.keys(H.CROSS.LEVELS).map((l) => ({ value: +l, label: H.CROSS.LEVELS[l].name })) }),
       trail: () => ({ label: 'Trail', choices: Object.keys(H.TRAILS).map((id) => ({ value: id, label: H.TRAILS[id].short })) }),
       grade: () => ({ label: 'Test', choices: Object.keys(H.GRADES).map((g) => ({ value: +g, label: H.GRADES[g].name })) }),
     };
@@ -420,6 +437,39 @@ WorkGames.registerGame('hock-and-hoof', {
         ],
       });
     }
+    /** What there is to practise, in three groups: from the saddle, by hand, and with young horses. */
+    const GROUPS = [['Riding', ['test', 'jump', 'chase', 'cross', 'hack', 'music']], ['Care', ['groom', 'mane', 'farrier']], ['Teaching', ['trust']]];
+    for (const [id, how_] of Object.entries(H.HOW)) if (how_.practice) GROUPS.find((g) => g[0] === how_.group)[1].push(id);
+    function whatTabs() {
+      const all = CHOICES.what().choices.map((c) => c.value);
+      const tabs = settings.tabs('what', practice);
+      const mine = GROUPS.find((g) => g[1].includes(prefs.what)) || GROUPS[0];
+      const pick = (g) => h('button', { type: 'button', class: 'hh-tab', 'aria-pressed': String(g === mine), onclick: () => ((prefs.what = g[1][0]), savePrefs(), practice()) }, g[0]);
+      return h('div', {}, h('div', { class: 'hh-tabs is-group' }, GROUPS.map(pick)), h('div', { class: 'hh-tabs is-many' }, tabs.filter((t, i) => mine[1].includes(all[i]))));
+    }
+    /** A course over the Chase: a new one every time, at the level picked. */
+    function crossPractice() {
+      const about = h('p', { class: 'kit-text' });
+      const slot = () => `x${prefs.cross}`;
+      const tell = () => {
+        const L = H.CROSS.LEVELS[prefs.cross];
+        const best = horseOf().best[slot()];
+        about.textContent = `${L.fences} fences up to ${L.to.toFixed(2)} m, all over the Chase. Find your own way from one to the next, and come home on time. ${best ? `Best so far: ${best}%.` : 'Not ridden yet.'}`;
+      };
+      const mounts = h('select', { 'aria-label': 'Horse', onchange: (e) => ((prefs.horse = e.target.value), savePrefs(), stand(), tell()) }, H.Yard.inStalls(page.yard).map((x) => h('option', { value: x.id }, x.name)));
+      mounts.value = horseOf().id;
+      tell();
+      overlay.show({
+        title: 'Practice',
+        content: h('div', {}, whatTabs(), h('label', { class: 'hh-pick' }, 'Horse', mounts), about),
+        options: settings(['cross', 'help'], tell),
+        buttons: [
+          { label: 'Ride the course', primary: true, onClick: () => begin('cross', { level: prefs.cross, slot: slot() }) },
+          { label: 'How to ride', onClick: () => how(null, 'cross', practice) },
+          { label: 'Back', onClick: () => (page.started ? page.open() : menu()) },
+        ],
+      });
+    }
     /** Practice with a foal that belongs to nobody. A new one each time. */
     function foalPractice() {
       const start = () => {
@@ -431,7 +481,7 @@ WorkGames.registerGame('hock-and-hoof', {
       };
       overlay.show({
         title: 'Practice',
-        content: h('div', {}, h('div', { class: 'hh-tabs is-many' }, settings.tabs('what', practice)), h('p', { class: 'kit-text' }, 'Win the trust of a foal: walk up to it, and stop when its ears, head or tail say so. Another foal every time. It takes a minute or two.')),
+        content: h('div', {}, whatTabs(), h('p', { class: 'kit-text' }, 'Win the trust of a foal: walk up to it, and stop when its ears, head or tail say so. Another foal every time. It takes a minute or two.')),
         options: settings(['help']),
         buttons: [
           { label: 'Go and meet it', primary: true, onClick: start },
@@ -447,18 +497,20 @@ WorkGames.registerGame('hock-and-hoof', {
       farrier: ['Put on the apron', 'The farrier has done three feet and leaves you the fourth: clean it, rasp it level, shape a hot shoe on the anvil and nail it on.'],
     };
     function handsPractice(id) {
-      const [label, line] = BY_HAND[id];
+      const [label, line] = BY_HAND[id] || H.HOW[id].practice;
       const grown = H.Yard.inStalls(page.yard).filter((x) => H.Yard.ageOf(x, page.yard.day) >= 3);
       const mounts = h('select', { 'aria-label': 'Horse', onchange: (e) => ((prefs.horse = e.target.value), savePrefs(), stand()) }, grown.map((x) => h('option', { value: x.id }, x.name)));
       const me = () => grown.find((x) => x.id === prefs.horse) || grown[0];
       mounts.value = me().id;
       const start = () => {
         const n = 1 + kit.randInt(1e6);
-        begin(id, { horse: { ...me(), age: H.Yard.ageOf(me(), page.yard.day), mud: 0.65, shine: 0.2, tangle: 0.75, coat: null }, seed: n, foot: n % 4 });
+        const others = grown.filter((x) => x !== me());
+        if (id === 'feed') return begin(id, { horses: [me(), ...others].slice(0, 3).map((x) => ({ ...x, age: H.Yard.ageOf(x, page.yard.day), coat: page.coat(x) })), seed: n });
+        begin(id, { horse: { ...me(), age: H.Yard.ageOf(me(), page.yard.day), mud: 0.65, shine: 0.2, tangle: 0.75, coat: null }, seed: n, foot: n % 4, hard: 0.2 + 0.8 * Math.random() });
       };
       overlay.show({
         title: 'Practice',
-        content: h('div', {}, h('div', { class: 'hh-tabs is-many' }, settings.tabs('what', practice)), h('label', { class: 'hh-pick' }, 'Horse', mounts), h('p', { class: 'kit-text' }, line)),
+        content: h('div', {}, whatTabs(), h('label', { class: 'hh-pick' }, 'Horse', mounts), h('p', { class: 'kit-text' }, line)),
         options: settings(['help']),
         buttons: [
           { label, primary: true, onClick: start },
@@ -472,7 +524,8 @@ WorkGames.registerGame('hock-and-hoof', {
       job = null;
       if (mode !== 'menu' || G.scene !== 'ring') stand();
       if (prefs.what === 'trust') return foalPractice();
-      if (BY_HAND[prefs.what]) return handsPractice(prefs.what);
+      if (prefs.what === 'cross') return crossPractice();
+      if (BY_HAND[prefs.what] || (H.HOW[prefs.what] && H.HOW[prefs.what].practice)) return handsPractice(prefs.what);
       const jumping = prefs.what === 'jump';
       const outside = prefs.what === 'hack';
       const roam = prefs.what === 'chase';
@@ -504,7 +557,7 @@ WorkGames.registerGame('hock-and-hoof', {
       mounts.value = horseOf().id;
       overlay.show({
         title: 'Practice',
-        content: h('div', {}, h('div', { class: 'hh-tabs is-many' }, settings.tabs('what', practice)), h('label', { class: 'hh-pick' }, 'Horse', mounts), about, jumping && h('div', { class: 'hh-pick' }, h('div', { class: 'hh-both' }, h('span', {}, 'Course'), boards), select)),
+        content: h('div', {}, whatTabs(), h('label', { class: 'hh-pick' }, 'Horse', mounts), about, jumping && h('div', { class: 'hh-pick' }, h('div', { class: 'hh-both' }, h('span', {}, 'Course'), boards), select)),
         options: settings(roam ? ['help'] : music ? ['tune', 'sound'] : outside ? ['trail', 'help'] : jumping ? ['help'] : ['grade', 'help'], tell),
         buttons: [
           { label: music ? 'Strike up' : outside || roam ? 'Ride out' : closed ? 'Finish the course' : jumping ? 'Jump the course' : 'Ride a test', primary: true, onClick: () => (closed ? G.board.open(prefs.own, practice) : begin(roam ? 'chase' : music ? 'music' : outside ? 'hack' : jumping ? 'jump' : 'ring')) },
@@ -542,7 +595,10 @@ WorkGames.registerGame('hock-and-hoof', {
         row(['↑', '↓'], 'One gait faster or slower: halt, walk, trot, canter, gallop'),
         row(['←', '→'], 'Steer. Tap for a little, hold for more'),
       ];
-      const content = id === 'trust'
+      const own = H.HOW[id];
+      const content = own
+        ? own.rows({ row, common, h, touch, horse: horseOf() })
+        : id === 'trust'
         ? [
             row(['↑', '↓'], 'Hold to walk up to it, or away from it'),
             row(['←', '→'], 'Walk round it'),
@@ -619,7 +675,7 @@ WorkGames.registerGame('hock-and-hoof', {
             h('p', {}, 'A horse needs a moment to answer, a green one longer, so ask a little early. W, A, S and D work as well.'),
           ];
       overlay.show({
-        title: jumping ? 'How to jump' : id === 'hack' ? 'Riding out' : id === 'chase' ? 'The Chase' : id === 'groom' ? 'Grooming' : id === 'mane' ? 'Mane and tail' : id === 'farrier' ? 'The farrier' : id === 'trust' ? 'Making friends' : id === 'music' ? 'Riding to music' : 'How to ride',
+        title: own ? own.title : jumping ? 'How to jump' : id === 'hack' ? 'Riding out' : id === 'chase' ? 'The Chase' : id === 'groom' ? 'Grooming' : id === 'mane' ? 'Mane and tail' : id === 'farrier' ? 'The farrier' : id === 'trust' ? 'Making friends' : id === 'music' ? 'Riding to music' : 'How to ride',
         options: id === 'music' && prefs.sound === 'off' ? settings(['sound']) : undefined,
         content: h('dl', { class: 'hh-keys' }, content),
         buttons: [
@@ -797,8 +853,8 @@ WorkGames.registerGame('hock-and-hoof', {
 
     // ================================================================ what a play can use
     const G = {
-      H, h, kit, root, storage, prefs, savePrefs, view, jumps, sound, overlay, marks,
-      begin, restart, pause, hold, resume, menu, practice, home, stand, saddle, sit, bench: setBench, sheet, over, horseOf, settings, settingsPanel: more, bar, how,
+      H, h, kit, root, signal, storage, prefs, savePrefs, view, jumps, sound, overlay, marks,
+      begin, restart, pause, hold, resume, menu, practice, home, stand, saddle, sit, bench: setBench, slate: setSlate, sheet, over, horseOf, settings, settingsPanel: more, bar, how,
       scene: 'ring', // what is on screen: 'ring', 'yard' or a place of its own
       card, pop, say, sayGait, sayStride, sideOf, pointAt, key, touchy, colour,
       get mode() { return mode; },

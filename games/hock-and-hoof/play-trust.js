@@ -28,42 +28,8 @@
 
     // ---------------------------------------------------------------- her hand: palm up, fingers together
     const S = H.Shapes(view.arena.land);
-    const skin = [H.PAINT.skin, 1];
     const heap = S.heap();
-    /** A smooth limb along x: [x, y, z, half height, half width] from one end to the other. */
-    const limb = (rows, sides = 14) => {
-      const o = heap.pos.length / 3;
-      rows.forEach(([x, y, z, a, b], i) => {
-        const [p, q] = [rows[Math.max(0, i - 1)], rows[Math.min(rows.length - 1, i + 1)]];
-        const lean = ((p[3] + p[4] - q[3] - q[4]) / 2) / ((q[0] - p[0]) || 1); // how fast it thins
-        for (let j = 0; j < sides; j++) {
-          const g = (j / sides) * Math.PI * 2;
-          const n = [lean, Math.cos(g) / a, Math.sin(g) / b];
-          const l = Math.hypot(n[1], n[2]);
-          const m = Math.hypot(lean, 1);
-          heap.pos.push(x, y + Math.cos(g) * a, z + Math.sin(g) * b);
-          heap.nor.push(lean / m, n[1] / l / m, n[2] / l / m);
-          heap.form.push(...skin);
-          if (!i) continue;
-          const [c, d] = [o + (i - 1) * sides + j, o + (i - 1) * sides + ((j + 1) % sides)];
-          heap.idx.push(c, d, c + sides, d, d + sides, c + sides);
-        }
-      });
-    };
-    // elbow, forearm, wrist, palm and the start of the fingers in one piece
-    limb([
-      [-0.66, -0.012, 0.03, 0.05, 0.05], [-0.5, -0.008, 0.024, 0.047, 0.048], [-0.38, -0.004, 0.018, 0.043, 0.046], [-0.26, 0, 0.01, 0.034, 0.039], [-0.17, 0, 0.004, 0.026, 0.031],
-      [-0.11, 0, 0, 0.021, 0.027], [-0.075, 0, 0, 0.02, 0.028], [-0.045, 0, -0.001, 0.02, 0.036], [-0.01, 0, 0, 0.017, 0.042], [0.03, 0, 0, 0.0135, 0.042], [0.05, 0.001, 0, 0.009, 0.038],
-    ]);
-    [[-0.031, 0.1], [-0.0105, 0.113], [0.0105, 0.108], [0.0305, 0.088]].forEach(([z, l], i) => {
-      const r = i === 3 ? 0.0078 : 0.009;
-      S.tube(heap, [0.034, 0, z], [l - 0.022, 0.005, z * 1.03], r, [skin], 8);
-      S.tube(heap, [l - 0.024, 0.005, z * 1.03], [l + 0.004, 0.013, z * 1.03], r * 0.93, [skin], 8);
-      S.ball(heap, [l + 0.004, 0.013, z * 1.03], [r * 0.93, r * 0.93, r * 0.93], skin, 0, 8);
-    });
-    S.ball(heap, [-0.026, 0.004, -0.032], [0.04, 0.016, 0.018], skin, 0, 10);
-    S.tube(heap, [-0.005, 0.007, -0.043], [0.036, 0.014, -0.06], 0.0102, [skin], 8);
-    S.ball(heap, [0.036, 0.014, -0.06], [0.0102, 0.0102, 0.0102], skin, 0, 8);
+    S.hand(heap);
     const hand = S.make('wood', heap, view.scene);
     view.paint.scenery([hand]);
     hand.visible = false;

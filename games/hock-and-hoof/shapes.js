@@ -1,7 +1,7 @@
 // Hock and Hoof: boxes, posts, flat pieces and their shade, joined into as few meshes as possible. Used by everything
 // that is built in code: the ring, the fences, the barn and the country.
 //
-//   const { heap, box, tube, ball, flat, spray, make } = HockAndHoof.Shapes(land);
+//   const { heap, box, tube, ball, flat, spray, hand, make } = HockAndHoof.Shapes(land);
 //   const h = heap(); box(h, middle, size, form); make('wood', h, group);
 //
 // form is the pair of numbers paint.js reads for each part (see PARTS there).
@@ -123,6 +123,55 @@
       const [nx, nz] = [SHADE[1], -SHADE[0]].map((v) => (v / Math.hypot(...SHADE)) * thick);
       return [[ring[0][0] - nx, ring[0][1] - nz], [ring[0][0] + nx, ring[0][1] + nz], [ring[2][0] + nx, ring[2][1] + nz], [ring[2][0] - nx, ring[2][1] - nz]];
     };
+    /** Her right hand and forearm, along x with the wrist at 0 and the palm up: open, or closed round a rope that runs along z. */
+    const hand = (heap, closed = false) => {
+      const skin = [PAINT.skin, 1];
+      // a smooth limb along x: [x, y, z, half height, half width] from one end to the other
+      const limb = (rows, sides = 14) => {
+        const o = heap.pos.length / 3;
+        rows.forEach(([x, y, z, a, b], i) => {
+          const [p, q] = [rows[Math.max(0, i - 1)], rows[Math.min(rows.length - 1, i + 1)]];
+          const lean = ((p[3] + p[4] - q[3] - q[4]) / 2) / ((q[0] - p[0]) || 1); // how fast it thins
+          for (let j = 0; j < sides; j++) {
+            const g = (j / sides) * Math.PI * 2;
+            const n = [lean, Math.cos(g) / a, Math.sin(g) / b];
+            const l = Math.hypot(n[1], n[2]);
+            const m = Math.hypot(lean, 1);
+            heap.pos.push(x, y + Math.cos(g) * a, z + Math.sin(g) * b);
+            heap.nor.push(lean / m, n[1] / l / m, n[2] / l / m);
+            heap.form.push(...skin);
+            if (!i) continue;
+            const [c, d] = [o + (i - 1) * sides + j, o + (i - 1) * sides + ((j + 1) % sides)];
+            heap.idx.push(c, d, c + sides, d, d + sides, c + sides);
+          }
+        });
+      };
+      // elbow, forearm, wrist, palm and the start of the fingers in one piece
+      limb([
+        [-0.66, -0.012, 0.03, 0.05, 0.05], [-0.5, -0.008, 0.024, 0.047, 0.048], [-0.38, -0.004, 0.018, 0.043, 0.046], [-0.26, 0, 0.01, 0.034, 0.039], [-0.17, 0, 0.004, 0.026, 0.031],
+        [-0.11, 0, 0, 0.021, 0.027], [-0.075, 0, 0, 0.02, 0.028], [-0.045, 0, -0.001, 0.02, 0.036], [-0.01, 0, 0, 0.017, 0.042], [0.03, 0, 0, 0.0135, 0.042], [0.05, 0.001, 0, 0.009, 0.038],
+      ]);
+      if (closed) {
+        ball(heap, [0.008, 0.012, 0], [0.047, 0.031, 0.043], skin, 0, 12);
+        for (const [z, r] of [[-0.031, 0.0125], [-0.0105, 0.0135], [0.0105, 0.013], [0.0305, 0.0115]]) {
+          // each finger over the rope and back into the palm
+          ball(heap, [0.047, 0.014, z], [0.015, 0.024, r], skin, 0, 8);
+          ball(heap, [0.024, 0.037, z], [0.022, 0.0125, r], skin, 0, 8);
+        }
+        tube(heap, [-0.012, 0.022, -0.044], [0.03, 0.045, -0.02], 0.0108, [skin], 8);
+        ball(heap, [0.031, 0.0455, -0.0195], [0.0115, 0.0105, 0.0115], skin, 0, 8);
+        return;
+      }
+      [[-0.031, 0.1], [-0.0105, 0.113], [0.0105, 0.108], [0.0305, 0.088]].forEach(([z, l], i) => {
+        const r = i === 3 ? 0.0078 : 0.009;
+        tube(heap, [0.034, 0, z], [l - 0.022, 0.005, z * 1.03], r, [skin], 8);
+        tube(heap, [l - 0.024, 0.005, z * 1.03], [l + 0.004, 0.013, z * 1.03], r * 0.93, [skin], 8);
+        ball(heap, [l + 0.004, 0.013, z * 1.03], [r * 0.93, r * 0.93, r * 0.93], skin, 0, 8);
+      });
+      ball(heap, [-0.026, 0.004, -0.032], [0.04, 0.016, 0.018], skin, 0, 10);
+      tube(heap, [-0.005, 0.007, -0.043], [0.036, 0.014, -0.06], 0.0102, [skin], 8);
+      ball(heap, [0.036, 0.014, -0.06], [0.0102, 0.0102, 0.0102], skin, 0, 8);
+    };
     const make = (part, h, to) => land.mesh(part, h.pos, h.nor, h.idx, h.form, to);
     /** Take a mesh made here away again, and free it. */
     const drop = (m) => {
@@ -167,6 +216,33 @@
         },
       };
     };
-    return { heap, box, tube, ball, spray, flat, quad, shadeRing, make, drop, SHADE };
+    /** Four-cornered pieces that are moved and coloured while playing: set(i, corners, colour, light), then done(). */
+    const patches = (part, count, to) => {
+      const h = heap();
+      for (let i = 0; i < count; i++) quad(h, [[0, -9, 0], [0, -9, 0], [0, -9, 0], [0, -9, 0]], [0, 1, 0], [0, 1]);
+      const mesh = make(part, h, to);
+      mesh.frustumCulled = false;
+      const { position, normal, form } = mesh.geometry.attributes;
+      for (const a of [position, normal, form]) a.setUsage(window.THREE.DynamicDrawUsage);
+      return {
+        mesh,
+        set(i, q, colour, light = 1) {
+          const [a, b, , d] = q;
+          const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+          const w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+          const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+          const l = Math.hypot(...n) || 1;
+          for (let k = 0; k < 4; k++) {
+            position.setXYZ(i * 4 + k, q[k][0], q[k][1], q[k][2]);
+            normal.setXYZ(i * 4 + k, n[0] / l, n[1] / l, n[2] / l);
+            form.setXY(i * 4 + k, colour, light);
+          }
+        },
+        done() {
+          position.needsUpdate = normal.needsUpdate = form.needsUpdate = true;
+        },
+      };
+    };
+    return { heap, box, tube, ball, hand, spray, flat, quad, shadeRing, patches, make, drop, SHADE };
   };
 })();

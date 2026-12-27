@@ -90,9 +90,27 @@
       return out;
     }
     follow();
-    return { reach, follow, under };
+    /** Where on the screen a place on the coat is, x and y from -1 to 1, or null if it is nowhere near. */
+    function where(camera, side, [x, y]) {
+      let sum = 0;
+      eye.set(0, 0, 0);
+      for (let i = 0; i < n; i++) {
+        const j = pick[i];
+        if ((was.getZ(j) > 0 ? 1 : 0) !== side) continue;
+        const d = (was.getX(j) - x) ** 2 + (was.getY(j) - y) ** 2;
+        if (d > 0.0036) continue;
+        const w = 1 / (d + 0.0001) ** 2;
+        sum += w;
+        eye.addScaledVector(v.fromArray(at, i * 3), w);
+      }
+      if (!sum) return null;
+      v.copy(eye).multiplyScalar(1 / sum).project(camera);
+      return [v.x, v.y];
+    }
+    return { reach, follow, under, where };
   }
 
+  H.surface = surface;
   H.PLAYS.groom = (G) => {
     const { view, h } = G;
     const THREE = window.THREE;
@@ -175,7 +193,7 @@
       hand.was = null;
       hand.down = false;
       const place = () => view.barn.stall(0).out;
-      view.cast([{ id: me.id, genes: me.genes, seed: me.seed, age: me.age, tack: 'collar', x: place().x - 0.6, z: place().z, h: Math.PI / 2, coat: { data: coat } }]);
+      view.cast([{ id: me.id, genes: me.genes, seed: me.seed, age: me.age, tack: 'collar', x: place().x - 0.6, z: place().z, h: Math.PI / 2, coat: { ...me.coat, data: coat } }]);
       const [actor] = view.actors;
       skin = surface(THREE, actor.rig);
       g = H.grooming({ ...me, ...start }, { seed, coat, reach: skin.reach });

@@ -12,6 +12,7 @@
   'use strict';
   const DEG = Math.PI / 180;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, v) => {
     const t = clamp((v - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
@@ -889,7 +890,7 @@
             cx += sx * side + ox * up;
             cy += sy * side + oy * up;
             cz += sz * side + oz * up;
-            const wide = form[q * 6 + 5];
+            const wide = gd.thin === undefined ? form[q * 6 + 5] : form[q * 6 + 5] * gd.thin; // 0: it is plaited, and drawn by plaits()
             for (let e = -1; e < 2; e++, k += 3) {
               const a = e * wide;
               const h = e ? 0 : wide * 0.4;
@@ -960,6 +961,142 @@
       });
     }
     locks.tail = hair('tail', tails, { nodes: 9, steps: 16, stiff: 0.3, droop: 1.5, drag: 1.7, balls: () => tailBalls.map((f) => f()) }).list;
+
+    // A plaited mane: up to nine plaits, one for each part of it, from the ears down to the withers, and the last between the ears. Each is
+    // { n: which part, rows: how tight each crossing is (0 to 1), e: how far across the next one is, ends: 0 to 1 when the
+    // rest is plaited to the tip, roll: 0 to 1 when it is rolled up into a button }. Change them as you like: they are read
+    // every frame. plait(null) takes them all out. A strand crosses from the right for an even row, from the left for an odd one.
+    const plaits = (() => {
+      const [K, J, MOST] = [60, 5, 9];
+      const ROWS = 6; // crossings a plait takes, as long as it hangs
+      const crest = locks.mane.length - 7;
+      const parts = Array.from({ length: MOST }, (_, n) => locks.mane.filter((_g, i) => (n === 8 ? i >= crest : i < crest && Math.floor((Math.floor(i / 2) * 16) / crest) === n)));
+      let mesh = null;
+      let list = null;
+      let pos = null;
+      let nor = null;
+      const make = () => {
+        const n = MOST * 3 * (K + 1) * (J + 1);
+        pos = new Float32Array(n * 3);
+        nor = new Float32Array(n * 3);
+        const strand = new Float32Array(n * 4);
+        const idx = [];
+        let v = 0;
+        for (let k = 0; k < MOST; k++) for (let q = 0; q < 3; q++) for (let i = 0; i <= K; i++) for (let j = 0; j <= J; j++, v++) {
+          strand.set([0.1 + (i / K) * 0.34, j / J + q, 0.15 + q * 0.27 + (k % 3) * 0.04, (parts[k][0].tone || 0) + 4], v * 4); // 4: this is a plait, for the paint
+          if (i < K && j < J) idx.push(v, v + J + 1, v + 1, v + 1, v + J + 1, v + J + 2);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+        g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
+        g.setAttribute('strand', new THREE.BufferAttribute(strand, 4));
+        g.setIndex(idx);
+        mesh = new THREE.Mesh(g, meshes.find((m) => m.part === 'mane').material);
+        mesh.frustumCulled = false;
+        mesh.part = 'mane';
+        mesh.ghost = true; // show() leaves it alone
+        group.add(mesh);
+        meshes.push(mesh);
+      };
+      const [c, d, t, o, sd, up, root, a0, a1] = Array.from({ length: 9 }, () => new V3());
+      const ease = (x) => x * x * (3 - 2 * x);
+      /** Along the middle of a plait: hanging, rolled up, or on the way. */
+      const spine = (p, X, u, into) => {
+        const f = Math.min(X.length - 1.0001, u * (X.length - 1));
+        const i = f | 0;
+        const k = f - i;
+        const [p0, p1, p2, p3] = [X[Math.max(0, i - 1)], X[i], X[i + 1], X[Math.min(X.length - 1, i + 2)]];
+        for (const a of ['x', 'y', 'z']) into[a] = 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * k + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * k * k + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * k * k * k);
+        const roll = ease(clamp(p.roll || 0, 0, 1));
+        if (roll) {
+          // round and round, from the outside in, with the tip on top
+          const a = 1.2 + u * 13;
+          const R = 0.0205 - 0.0145 * u;
+          a0.copy(root).addScaledVector(o, 0.008 + 0.014 * u).addScaledVector(up, -0.012).addScaledVector(up, Math.cos(a) * R).addScaledVector(a1.crossVectors(up, o), Math.sin(a) * R);
+          into.lerp(a0, roll);
+        }
+        return into;
+      };
+      const side = new V3();
+      const across = new V3();
+      lines.push(() => {
+        if (!mesh || !mesh.visible) return;
+        let v = 0;
+        for (let k = 0; k < MOST; k++) {
+          const p = list[k];
+          if (!p) {
+            // nothing here: all of it in one point
+            pos.fill(0, v, (v += 3 * (K + 1) * (J + 1) * 3));
+            continue;
+          }
+          const part = parts[p.n];
+          const gd = part[Math.floor(part.length / 2)];
+          const X = gd.x;
+          root.copy(X[0]);
+          side.copy(gd.out).applyQuaternion(Wq[gd.at.w[0][0]]).normalize();
+          up.set(0, 1, 0).addScaledVector(side, -side.y).normalize();
+          const rows = p.rows || [];
+          const [e, ends] = [clamp(p.e || 0, 0, 1), ease(clamp(p.ends || 0, 0, 1))];
+          const many = rows.length + ease(e);
+          const u0 = lerp(0.1 + (many / ROWS) * 0.42, 1, ends);
+          const turns = ((many + ends * 8) * Math.PI) / 3;
+          const taut = clamp(p.pull || 0, 0, 1);
+          const roll = clamp(p.roll || 0, 0, 1);
+          const loose = rows.length ? 1 - rows.reduce((a, b) => a + b, 0) / rows.length : 0.4;
+          for (let i = 0; i <= K; i++) {
+            const u = i / K;
+            o.copy(side);
+            spine(p, X, u, c);
+            spine(p, X, Math.min(1, u + 0.015), d);
+            if (u > 0.985) (d.copy(c), spine(p, X, u - 0.015, c), t.copy(d).sub(c), c.copy(d));
+            else t.copy(d).sub(c);
+            t.normalize();
+            o.addScaledVector(t, -o.dot(t)).normalize();
+            sd.crossVectors(t, o);
+            const free = clamp((u - u0) / (1.001 - u0), 0, 1); // below what is plaited the three strands hang apart
+            const phase = (Math.min(u, u0) / u0) * turns;
+            const row = rows.length ? rows[Math.min(rows.length - 1, Math.floor((Math.min(u, u0) / u0) * many))] : 0.5;
+            const slack = ends ? loose : 1 - row;
+            const W = lerp(0.0102 + 0.0075 * slack, 0.05 * (1 - 0.35 * taut), ease(Math.min(1, free * 1.5))) * (free ? 1 : 1 - 0.3 * u);
+            const thick = (0.0086 + 0.0036 * slack) * (free ? 1 - 0.75 * free * free : 1 - 0.25 * u) * (i === 0 || i === K ? 0.2 : 1);
+            for (let q = 0; q < 3; q++) {
+              const a = phase + (q * Math.PI * 2) / 3;
+              const x = Math.sin(a) * W;
+              const y = -Math.sin(2 * a) * lerp(W * 0.46, 0.012, Math.min(1, free * 3)) + 0.024 * (1 - roll) * Math.min(1, u * 8);
+              for (let j = 0; j <= J; j++) {
+                const w = (j / J) * Math.PI * 2;
+                const [cs, sn] = [Math.cos(w), Math.sin(w)];
+                const n = (((k * 3 + q) * (K + 1) + i) * (J + 1) + j) * 3;
+                across.copy(sd).multiplyScalar(cs).addScaledVector(o, sn);
+                nor[n] = across.x;
+                nor[n + 1] = across.y;
+                nor[n + 2] = across.z;
+                pos[n] = c.x + sd.x * x + o.x * y + across.x * thick;
+                pos[n + 1] = c.y + sd.y * x + o.y * y + across.y * thick;
+                pos[n + 2] = c.z + sd.z * x + o.z * y + across.z * thick;
+              }
+            }
+          }
+          v += 3 * (K + 1) * (J + 1) * 3;
+        }
+        mesh.geometry.attributes.position.needsUpdate = true;
+        mesh.geometry.attributes.normal.needsUpdate = true;
+      });
+      const plait = (all) => {
+        for (const part of parts) for (const g of part) g.thin = undefined;
+        if (!all || !all.length || young > 0.3) {
+          if (mesh) mesh.visible = false;
+          list = null;
+          return;
+        }
+        if (!mesh) make();
+        mesh.material = meshes.find((m) => m.part === 'mane').material;
+        mesh.visible = true;
+        list = all;
+        for (const p of all) for (const g of parts[p.n]) g.thin = 0;
+      };
+      return { plait, parts, ROWS };
+    })();
 
     if (rider) {
       const y = RY;
@@ -1235,7 +1372,7 @@
       if (me.mud) me.mud.dispose(); // paint.js keeps a picture of its mud here
       group.removeFromParent();
     }
-    const me = { group, meshes, bones: byName, skeleton, bind, pose, flow: (dt, blow) => flow(dt, blow), finish, settle, show, seat, lids, locks, carry, sole, dispose, at: Wp, anchors: A, age, grown: T, frame: { bones: BONES, height: 1.6 * (grow ? (bind.chest.y + 0.25 * wide('chest')) / 1.6 : 1) } };
+    const me = { group, meshes, bones: byName, skeleton, bind, pose, flow: (dt, blow) => flow(dt, blow), finish, settle, show, seat, lids, locks, plait: plaits.plait, maneParts: plaits.parts, PLAIT_ROWS: plaits.ROWS, carry, sole, dispose, at: Wp, anchors: A, age, grown: T, frame: { bones: BONES, height: 1.6 * (grow ? (bind.chest.y + 0.25 * wide('chest')) / 1.6 : 1) } };
     return me;
   };
   window.HorseRig.grown = grown;

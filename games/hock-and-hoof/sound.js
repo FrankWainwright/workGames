@@ -78,6 +78,13 @@
       const t = audio.currentTime;
       noise(t, 0.09 + 0.05 * Math.random(), (hard ? 900 : 2300) + 260 * Math.min(4, speed), 0.6, (hard ? 0.09 : 0.05) * Math.min(1, 0.4 + speed * 0.25));
     };
+    /** Clippers, a tenth of a second of them. on: whether there is hair in them. */
+    me.buzz = (on) => {
+      if (!ready()) return;
+      const t = audio.currentTime;
+      tone(t, 0.16, on ? 104 : 122, on ? 102 : 121, 0.035, 'sawtooth');
+      if (on) noise(t, 0.12, 3400, 0.7, 0.05);
+    };
     /** A hammer on hot iron on an anvil. soft: how hot it is; 0 is the bare anvil. */
     me.anvil = (soft) => {
       if (!ready()) return;

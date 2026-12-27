@@ -59,10 +59,17 @@
   /** An old horse gets less fit, however much it does. */
   const fittest = (age) => (age < 15 ? 1 : lerp(1, 0.6, clamp((age - 15) / 5)));
 
+  /** Clipped hair grows back: how short it still is, 1 on the day and 0 after GROW days. */
+  const GROW = 12;
+  const shortOf = (h, day) => (h.clip ? clamp(1 - Math.max(0, (day - h.clip.day) / GROW) ** 1.6) : 0);
+
   // ================================================================ jobs
-  // what: the thing it raises most, as the player reads it. care: done by hand, not from the saddle
+  const KNOTTY = 0.3; // more of a tangle than this cannot be plaited
+  // what: the thing it raises most, as the player reads it. care: done by hand, not from the saddle, and free: see isFree.
+  // teach: on the page of jobs that teach it something
   const WORK = {
     chase: { name: 'Ride the Chase', what: 'Fitness, trust', line: 'Open country. Go where you like, for as long as you like' },
+    cross: { name: 'Cross-country', what: 'Fitness, trust', line: 'Fences all over the Chase, and a time to come home in' },
     flat: { name: 'Schooling test', what: 'Schooling', line: 'Circles, bends and changes of pace' },
     jump: { name: 'Jump a course', what: 'Fitness, trust', line: 'A new course every day' },
     hack: { name: 'Ride a trail', what: 'Fitness, trust', line: 'Things to jump and to spot' },
@@ -75,38 +82,75 @@
       name: 'Mane and tail', what: 'Trust, shine', care: true, line: 'Get the knots out, from the tips up',
       who: (h, yard) => (ageOf(h, yard.day) < 2 ? `There is not enough of ${h.name}'s mane to comb yet` : ''),
     },
+    plait: {
+      name: 'Plait the mane', what: 'Turnout, trust', care: true, line: 'Nine even plaits, for a show. They loosen overnight',
+      who: (h, yard) => (ageOf(h, yard.day) < 2 ? `There is not enough of ${h.name}'s mane to plait yet` : h.plait > 0.9 ? 'Every plait is in place' : h.tangle > KNOTTY ? 'Comb the knots out first' : ''),
+    },
+    clip: {
+      name: 'Clip a pattern', what: 'Turnout, less mud', care: true, line: 'Draw it, shave it. It stays until the hair grows back',
+      who: (h, yard) => (ageOf(h, yard.day) < 2 ? `${h.name} still needs all of its coat` : shortOf(h, yard.day) > 0 ? `It has to grow back first: ${GROW - (yard.day - h.clip.day)} more ${GROW - (yard.day - h.clip.day) === 1 ? 'day' : 'days'}` : ''),
+    },
     farrier: {
       name: 'The farrier', what: 'Feet, trust', care: true, line: 'Clean a foot, rasp it, shape a shoe and nail it on',
       who: (h, yard) => (ageOf(h, yard.day) < 3 ? `${h.name} is too young for shoes` : h.feet > 0.9 ? 'These shoes are as good as new' : ''),
     },
-    // open: whether there is such a job today. free: see isFree. young: nothing for a grown horse
+    feed: {
+      name: 'Feed room', what: 'Fitness, learning', care: true, line: 'Read the cards and weigh it out. A horse that has eaten well learns more today',
+      who: (h, yard) => (ageOf(h, yard.day) < 1 ? `${h.name} is still on its mother's milk` : ''),
+    },
+    muck: {
+      name: 'Muck out', what: 'Trust, clean nights', care: true, line: 'A good bed means less mud in the morning',
+      who: (h, yard) => (stageOf(h, yard.day) !== 'working' ? `${h.name} sleeps out in the field` : ''),
+    },
+    // open: whether there is such a job today. young: nothing for a grown horse
     trust: {
-      name: 'Make friends', what: 'Trust', care: true, line: 'Walk up to it, and stop when it asks you to',
+      name: 'Make friends', what: 'Trust', care: true, teach: true, line: 'Walk up to it, and stop when it asks you to',
       who: (h, yard) => (ageOf(h, yard.day) >= GROWN ? `${h.name} knows you by now` : ''),
-      open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), free: true, young: true,
+      open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), young: true,
+    },
+    lead: {
+      name: 'Lead it out', what: 'Courage, a head start', care: true, teach: true, line: 'On foot, past things that flap. Steady it before it has had enough',
+      who: (h, yard) => (ageOf(h, yard.day) >= GROWN ? `${h.name} is ridden past worse than this` : ageOf(h, yard.day) < 1 ? `${h.name} stays by its mother until it is one` : ''),
+      open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), young: true,
+    },
+    tricks: {
+      name: 'Teach a trick', what: 'Trust, a trick', care: true, teach: true, line: 'To bow, to spin, to rear. Say yes at the right moment',
+      who: (h, yard) => (ageOf(h, yard.day) < 2 ? `${h.name} is still finding out what its legs do` : ['bow', 'spin', 'rear'].every((t) => knows(h, t)) ? `${h.name} knows every trick there is` : ''),
     },
   };
+  /** Whether it has learnt a trick for good. */
+  const knows = (h, trick) => !!h.tricks && h.tricks[trick] >= 1;
   const grow = (h, what, by, most = 1) => {
     const from = h[what];
     h[what] = clamp(from + by * Math.max(0, most * 1.05 - from), 0, Math.max(from, most));
     return { what, from, to: h[what] };
   };
-  /** Do a job with a horse. quality: how well it went, 0 to 1. mud, tangle: how much is left. Returns what changed. */
-  function train(h, job, quality, day = 0, { mud, tangle } = {}) {
+  /** Do a job with a horse. quality: how well it went, 0 to 1. mud, tangle: how much is left. clip: the pattern. trick, known: what it was taught, and how well it knows it. Returns what changed. */
+  function train(h, job, quality, day = 0, { mud, tangle, clip, trick, known } = {}) {
     const q = clamp(quality);
     const fit = fittest(ageOf(h, day));
-    const sound = lerp(0.88, 1.12, h.feet); // and one with good shoes gets more out of a ride
+    const sound = lerp(0.88, 1.12, h.feet) * lerp(1, 1.1, h.fed || 0); // and one with good shoes and a good breakfast gets more out of a ride
     const learn = lerp(0.75, 1.35, h.trust) * sound; // a horse that trusts her tries harder
     const did = {
       flat: () => [grow(h, 'schooling', 0.055 * q * learn), grow(h, 'trust', 0.02 * q), grow(h, 'fitness', 0.03, fit)],
       jump: () => [grow(h, 'fitness', 0.08 * sound, fit), grow(h, 'trust', 0.04 * q), grow(h, 'schooling', 0.022 * q * learn)],
       hack: () => [grow(h, 'fitness', 0.13 * sound, fit), grow(h, 'trust', 0.05 * q)],
       chase: () => [grow(h, 'fitness', (0.05 + 0.09 * q) * sound, fit), grow(h, 'trust', 0.055 * q)],
+      cross: () => [grow(h, 'fitness', 0.13 * sound, fit), grow(h, 'trust', 0.05 * q), grow(h, 'schooling', 0.015 * q * learn)],
       music: () => [grow(h, 'schooling', 0.045 * q * learn), grow(h, 'trust', 0.045 * q), grow(h, 'fitness', 0.03, fit)],
       groom: () => [grow(h, 'trust', 0.1 * q), groomed(h, q, mud)],
       mane: () => {
         h.tangle = tangle === undefined ? h.tangle * (1 - q) : tangle;
+        h.plait = 0; // the comb takes them out
         return [grow(h, 'trust', 0.07 * q), grow(h, 'shine', 0.16 * q)];
+      },
+      plait: () => {
+        h.plait = Math.max(h.plait || 0, q);
+        return [grow(h, 'trust', 0.05 * q)];
+      },
+      clip: () => {
+        h.clip = { day, q, mask: clip || '' };
+        return [grow(h, 'trust', 0.05 * q)];
       },
       farrier: () => {
         h.shod = (h.shod || 0) + 1;
@@ -114,15 +158,34 @@
         h.feet = Math.max(from, lerp(0.6, 1, q)); // new shoes, better or worse
         return [{ what: 'feet', from, to: h.feet }, grow(h, 'trust', 0.05 * q)];
       },
+      feed: () => {
+        h.fed = q;
+        return [grow(h, 'fitness', 0.04 * q, fit), grow(h, 'trust', 0.02 * q)];
+      },
+      muck: () => {
+        h.bed = q;
+        return [grow(h, 'trust', 0.04 * q)];
+      },
       trust: () => [grow(h, 'trust', 0.2 * q)],
+      lead: () => {
+        // what it has walked past on a rope it will canter past later on, and it starts under the saddle with a little in hand
+        h.led = clamp((h.led || 0) + 0.2 * q);
+        h.talent.bold = Math.max(h.talent.bold, Math.min(0.85, h.talent.bold + 0.035 * q));
+        return [grow(h, 'trust', 0.07 * q), grow(h, 'schooling', 0.05 * q, 0.3)];
+      },
+      tricks: () => {
+        if (trick) h.tricks = { ...h.tricks, [trick]: known };
+        return [grow(h, 'trust', 0.05 * q)];
+      },
     }[job]();
     if (!WORK[job].who) {
       // work leaves its mark on a coat
       h.rides++;
-      h.mud = clamp(h.mud + { flat: 0.04, jump: 0.05, hack: 0.14, chase: 0.16, music: 0.04 }[job]);
+      h.mud = clamp(h.mud + { flat: 0.04, jump: 0.05, hack: 0.14, chase: 0.16, cross: 0.2, music: 0.04 }[job] * (1 - 0.35 * shortOf(h, day))); // less sticks to short hair
+      if (h.plait) h.plait *= 0.92;
       h.shine *= 0.94;
       h.feet = clamp(h.feet - 0.055); // shoes wear
-      h.tangle = clamp(h.tangle + ({ hack: 0.05, chase: 0.09 }[job] || 0.02));
+      h.tangle = clamp(h.tangle + ({ hack: 0.05, chase: 0.09, cross: 0.09 }[job] || 0.02));
     }
     return did.filter((d) => Math.round(d.to * 100) !== Math.round(d.from * 100));
   }
@@ -133,10 +196,10 @@
     h.shine = Math.max(from, lerp(from, 1, 0.82 * q));
     return { what: 'shine', from, to: h.shine };
   }
-  /** What the judge of a turnout class sees, 0 to 100. */
-  const turnout = (h) => Math.round(clamp(56 + 48 * h.shine - 42 * h.mud - 9 * (h.tangle || 0), 20, 100));
+  /** What the judge of a turnout class sees, 0 to 100. A clip counts for as long as it can be seen, if the day is given; a bow always charms. */
+  const turnout = (h, day) => Math.round(clamp(56 + 48 * h.shine - 42 * h.mud - 9 * (h.tangle || 0) + 7 * (h.plait || 0) + (knows(h, 'bow') ? 2 : 0) + (day && h.clip ? 3 * h.clip.q * shortOf(h, day) : 0), 20, 100));
   /** How the horse looks today: the same all day, but for what is brushed off. See coatOf in groom.js. */
-  const coat = (h, day) => ({ mud: h.mud, shine: h.shine, seed: h.seed * 13 + day });
+  const coat = (h, day) => ({ mud: h.mud, shine: h.shine, seed: h.seed * 13 + day, plait: h.plait || 0, clip: shortOf(h, day) > 0 ? { mask: h.clip.mask, short: shortOf(h, day) } : null });
   /** The score of a schooling test, 0 to 100, as a quality. */
   const quality = (score) => clamp((score - 45) / 50);
   /** Which test and course suit a horse today: a little more than it can do. */
@@ -146,9 +209,9 @@
   /** Which jobs there are today: all of them, but for those with nothing to do them for. */
   const offers = (yard) => Object.keys(WORK).filter((w) => !WORK[w].open || WORK[w].open(yard));
   const isShow = (day) => day % SHOW === 0;
-  /** The first job of this kind today is one more than the three: time spent with a foal is not taken from the others. */
-  const isFree = (yard, job) => !!WORK[job].free && !yard.done.some((d) => d.job === job);
-  const left = (yard) => (isShow(yard.day) ? 0 : JOBS - yard.done.length + new Set(yard.done.filter((d) => WORK[d.job].free).map((d) => d.job)).size);
+  /** Small jobs do not use up the day: the first of each kind is on top of the three. With another horse it is a job like any other. */
+  const isFree = (yard, job) => !!WORK[job].care && !yard.done.some((d) => d.job === job);
+  const left = (yard) => (isShow(yard.day) ? 0 : JOBS - yard.done.length + new Set(yard.done.filter((d) => WORK[d.job] && WORK[d.job].care).map((d) => d.job)).size);
   /** Why this horse cannot do this job now, or '' if it can. */
   function cannot(yard, h, job) {
     const s = stageOf(h, yard.day);
@@ -182,9 +245,13 @@
       const age = ageOf(h, yard.day);
       const was = ageOf(h, yard.day - 1);
       const field = stageOf(h, yard.day) !== 'working';
-      h.shine *= 0.72;
-      h.mud = clamp(h.mud + (field ? 0.45 : 0.24) * (0.5 + rnd()) * lerp(1.25, 0.8, h.shine));
-      h.tangle = clamp(h.tangle + (field ? 0.13 : 0.075) * (0.5 + rnd()), 0, 0.95);
+      const bed = field ? 0 : h.bed || 0; // how well it slept
+      h.bed = h.fed = 0;
+      if (h.plait) h.plait = h.plait < 0.4 ? 0 : h.plait * 0.62; // a night's sleep is hard on plaits
+      if (h.clip && !shortOf(h, yard.day)) h.clip = null;
+      h.shine *= lerp(0.72, 0.84, bed);
+      h.mud = clamp(h.mud + (field ? 0.45 : 0.24) * (0.5 + rnd()) * lerp(1.25, 0.8, h.shine) * lerp(1, 0.3, bed));
+      h.tangle = clamp(h.tangle + (field ? 0.13 : 0.075) * (0.5 + rnd()) * lerp(1, 0.6, bed), 0, 0.95);
       if (h.fitness > 0.3) h.fitness -= (h.fitness - 0.3) * 0.045;
       h.fitness = Math.min(h.fitness, fittest(age));
       if (h.trust > 0.4) h.trust -= (h.trust - 0.4) * 0.012;
@@ -242,7 +309,7 @@
     { id: 'wren', name: 'Wren Hollis', horse: 'Midnight Oil', flat: -0.4, jump: -0.5, turnout: -0.2, music: -0.9, line: 'New to this, and loving it' },
   ];
   // what an ordinary rival gets at each level, and how much that swings
-  const PAR = { 1: { flat: 91, music: 88, faults: 4.2, turnout: 73 }, 2: { flat: 88, music: 90, faults: 3.6, turnout: 78 }, 3: { flat: 89, music: 88, faults: 3.4, turnout: 83 }, 4: { flat: 91, music: 93, faults: 4.2, turnout: 90 } };
+  const PAR = { 1: { flat: 91, music: 88, faults: 4.2, turnout: 75 }, 2: { flat: 88, music: 90, faults: 3.6, turnout: 81 }, 3: { flat: 89, music: 88, faults: 3.4, turnout: 86 }, 4: { flat: 91, music: 93, faults: 4.2, turnout: 92 } };
   const bell = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 1.15;
   /** How the rivals do in a class: [{ id, score }], with { faults, time } for jumping. */
   function rivalsIn(kind, level, seed, allowed = 60, ease = 0) {
@@ -340,7 +407,7 @@
 
   H.Yard = {
     YEAR, SHOW, JOBS, GROWN, REST, OLD, WORK, LEVEL, CLASS, classesOf, RIVALS, TACK, PAR, NIGHT, NAMES, STALL_AT,
-    open, fresh, make, train, quality, turnout, coat, gradeFor, levelFor, offers, cannot, cannotShow, left, isFree, isShow, endDay, grow, ageOf, stageOf, sexOf, ageText, paceOf, rosettes, stalls, trails, inStalls,
+    open, fresh, make, train, quality, turnout, coat, shortOf, KNOTTY, gradeFor, levelFor, offers, cannot, cannotShow, left, isFree, isShow, knows, endDay, grow, ageOf, stageOf, sexOf, ageText, paceOf, rosettes, stalls, trails, inStalls,
     LEVELS: Object.keys(LEVEL).map(Number), START, show, judged, settle, rank, rivalsIn, nameFor, morning,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = H;

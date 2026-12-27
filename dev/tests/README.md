@@ -74,6 +74,14 @@ Screenshots go to `dev/tests/shots/`, which git also ignores. A failing test sav
 | `t-hock-and-hoof-hands.cjs` | Combing and shoeing in the browser: with the mouse, in practice, as jobs, and on a phone |
 | `t-hock-and-hoof-adoption.cjs` | Horses to adopt, in Node: who is listed and for how long, that each fits its past, where it goes, and what it does to the balance |
 | `t-hock-and-hoof-paddock.cjs` | Adopting in the browser: the list, one horse close by, a new name, the field and a stall, and a phone |
+| `t-hock-and-hoof-cross-rules.cjs` | Cross-country in Node, in three parts (`courses`, `riders`, `wind`): courses can be ridden, the time can be kept, and better riders get better marks. `node dev/tests/hock-crosser.cjs [courses] [level]` prints them |
+| `t-hock-and-hoof-cross.cjs` | Cross-country in the browser: flags and fences, the clock, the map, the sheet and the yard |
+| `t-hock-and-hoof-chores.cjs` | Mucking out and the feed room in Node: every bed can be cleared with a forkful to spare, every card has an answer, taking care pays, and small jobs are free once a day |
+| `t-hock-and-hoof-stalls.cjs` | Mucking out and the feed room in the browser: with the mouse and keys, as jobs, and on a phone |
+| `t-hock-and-hoof-turnout.cjs` | Plaiting and clipping in Node: even hands make even plaits, a closed line makes a pattern, and what a judge thinks of both. `node dev/tests/hock-plaiter.cjs [horses]` and `node dev/tests/hock-clipper.cjs [horses]` print times and quality |
+| `t-hock-and-hoof-salon.cjs` | Plaiting and clipping in the browser: with the mouse, what stays on the horse, a turnout class, and a phone |
+| `t-hock-and-hoof-teaching.cjs` | Leading a youngster and teaching tricks in Node: better hands do better, everything in the ring can be met, a horse repeats what it was rewarded for, and what the yard keeps. `node dev/tests/hock-leader.cjs [horses]` and `node dev/tests/hock-trainer.cjs [horses]` print how it goes by skill |
+| `t-hock-and-hoof-lessons.cjs` | Leading and tricks in the browser: with the keys and buttons, as jobs, a trick learnt and asked for, and a phone |
 | `t-hock-and-hoof-trust.cjs` | Winning a foal's trust in Node: every foal warns before it goes, reading it well is quicker and better, and everybody gets there. `node dev/tests/hock-friend.cjs [goes]` prints how it goes by foal and skill |
 | `t-hock-and-hoof-friends.cjs` | Winning a foal's trust in the browser: with the keys from the yard, following, practice, and a phone |
 | `t-hock-and-hoof-family.cjs` | Breeding in Node: colours come out as often as the odds say, what foals inherit, growing up, stalls and the field, and that there is always a horse to ride |

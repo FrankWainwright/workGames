@@ -69,6 +69,14 @@ const moves = run('horse-viewer', async (page, { shot }) => {
     await page.evaluate(() => on(null, 0.45));
     await shot(does);
   }
+  // tricks, once it has come to a stand
+  for (const [does, want] of [['bow', 'Bowing'], ['rear', 'Rearing'], ['paw', 'Pawing']]) {
+    const r = await page.evaluate((v) => (press('gait', v), on((m) => m.showing && m.showing.name === v && m.showing.part === 'hold')), does);
+    assert.strictEqual(r.doing, want);
+    await page.evaluate(() => on(null, 0.3));
+    await shot(does);
+  }
+  await page.evaluate(() => (press('gait', 'refuse'), on((m) => m.doing === 'refuse')));
   // after a refusal it turns round and tries again
   const again = await page.evaluate(() => (on((m) => m.doing === 'halt'), on((m) => m.doing === 'refuse')));
   assert.strictEqual(again.doing, 'Refusing', 'it should come round and refuse again');

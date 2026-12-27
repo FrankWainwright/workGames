@@ -6,6 +6,9 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const AGES = [[0, 'Newborn'], [0.5, '6 months'], [1, 'Yearling'], [2, '2 years'], [4, 'Grown']];
   const SPEEDS = { walk: 1.6, trot: 3.5, canter: 5.8, gallop: 13 };
+  const DOING = { halt: 'Standing', jump: 'Jumping', refuse: 'Refusing' };
+  const TRICKS = { bow: 'Bowing', rear: 'Rearing', paw: 'Pawing' };
+  let rest = 0; // seconds until it does its trick again
   const VIEWS = {
     // round the horse in degrees (0 is its right side, 90 its front), up in degrees, metres away
     side: ['Side', 8, 4, 7.4], front: ['Front', 66, 6, 6.6], behind: ['Behind', -72, 12, 7], above: ['Above', 0, 62, 9], her: ['Her', 48, 2, 2.1], head: ["Horse's head", 40, 3, 2.9],
@@ -162,6 +165,10 @@
           else m.refuse({ distance: D });
         }
         if (m.events.some((e) => e.type === 'stop')) act.fence.turning = 1.6;
+      } else if (TRICKS[S.does]) {
+        a.speed = a.turn = 0;
+        if (m.showing) rest = 1.2;
+        else if ((rest -= dt) < 0) m.trick(S.does, { hold: 1 });
       } else {
         a.speed = S.does === 'graze' || S.does === 'halt' ? 0 : S.speed * pace;
         a.turn = (S.turn + (keys.left - keys.right)) * (S.speed < 0.3 ? 0.9 : Math.min(1.2, 0.35 + S.speed * 0.12));
@@ -229,13 +236,13 @@
     window.horseCast = () => cast;
 
     // ---------------------------------------------------------------- the line under the picture
-    const DOING = { halt: 'Standing', jump: 'Jumping', refuse: 'Refusing' };
     function tell({ moves, age }) {
       const st = moves.stride();
       const feet = moves.hooves();
       for (const id in feet) $('h' + id).classList.toggle('down', feet[id].down);
       let name = DOING[moves.doing] || moves.gait[0].toUpperCase() + moves.gait.slice(1);
       if (moves.ask.graze && moves.doing === 'halt') name = 'Grazing';
+      if (moves.showing) name = TRICKS[moves.showing.name];
       const fast = moves.gait === 'canter' || moves.gait === 'gallop';
       if (moves.doing === 'go' && fast) name += moves.lead === 'R' ? ', right lead' : ', left lead';
       if ($('doing').textContent !== name) $('doing').textContent = name;
@@ -270,10 +277,10 @@
       for (const m of marks) m();
       for (const el of document.querySelectorAll('[data-for]')) el.hidden = el.dataset.for !== S.mode;
       const fence = S.does === 'jump' || S.does === 'refuse';
-      const still = S.does === 'halt' || S.does === 'graze';
+      const still = S.does === 'halt' || S.does === 'graze' || !!TRICKS[S.does];
       $('highBox').hidden = !fence;
       $('speedBox').hidden = fence || still;
-      $('turnBox').hidden = fence || S.does === 'graze';
+      $('turnBox').hidden = fence || (still && S.does !== 'halt');
       for (const b of $('wear').querySelectorAll('button')) b.disabled = S.age < 4 && (b.dataset.v === 'rider' || b.dataset.v === 'saddle');
       $('view').querySelector('[data-v=her]').hidden = S.mode === 'family';
       $('view').querySelector('[data-v=head]').hidden = S.mode === 'family';
@@ -295,7 +302,7 @@
       if (v === 'ride') ride();
       else family(), told();
     });
-    choose('gait', [['halt', 'Stand'], ['walk', 'Walk'], ['trot', 'Trot'], ['canter', 'Canter'], ['gallop', 'Gallop'], ['jump', 'Jump'], ['refuse', 'Refuse'], ['graze', 'Graze']], () => S.does, (v) => {
+    choose('gait', [['halt', 'Stand'], ['walk', 'Walk'], ['trot', 'Trot'], ['canter', 'Canter'], ['gallop', 'Gallop'], ['jump', 'Jump'], ['refuse', 'Refuse'], ['graze', 'Graze'], ['bow', 'Bow'], ['rear', 'Rear'], ['paw', 'Paw']], () => S.does, (v) => {
       S.does = v;
       if (SPEEDS[v]) S.speed = SPEEDS[v];
       if (v === 'halt') S.turn = $('turn').value = 0;

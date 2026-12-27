@@ -2,7 +2,7 @@
 // and with a finger on a phone. The knacks themselves are tested in Node, in t-hock-and-hoof-care.cjs.
 const assert = require('assert');
 const { run } = require('./harness.cjs');
-const { args, open, button, text, horse, offer } = require('./hock-page.cjs');
+const { args, open, button, text, horse, offer, tab } = require('./hock-page.cjs');
 const settle = (page) => page.evaluate(() => (go(1.6), look(), Promise.all(document.getAnimations().map((a) => a.finished))));
 /** Every button at the foot of the screen can be reached and pressed, and the hint is on the screen. */
 const fits = (page) => page.evaluate(() => [...document.querySelectorAll('.hh-tool, .hh-hint')].filter((b) => b.offsetParent).every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }));
@@ -10,7 +10,7 @@ const fits = (page) => page.evaluate(() => [...document.querySelectorAll('.hh-to
 const smith = run('hock-farrier', async (page, { shot }) => {
   await open(page);
   await button(page, 'Practice');
-  await page.click('.hh-tab:text-is("Farrier")');
+  await tab(page, 'Care', 'Farrier');
   assert(/apron/i.test(await text(page, '.kit-panel')));
   await shot('practice');
   const feet = () => page.evaluate(() => G.page.find('pewter').feet);
@@ -120,7 +120,7 @@ const phone = run('hock-hands-phone', async (page, { shot }) => {
   await open(page);
   await page.evaluate(() => Object.assign(G.prefs, { seenFarrier: true, seenMane: true }));
   await button(page, 'Practice');
-  await page.click('.hh-tab:text-is("Mane")');
+  await tab(page, 'Care', 'Mane');
   await shot('practice');
   await button(page, 'Pick up the comb');
   await page.evaluate(() => (go(0.5), look()));
@@ -132,7 +132,7 @@ const phone = run('hock-hands-phone', async (page, { shot }) => {
   await page.evaluate(() => combOn());
   assert((await page.evaluate(() => G.play.c.left())) < before * 0.7);
   await page.evaluate(() => G.play.leave && G.G.practice());
-  await page.click('.hh-tab:text-is("Farrier")');
+  await tab(page, 'Care', 'Farrier');
   await button(page, 'Put on the apron');
   for (const stage of ['pick', 'trim', 'fit', 'nail']) {
     await page.evaluate(() => (go(0.4), look()));
