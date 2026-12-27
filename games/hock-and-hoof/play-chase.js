@@ -8,6 +8,15 @@
   const lower = (t) => t[0].toLowerCase() + t.slice(1);
   const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
+  /** The Chase as it is drawn, for whoever rides over it. */
+  H.wildFor = (view, land) => {
+    if (!wild || wild.view !== view) {
+      if (wild) wild.dispose();
+      wild = H.Wild(window.THREE, view, land);
+      wild.view = view;
+    }
+    return wild;
+  };
   /** What has been found on the Chase so far, on every ride. */
   H.chaseLog = (G) => ({ places: [], shoes: [], ridden: [], ...G.storage.get('chase', {}) });
   /** The same in words. */
@@ -56,11 +65,7 @@
     play.begin = ({ seed = G.kit.randInt(1e6), at = null } = {}) => {
       land = H.chase();
       day = land.day(seed);
-      if (!wild || wild.view !== view) {
-        if (wild) wild.dispose();
-        wild = H.Wild(window.THREE, view, land);
-        wild.view = view;
-      }
+      H.wildFor(view, land);
       wild.about(day.sights);
       const log = H.chaseLog(G);
       wild.shoes(new Set(log.shoes));

@@ -85,7 +85,8 @@ function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true
       if (r.opened) log.opened[yard.level] = yard.day;
     } else {
       // looks after its best three horses, and does what each lacks most
-      while (Yard.left(yard) && rnd() < attention) {
+      const more = () => Yard.left(yard) || Yard.inStalls(yard).some((h) => yard.offers.some((job) => !Yard.cannot(yard, h, job)));
+      while (more() && rnd() < attention) {
         const jobs = [];
         const pick = Yard.inStalls(yard).sort((a, b) => b.schooling * 2 + b.talent.jump * 2 + b.trust - (a.schooling * 2 + a.talent.jump * 2 + a.trust)).slice(0, 3);
         // and one growing up, until it trusts people

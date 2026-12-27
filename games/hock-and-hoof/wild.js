@@ -5,6 +5,7 @@
 //   wild.ready(x, z);                                   // all of the ground round here at once, before the first picture
 //   view.outside(wild);                                 // it has the same parts as the country of a trail
 //   wild.shoes(found);                                  // a Set: which of the lost shoes are gone
+//   wild.course(course);                                // flags and fences for a cross-country (cross.js), or null
 //
 // Trees and undergrowth are in woods.js, logs and animals in props.js, the buildings and stones in landmarks.js.
 (function () {
@@ -292,11 +293,18 @@
     // ================================================================ what is made when somebody comes near: jumps, shoes, places
     const later = []; // { x, z, far, build, made }
     const stand = (x, z, far, build) => later.push({ x, z, far, build, made: null });
-    for (const l of land.logs) stand(l.x, l.z, 210, () => {
-      const [wood, shade] = [heap(), heap()];
-      props.jump(l, wood, shade);
-      return [make('wood', wood), make('wild', shade)];
-    });
+    let set = null; // the course that is set out, if there is one
+    const inSet = (l) => (set && set.fences.find((f) => f.log === l.i)) || l;
+    for (const l of land.logs) {
+      stand(l.x, l.z, 210, () => {
+        const [wood, shade] = [heap(), heap()];
+        const f = inSet(l);
+        props.jump(f, wood, shade);
+        if (f !== l) props.flags(f, wood, shade);
+        return [make('wood', wood), make('wild', shade)];
+      });
+      later[later.length - 1].log = l;
+    }
     let gone = new Set();
     const hung = new Map();
     for (const s of land.shoes) stand(s.x, s.z, 130, () => {
@@ -338,6 +346,35 @@
       if (fresh.length) paint.scenery(fresh);
     }
 
+    /** Set out a course (cross.js): flags, fences of its own, and the logs it uses as high as it wants them. null: clear it away. */
+    function course(next) {
+      if (next === set) return;
+      const undo = (q) => {
+        for (const m of q.made || []) S.drop(m);
+        q.made = null;
+      };
+      const touched = new Set([set, next].flatMap((c) => (c ? c.fences.filter((f) => f.log >= 0).map((f) => f.log) : [])));
+      for (let i = later.length - 1; i >= 0; i--) {
+        const q = later[i];
+        if (q.log && touched.has(q.log.i)) undo(q);
+        else if (q.set) undo(q), later.splice(i, 1);
+      }
+      set = next;
+      if (!next) return;
+      for (const f of [...next.fences.filter((q) => q.log < 0), { ...next.finish, finish: true }]) {
+        stand(f.x, f.z, 260, () => {
+          const [wood, shade] = [heap(), heap()];
+          if (f.finish) props.finish(f, H.CROSS.FINISH, wood, shade);
+          else {
+            if (!f.water) props.jump(f, wood, shade);
+            props.flags(f, wood, shade);
+          }
+          return [make('wood', wood), make('wild', shade)];
+        });
+        later[later.length - 1].set = true;
+      }
+    }
+
     // ================================================================
     function ready(x, z) {
       spread(x, z, 99);
@@ -355,7 +392,7 @@
     }
     paint.scenery(tools.meshes);
     return {
-      id: 'chase', group, ground, ready, step, land, woods, tiles,
+      id: 'chase', group, ground, ready, step, land, woods, tiles, course,
       meshes: tools.meshes, hoof: props.hoof, about: props.about, flee: props.flee, eye: props.eye,
       clear: 1.5, // metres round the horse, towards the camera, in which nothing grows
       /** Which picture the boards show: this one's names, or the ring's letters. */

@@ -98,6 +98,9 @@
 .hh-tab { min-height: 46px; padding: 6px 10px; border: 0; border-bottom: 3px solid var(--hh-line); background: none; color: var(--hh-soft); font: 800 1.12rem "Hoof Text", sans-serif; cursor: pointer; }
 .hh-tabs.is-many { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
 .hh-tabs.is-many .hh-tab { min-height: 38px; }
+.hh-tabs.is-group { margin-bottom: 8px; border: 2px solid var(--hh-ink); border-radius: 5px 7px 4px 6px; overflow: hidden; background: #fffaf0; }
+.hh-tabs.is-group .hh-tab { min-height: 34px; border: 0; }
+.hh-tabs.is-group .hh-tab[aria-pressed="true"] { background: var(--hh-ink); color: #fdf3dc; }
 .hh-tab:hover { color: var(--hh-ink); }
 .hh-tab[aria-pressed="true"] { border-bottom-color: var(--hh-red); color: var(--hh-ink); }
 .hh-pick { display: grid; gap: 5px; margin: 0 0 12px; font-weight: 800; }
@@ -124,6 +127,9 @@
 .hh-now strong { display: block; font-family: "Hoof Display", Georgia, serif; font-size: 1.36rem; font-weight: 400; line-height: 1.12; }
 .hh-now div { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 1.08rem; line-height: 1.25; }
 .hh-now .hh-next { color: var(--hh-soft); }
+.hh-now s { flex: 1; min-width: 56px; max-width: 110px; height: 9px; border: 1.5px solid var(--hh-ink); border-radius: 3px; background: #fffdf4; overflow: hidden; }
+.hh-now u { display: block; height: 100%; background: #6f9a58; }
+.hh-now s.is-low u { background: var(--hh-red); }
 .hh-now i { flex: none; width: 26px; height: 7px; border: 1.5px solid var(--hh-ink); border-radius: 2px; background: var(--c, #fffdf4); }
 .hh-map { right: 14px; width: clamp(150px, 19vw, 250px); padding: 6px; }
 .hh-map canvas { display: block; width: 100%; }

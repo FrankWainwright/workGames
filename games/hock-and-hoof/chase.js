@@ -650,13 +650,13 @@
   const PIECE = 16;
   /**
    * Riding wherever you like. Nothing is asked for and nothing goes wrong. known: the ids of places, the numbers of shoes
-   * and the pieces of track ('3:12') found on other days.
+   * and the pieces of track ('3:12') found on other days. logs: what there is to jump, if it is not what is always there.
    * news: [{ kind: 'clear' | 'refuse' | 'place' | 'shoe' | 'flown' | 'edge' | 'home', … }]
    */
-  function roaming(horse, rider, land, day, { schooling = 0.5, trust = 0.5, fitness = 0.5, talent = {}, seed = 1 } = {}, { places = [], shoes = [], ridden = [], follow = true } = {}) {
+  function roaming(horse, rider, land, day, { schooling = 0.5, trust = 0.5, fitness = 0.5, talent = {}, seed = 1 } = {}, { places = [], shoes = [], ridden = [], follow = true, logs = land.logs, tiring = null } = {}) {
     const { ground, lane } = land;
     const straight = { length: 1e6, at: (s) => ({ x: s, z: 1e5, h: 0, k: 0 }) }; // the jumper wants a line; nobody rides it
-    const over = H.jumper(horse, rider, { fences: land.logs, path: straight, at: [], allowed: 1e6, level: 1 }, { schooling, trust, fitness, talent, seed, free: true, round: true });
+    const over = H.jumper(horse, rider, { fences: logs, path: straight, at: [], allowed: 1e6, level: 1 }, { schooling, trust, fitness, talent, seed, free: true, round: true, tiring });
     const me = {
       time: 0, far: 0, fast: 0, news: [], places: new Set(places), shoes: new Set(shoes), ridden: new Set(ridden), jumped: new Set(), fresh: { places: [], shoes: [], ridden: 0 }, sights: day.sights,
       on: null, // the track underfoot
@@ -697,7 +697,7 @@
       land.eachSolid(mx, mz, look * 0.6 + 1, (o) => !met.has(o) && (met.add(o), add(o)));
       // a log is gone round too, unless it is about to be jumped
       const aimed = over.sight && over.sight.f;
-      for (const l of land.logs) {
+      for (const l of logs) {
         if (l === aimed || Math.abs(l.x - x) > look + 3 || Math.abs(l.z - z) > look + 3) continue;
         for (const s of [-1, -0.33, 0.33, 1]) add({ x: l.x - Math.sin(l.turn) * s * H.HALF_FENCE, z: l.z - Math.cos(l.turn) * s * H.HALF_FENCE, r: 0.45 });
       }

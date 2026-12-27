@@ -60,9 +60,10 @@
   const fittest = (age) => (age < 15 ? 1 : lerp(1, 0.6, clamp((age - 15) / 5)));
 
   // ================================================================ jobs
-  // what: the thing it raises most, as the player reads it. care: done by hand, not from the saddle
+  // what: the thing it raises most, as the player reads it. care: done by hand, not from the saddle, and free: see isFree
   const WORK = {
     chase: { name: 'Ride the Chase', what: 'Fitness, trust', line: 'Open country. Go where you like, for as long as you like' },
+    cross: { name: 'Cross-country', what: 'Fitness, trust', line: 'Fences all over the Chase, and a time to come home in' },
     flat: { name: 'Schooling test', what: 'Schooling', line: 'Circles, bends and changes of pace' },
     jump: { name: 'Jump a course', what: 'Fitness, trust', line: 'A new course every day' },
     hack: { name: 'Ride a trail', what: 'Fitness, trust', line: 'Things to jump and to spot' },
@@ -79,11 +80,11 @@
       name: 'The farrier', what: 'Feet, trust', care: true, line: 'Clean a foot, rasp it, shape a shoe and nail it on',
       who: (h, yard) => (ageOf(h, yard.day) < 3 ? `${h.name} is too young for shoes` : h.feet > 0.9 ? 'These shoes are as good as new' : ''),
     },
-    // open: whether there is such a job today. free: see isFree. young: nothing for a grown horse
+    // open: whether there is such a job today. young: nothing for a grown horse
     trust: {
       name: 'Make friends', what: 'Trust', care: true, line: 'Walk up to it, and stop when it asks you to',
       who: (h, yard) => (ageOf(h, yard.day) >= GROWN ? `${h.name} knows you by now` : ''),
-      open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), free: true, young: true,
+      open: (yard) => yard.horses.some((h) => ageOf(h, yard.day) < GROWN), young: true,
     },
   };
   const grow = (h, what, by, most = 1) => {
@@ -102,6 +103,7 @@
       jump: () => [grow(h, 'fitness', 0.08 * sound, fit), grow(h, 'trust', 0.04 * q), grow(h, 'schooling', 0.022 * q * learn)],
       hack: () => [grow(h, 'fitness', 0.13 * sound, fit), grow(h, 'trust', 0.05 * q)],
       chase: () => [grow(h, 'fitness', (0.05 + 0.09 * q) * sound, fit), grow(h, 'trust', 0.055 * q)],
+      cross: () => [grow(h, 'fitness', 0.13 * sound, fit), grow(h, 'trust', 0.05 * q), grow(h, 'schooling', 0.015 * q * learn)],
       music: () => [grow(h, 'schooling', 0.045 * q * learn), grow(h, 'trust', 0.045 * q), grow(h, 'fitness', 0.03, fit)],
       groom: () => [grow(h, 'trust', 0.1 * q), groomed(h, q, mud)],
       mane: () => {
@@ -119,10 +121,10 @@
     if (!WORK[job].who) {
       // work leaves its mark on a coat
       h.rides++;
-      h.mud = clamp(h.mud + { flat: 0.04, jump: 0.05, hack: 0.14, chase: 0.16, music: 0.04 }[job]);
+      h.mud = clamp(h.mud + { flat: 0.04, jump: 0.05, hack: 0.14, chase: 0.16, cross: 0.2, music: 0.04 }[job]);
       h.shine *= 0.94;
       h.feet = clamp(h.feet - 0.055); // shoes wear
-      h.tangle = clamp(h.tangle + ({ hack: 0.05, chase: 0.09 }[job] || 0.02));
+      h.tangle = clamp(h.tangle + ({ hack: 0.05, chase: 0.09, cross: 0.09 }[job] || 0.02));
     }
     return did.filter((d) => Math.round(d.to * 100) !== Math.round(d.from * 100));
   }
@@ -146,9 +148,9 @@
   /** Which jobs there are today: all of them, but for those with nothing to do them for. */
   const offers = (yard) => Object.keys(WORK).filter((w) => !WORK[w].open || WORK[w].open(yard));
   const isShow = (day) => day % SHOW === 0;
-  /** The first job of this kind today is one more than the three: time spent with a foal is not taken from the others. */
-  const isFree = (yard, job) => !!WORK[job].free && !yard.done.some((d) => d.job === job);
-  const left = (yard) => (isShow(yard.day) ? 0 : JOBS - yard.done.length + new Set(yard.done.filter((d) => WORK[d.job].free).map((d) => d.job)).size);
+  /** Small jobs do not use up the day: the first of each kind is on top of the three. With another horse it is a job like any other. */
+  const isFree = (yard, job) => !!WORK[job].care && !yard.done.some((d) => d.job === job);
+  const left = (yard) => (isShow(yard.day) ? 0 : JOBS - yard.done.length + new Set(yard.done.filter((d) => WORK[d.job] && WORK[d.job].care).map((d) => d.job)).size);
   /** Why this horse cannot do this job now, or '' if it can. */
   function cannot(yard, h, job) {
     const s = stageOf(h, yard.day);

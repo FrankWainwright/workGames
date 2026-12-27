@@ -367,7 +367,7 @@
   };
 
   // ================================================================ riding round
-  function jumper(horse, rider, course, { schooling = 0.5, trust = 0.5, fitness = 0.5, talent = {}, seed = 1, free = false, round = false } = {}) {
+  function jumper(horse, rider, course, { schooling = 0.5, trust = 0.5, fitness = 0.5, talent = {}, seed = 1, free = false, round = false, tiring = null } = {}) {
     const rnd = H.dice(seed * 13 + 1);
     const who = { schooling, trust, talent };
     const { fences } = course;
@@ -575,7 +575,7 @@
       stuck -= dt;
       if (me.running && !me.done) me.time += dt;
       ran += v > 4 ? v * dt : v * dt * 0.25;
-      me.tired = clamp((ran - 180 - 260 * fitness) / 420);
+      me.tired = tiring ? tiring() : clamp((ran - 180 - 260 * fitness) / 420);
       since += dt;
       if (since > 0.12) {
         since = 0;

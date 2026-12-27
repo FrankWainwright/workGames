@@ -171,6 +171,10 @@
       line: () => H.chaseFound(G),
       go: (x, job) => G.begin('chase', { seed: yard.seed + yard.day * 31 }, job),
     };
+    JOBS.cross = {
+      line: (x) => `${H.CROSS.LEVELS[Yard.levelFor(x)].name}, ${H.CROSS.LEVELS[Yard.levelFor(x)].fences} fences. ${Yard.WORK.cross.line}`,
+      go: (x, job) => G.begin('cross', { level: Yard.levelFor(x), seed: (yard.seed + yard.day * 53) % 1e6 }, job),
+    };
     JOBS.hack = {
       line: () => {
         const open = Yard.trails(yard);

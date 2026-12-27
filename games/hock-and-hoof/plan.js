@@ -194,7 +194,7 @@
    * The Chase on paper. at: [x, z] of the middle and wide: metres across; without them, all of it. ridden: the pieces of track
    * that have been ridden (a Set), places: the ids that have been found. Returns where a place on the canvas is, as (px, py) => [x, z].
    */
-  H.chasePlan = function (canvas, land, { horse = null, at = null, wide = 0, ridden = null, places = new Set(), way = null, target = null, trail = null, names = false } = {}) {
+  H.chasePlan = function (canvas, land, { horse = null, at = null, wide = 0, ridden = null, places = new Set(), way = null, target = null, trail = null, names = false, gates = null, bare = false } = {}) {
     const box = canvas.getBoundingClientRect();
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const { X, Z } = land;
@@ -247,7 +247,7 @@
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
     for (const p of land.places) {
-      if (!inside(p.x, p.z)) continue;
+      if (!inside(p.x, p.z) || (bare && !p.home)) continue;
       const found = p.home || places.has(p.id);
       const r = (at ? 5 : names ? 7 : 4.5) * px;
       pen.lineWidth = 1.5 * px;
@@ -276,6 +276,42 @@
         pen.fillStyle = INK;
         pen.fillText(p.name, x, z);
       }
+    }
+    if (gates) {
+      // the fences of a course: a bar with an arrow the way they are jumped, and a number
+      const { fences, finish, next } = gates;
+      const r = (at ? 8 : 9.5) * px;
+      const mark = (f, label, done, now) => {
+        // what is off the paper is shown at its edge, on the side where it lies
+        let [x, z] = [f.x, f.z];
+        const [ex, ez] = [w / k / 2 - r * 1.5, h / k / 2 - r * 1.5];
+        const off = at && (Math.abs(x - cx) > ex || Math.abs(z - cz) > ez);
+        if (off && !now) return;
+        if (off) {
+          const t = Math.min(ex / Math.max(1, Math.abs(x - cx)), ez / Math.max(1, Math.abs(z - cz)));
+          [x, z] = [cx + (x - cx) * t, cz + (z - cz) * t];
+        } else {
+          const [c, s] = [Math.cos(f.turn), Math.sin(f.turn)];
+          const tip = (a, b) => [x + c * a - s * b, z - s * a - c * b];
+          pen.fillStyle = INK;
+          pen.beginPath();
+          [tip(r * 2.1, 0), tip(r * 0.95, r * 0.75), tip(r * 0.95, -r * 0.75)].forEach((p, i) => (i ? pen.lineTo(...p) : pen.moveTo(...p)));
+          pen.fill();
+        }
+        pen.lineWidth = 1.6 * px;
+        pen.strokeStyle = INK;
+        pen.fillStyle = now ? '#e2b04a' : done ? '#c9bd97' : '#fdf6e6';
+        pen.beginPath();
+        pen.arc(x, z, r, 0, 7);
+        pen.fill();
+        pen.stroke();
+        pen.fillStyle = INK;
+        pen.font = `800 ${r * 1.25}px "Hoof Text", sans-serif`;
+        pen.fillText(label, x, z + r * 0.08);
+      };
+      mark(finish, 'F', false, next === fences.length);
+      for (let i = fences.length - 1; i >= 0; i--) if (i !== next) mark(fences[i], String(i + 1), i < next, false);
+      if (fences[next]) mark(fences[next], String(next + 1), false, true);
     }
     if (horse) {
       pen.save();

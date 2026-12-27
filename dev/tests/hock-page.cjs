@@ -99,6 +99,52 @@ const open = async (page) => {
       if (held) send('keyup', held);
       return t;
     };
+    /** Ride the cross-country with the keys. until: stop when this is true. */
+    window.crossOn = (secs, until) => {
+      const { H } = G;
+      const { land, run, course } = G.play;
+      const held = { steer: '', stride: '' };
+      const hold = (what, code) => {
+        if (held[what] === code) return;
+        if (held[what]) send('keyup', held[what]);
+        if (code) send('keydown', code);
+        held[what] = code;
+      };
+      let [wait, plan, t, last, since] = [0, 0, 0, -1, 0];
+      let way = [];
+      for (; t < secs && G.mode === 'ride' && !run.done && !(until && until()); t += 1 / 60) {
+        const { horse } = G.view;
+        const f = run.to;
+        const fence = run.next < course.fences.length;
+        const [a, c] = H.seen(f, horse.at.x, horse.at.z);
+        const lined = !fence || (a < -1.5 && Math.abs(c) < 1.2 - a * 0.22 && Math.abs(H.near(horse.at.heading - f.turn)) < 0.75);
+        since = last === run.next ? since + 1 / 60 : 0;
+        if ((plan -= 1 / 60) < 0 || last !== run.next) {
+          plan = 1.5;
+          last = run.next;
+          const back = f.water ? 9 : 18 + (since > 40 ? Math.floor(since / 20) * 5 : 0);
+          way = lined ? [] : H.CROSS.wayOver(land, horse.at, { x: f.x - Math.cos(f.turn) * back, z: f.z + Math.sin(f.turn) * back }).points;
+          way.push([f.x, f.z]);
+        }
+        let from = 0;
+        way.forEach((w, i) => Math.hypot(w[0] - horse.at.x, w[1] - horse.at.z) < Math.hypot(way[from][0] - horse.at.x, way[from][1] - horse.at.z) && (from = i));
+        let q = way.slice(from).find((w) => Math.hypot(w[0] - horse.at.x, w[1] - horse.at.z) > 4 + horse.speed * 0.8) || [f.x, f.z];
+        if (lined && fence) {
+          const d = a + Math.min(-a - 0.2, 4 + horse.speed * 0.5);
+          q = [f.x + Math.cos(f.turn) * d, f.z - Math.sin(f.turn) * d];
+        }
+        const turn = H.near(Math.atan2(-(q[1] - horse.at.z), q[0] - horse.at.x) - horse.at.heading);
+        hold('steer', Math.abs(turn) < 0.05 ? '' : turn > 0 ? 'ArrowLeft' : 'ArrowRight');
+        const gait = Math.abs(turn) > 1.1 && horse.speed > 3 ? 2 : 3;
+        if ((wait -= 1 / 60) < 0 && horse.doing === 'go' | horse.doing === 'halt' && G.rider.gait !== gait) tap(G.rider.gait < gait ? 'ArrowUp' : 'ArrowDown'), (wait = 0.25);
+        const s = run.sight;
+        hold('stride', !s || Math.abs(s.over) < 0.12 ? '' : s.over > 0 ? 'KeyE' : 'KeyQ');
+        G.step(1 / 60, false);
+      }
+      hold('steer', '');
+      hold('stride', '');
+      return t;
+    };
     /** Ride across the Chase to a place, or to { x, z }, with the keys. near: how close is there. Returns the seconds it took. */
     window.roamTo = (to, { pace = 3, near = 8, secs = 200 } = {}) => {
       const { H } = G;
@@ -238,6 +284,11 @@ const practice = async (page, name = 'Pewter') => {
   await button(page, 'Practice');
   await page.selectOption('.hh-pick select[aria-label="Horse"]', { label: name });
 };
+/** One of the things to practise. They come in groups: Riding, Care and Teaching. */
+const tab = async (page, group, name) => {
+  await page.click(`.hh-tabs.is-group .hh-tab:text-is("${group}")`);
+  if (name) await page.click(`.hh-tabs.is-many .hh-tab:text-is("${name}")`);
+};
 /** A horse of the yard, as it was saved. */
 const horse = async (page, id) => ((await saved(page, 'yard')) || { horses: [] }).horses.find((x) => x.id === id);
 /** Make sure that a job is on today's list, and on screen: some are ridden and some are done by hand. */
@@ -249,4 +300,4 @@ const offer = (page, id) =>
     const now = document.querySelector('.hh-stall[aria-pressed="true"]'); // the yard is on screen: show the new list
     if (now) open(yard.horses.find((x) => x.name === now.textContent).id);
   }, id);
-module.exports = { args, offer, open, button, pick, text, saved, practice, horse };
+module.exports = { args, offer, open, button, pick, text, saved, practice, tab, horse };

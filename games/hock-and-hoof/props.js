@@ -3,6 +3,7 @@
 //
 //   const props = HockAndHoof.Props(THREE, { S, land, group, paint, ground, soil: 'field', sandy, facing });
 //   props.jump(log, wood, shade)          // adds one to these two heaps (shapes.js)
+//   props.flags(fence, wood, shade), props.finish(place, half its width, wood, shade)   // for a cross-country
 //   props.dark([x, z], [x, z], wide, h)   // a strip of shade that follows the ground
 //   props.about(sights), props.flee(sight, from), props.eye(sight)
 //   props.hoof(event, heading, speed), props.step(dt)
@@ -92,6 +93,59 @@
           }
         },
       };
+      Object.assign(walls, {
+        /** Birch twigs packed upright in a box of rails, loose enough at the top to brush through. */
+        brush(l, y, end, half) {
+          const [low, deep] = [l.h * 0.62, 0.3];
+          for (const on of [-deep, deep]) for (const up of [0.12, low * 0.55, low]) {
+            const [a, b] = [end(-half - 0.1, on), end(half + 0.1, on)];
+            tube(wood, [a[0], y + up, a[1]], [b[0], y + up, b[1]], 0.055, [[P.pale, 1], [P.straw, 0.95], [P.pale, 1]], 7);
+          }
+          for (const side of [-half, -half / 3, half / 3, half]) for (const on of [-deep, deep]) {
+            const [px, pz] = end(side, on * 1.12);
+            tube(wood, [px, y - 0.1, pz], [px, y + low + 0.1, pz], 0.06, [[P.dark, 1]], 6);
+          }
+          for (let at = -half; at <= half; at += 0.17) for (const on of [-0.18, 0, 0.18]) {
+            const [px, pz] = end(at + span(-0.05, 0.05), on);
+            const top = end(at + span(-0.12, 0.12), on * 1.25 + span(-0.05, 0.05));
+            tube(wood, [px, y + 0.05, pz], [top[0], y + l.h * span(0.95, 1.06), top[1]], span(0.045, 0.075), [[P.dark, 0.6], [P.dark, 0.85], [P.green, 0.85], [P.green, 1]], 5);
+          }
+        },
+        /** A table: planks on top, sloping boards in front and behind. */
+        table(l, y, end, half) {
+          const wide = l.h * 0.62;
+          const g = -Math.sin(l.turn);
+          for (let i = 0; i < 4; i++) {
+            const [px, pz] = end(0, (-0.375 + i * 0.25) * wide);
+            box(wood, [px, y + l.h - 0.035, pz], [wide * 0.235, 0.07, half * 2 + 0.2], [i % 2 ? P.pale : P.straw, 1], l.turn);
+          }
+          for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+            const [lo, hi] = [i / 4, (i + 0.9) / 4].map((t) => 0.02 + t * (l.h - 0.1));
+            const on = (v) => s * wide * (0.62 - 0.15 * (v / l.h));
+            const [a, b, c, d] = [end(-half, on(lo)), end(half, on(lo)), end(half, on(hi)), end(-half, on(hi))];
+            const n = [Math.cos(l.turn) * s, 0.2, g * s];
+            const face = [[a[0], y + lo, a[1]], [b[0], y + lo, b[1]], [c[0], y + hi, c[1]], [d[0], y + hi, d[1]]];
+            S.quad(wood, s > 0 ? face : [face[1], face[0], face[3], face[2]], n, [i % 2 ? P.pale : P.dark, 0.95]);
+          }
+          for (const side of [-half, half]) {
+            const [px, pz] = end(side * 0.98, 0);
+            box(wood, [px, y + l.h * 0.46, pz], [wide * 0.98, l.h * 0.92, 0.1], [P.dark, 0.9], l.turn);
+          }
+        },
+        /** Three round rails between stout posts. They do not come down. */
+        rails(l, y, end, half) {
+          for (const side of [-half, 0, half]) {
+            const [px, pz] = end(side, 0.16);
+            tube(wood, [px, y - 0.2, pz], [px, y + l.h + 0.12, pz], 0.095, [[P.dark, 1], [P.dark, 1], [P.pale, 1]], 9);
+          }
+          [0.34, 0.66, 1].forEach((t, i) => {
+            const [a, b] = [end(-half - 0.25, -0.02), end(half + 0.25, -0.02)];
+            const up = l.h * t - 0.09;
+            tube(wood, [a[0], y + up + span(-0.02, 0.02), a[1]], [b[0], y + up, b[1]], 0.09, [[P.pale, 1], [P.straw, 0.96], [P.pale, 1], [P.straw, 0.97]], 10);
+            if (i === 2) for (const e of [[a, -1], [b, 1]]) tube(wood, [e[0][0], y + up, e[0][1]], [e[0][0] - Math.sin(l.turn) * 0.02 * e[1], y + up, e[0][1] - Math.cos(l.turn) * 0.02 * e[1]], 0.075, [[P.straw, 1]], 10);
+          });
+        },
+      });
       walls.drift = null; // driftwood is logs, only paler
       // one trunk across the path, or two with one laid on top, so that its top is at the right height
       const y = ground(l.x, l.z);
@@ -126,6 +180,48 @@
       const [sx, sz] = [SHADE[0] * l.h * 0.55, SHADE[1] * l.h * 0.55];
       const [a, b] = [end(-half), end(half)];
       dark([a[0] + sx, a[1] + sz], [b[0] + sx, b[1] + sz], 0.18 + l.h * 0.62, shade);
+    }
+
+    /** A post with a flag, its cloth flying the way the wind blows. */
+    function flagged([x, z], high, cloth, wood, shade, size = 0.42) {
+      const y = ground(x, z);
+      tube(wood, [x, y - 0.1, z], [x, y + high, z], 0.035, [[P.white, 1]], 7);
+      const wave = (t) => [x + t * size * 0.92, y + high - 0.03 - t * 0.06, z + t * size * 0.35 + Math.sin(t * 5) * 0.035];
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = [wave(i / 4), wave((i + 1) / 4)];
+        const deep = size * 0.72;
+        const form = [cloth, 0.92 + 0.08 * (i % 2)];
+        S.quad(wood, [[a[0], a[1] - deep, a[2]], [b[0], b[1] - deep, b[2]], b, a], [-0.35, 0.2, 0.92], form);
+        S.quad(wood, [a, b, [b[0], b[1] - deep, b[2]], [a[0], a[1] - deep, a[2]]], [0.35, 0.2, -0.92], form);
+      }
+      dark([x, z], [x + SHADE[0] * high, z + SHADE[1] * high], 0.05, shade);
+    }
+    /** Flags either side of a fence: red on her right, white on her left. */
+    function flags(f, wood, shade) {
+      const at = (side, on) => [f.x - Math.sin(f.turn) * side + Math.cos(f.turn) * on, f.z - Math.cos(f.turn) * side - Math.sin(f.turn) * on];
+      const wide = f.water ? H.CROSS.ROOM + 0.5 : H.HALF_FENCE + 0.75;
+      flagged(at(-wide, f.water ? -2.4 : 0), f.h + 1.35, P.red, wood, shade);
+      flagged(at(wide, f.water ? -2.4 : 0), f.h + 1.35, P.white, wood, shade);
+    }
+    /** Two tall posts with a string of little flags between them, to come home through. */
+    function finish(f, half, wood, shade) {
+      const at = (side) => [f.x - Math.sin(f.turn) * side, f.z - Math.cos(f.turn) * side];
+      const [a, b] = [at(-half), at(half)];
+      const high = 3.5;
+      for (const [q, cloth] of [[a, P.red], [b, P.white]]) flagged(q, high + 0.6, cloth, wood, shade, 0.7);
+      const [ya, yb] = [ground(...a), ground(...b)];
+      const on = (t) => [a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + high - Math.sin(t * Math.PI) * 0.5, a[1] + (b[1] - a[1]) * t];
+      const colours = [P.red, P.yellow, P.teal, P.white, P.blue, P.orange];
+      const n = [Math.cos(f.turn), 0, -Math.sin(f.turn)];
+      const many = 22;
+      for (let i = 0; i < many; i++) {
+        const [p, q] = [on(i / many), on((i + 1) / many)];
+        tube(wood, p, q, 0.012, [[P.dark, 1]], 4);
+        const tip = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.3, (p[2] + q[2]) / 2];
+        const form = [colours[i % colours.length], 1];
+        S.quad(wood, [p, tip, tip, q], n, form);
+        S.quad(wood, [q, tip, tip, p], n.map((v) => -v), form);
+      }
     }
 
     // ================================================================ things to see. x is forward, y up, z to the right
@@ -725,6 +821,6 @@
 
     /** A place to look at something, at about the height of its middle. */
     const eye = (q) => [q.x, Math.max(0, ground(q.x, q.z)) + ({ mill: 6, swing: 2, kite: 3.6, owl: 1.6, scarecrow: 1.4, balloon: 24, buzzard: 1.6, beacon: 3, hut: 1.6, huts: 1.6, seal: 1, sail: 3.4, lighthouse: 8, wreck: 1.2, adder: 0.1, nightjar: 0.3, cattle: 0.9, fallow: 1 }[q.what] || 0.6), q.z];
-    return { make, clump, dark, jump, put, about, flee, hoof, step, eye, MODELS };
+    return { make, clump, dark, jump, flags, finish, put, about, flee, hoof, step, eye, MODELS };
   };
 })();
