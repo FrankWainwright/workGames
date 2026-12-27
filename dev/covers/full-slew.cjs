@@ -11,13 +11,13 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const [out = 'cover.png', quality = 0.84] = process.argv.slice(2);
 
 // Where the race is stopped, and the camera: metres right of, above and ahead of the player's car.
-const SHOT = { circuit: 'carousel', from: 4000, car: { v: 262, side: 1, x: -1.5, dir: 0.02, slip: 0.62 }, at: [-4.6, 1.7, 9.4], look: [0.5, 1.75, -1], fov: 39, roll: 0.1 };
+const SHOT = { circuit: 'carousel', craft: 'castor', from: 330, car: { v: 262, side: 1, x: -1.5, dir: 0.02, slip: 0.5 }, at: [3.9, 2.4, -10], look: [-0.7, 2, 2], fov: 50, roll: 0.06 };
 
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', (e) => console.log('page error:', e.message));
-  await page.addInitScript((circuit) => localStorage.setItem('workgames:game:full-slew:prefs', JSON.stringify({ circuit })), SHOT.circuit);
+  await page.addInitScript(([circuit, craft]) => localStorage.setItem('workgames:game:full-slew:prefs', JSON.stringify({ circuit, craft })), [SHOT.circuit, SHOT.craft]);
   await page.goto(`file://${ROOT}/index.html?debug#/play/full-slew`);
   await page.waitForFunction(() => window.__fullSlew, null, { timeout: 60000 });
   await page.addStyleTag({ content: '.kit-overlay, .kit-hud, .fs-hud, .fs-call, .kit-toast, .player__bar { display: none !important; }' });

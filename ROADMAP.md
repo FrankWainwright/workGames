@@ -605,10 +605,12 @@ Id `rally`, in the library as In Progress Rally Game. The owner asked for the dr
 Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer: over-the-top speed and drifty physics, the base first. It is an original take on both: no names, cars, tracks or art from either.
 
 - [x] The base: cars on ball wheels that slew through bends, a boost filled by slewing, Mach 1, two circuits with loops, corkscrews and leaps, seven rivals at three levels or none, three cameras, a gamepad, sound, best times
+- [x] A new look, from pictures the owner sent of cars and places they like (dark neon science fiction). The cars lost their ball wheels and hang on lifters: four bodies to pick from (Razorbill, Halcyon, Castor, Lamprey), each in two coats of paint. The places are a city on the water at dusk (Meridian Bay, was Carousel), a moon base under a planet (Farside, was Nightshift), and a new circuit coiled round a black hole (Infall). All designs are our own
 - [x] Slewing has to pay. At first a driver who never did it kept up by leaning on the rails; now rails cost speed, and there is less grip without slewing
 - [ ] The owner's verdict on the feel. The numbers were set with scripted hands on the keys (`dev/tests/full-slew-driver.cjs`); nobody has driven it by hand yet
-- [ ] How fast it runs on the office PC. It has only run without a graphics chip, where speed says nothing. It lowers its own resolution when it is slow, and Graphics has a Low
-- [ ] Hard may be too hard: the scripted good driver finishes about 7th of 8 on it
+- [ ] The owner's verdict on the new look
+- [ ] How fast it runs on the office PC. It has only run without a graphics chip, where speed says little; there the new look takes three to four times as long to draw as the first one. It lowers its own resolution when it is slow, and Graphics has a Low
+- [ ] Hard is uneven: the scripted good driver finishes about 7th of 8 on Meridian Bay and Farside, and about 2nd on Infall
 - [ ] The sound by ear. Nobody has listened to it
 - [ ] A real gamepad. Only a simulated one has been tried
 - [ ] The owner's choices for what comes next: fighting with the cars, a championship or single races, music, more circuits, a ghost of the best lap, touch controls, and a name

@@ -255,7 +255,7 @@ pieces: [
 ],
 ```
 
-This describes the road only. Its colours are in `THEMES` in `paint.js`, under the same id. `node dev/tests/t-full-slew-rules.cjs` says if a circuit crosses itself, bends too tightly or cannot be driven. `node dev/covers/full-slew.cjs games/full-slew/cover.webp` photographs the menu cover.
+This describes the road only. Its colours are in `THEMES` in `paint.js`, under the same id, its sky in `sky.js` and what stands round it in `places.js`. `node dev/tests/t-full-slew-rules.cjs` says if a circuit crosses itself, bends too tightly or cannot be driven. `node dev/covers/full-slew.cjs games/full-slew/cover.webp` photographs the menu cover.
 
 ## The rally car
 

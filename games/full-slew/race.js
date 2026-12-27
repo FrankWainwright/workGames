@@ -23,7 +23,7 @@
     normal: { name: 'Normal', power: [0.82, 0.91], eye: 0.8, nerve: 0.88, thrift: 0.9, band: 0.05 },
     hard: { name: 'Hard', power: [0.89, 0.97], eye: 0.85, nerve: 0.95, thrift: 0.6, band: 0.03 },
   };
-  const NAMES = ['Odette Voss', 'Kip Marlowe', 'Zuri Bell', 'Teodor Fink', 'Ines Quill', 'Juno Park', 'Bram Tull'];
+  const NAMES = ['Odette Voss', 'Kip Hale', 'Zuri Tarn', 'Teodor Fink', 'Ines Quill', 'Juno Park', 'Bram Tull'];
 
   /**
    * What a driver does now. mind: { eye, nerve, thrift, lane }, and it remembers `burning` between calls. `lag` is for

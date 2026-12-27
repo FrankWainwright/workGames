@@ -1,4 +1,5 @@
-// Full Slew in the browser: menus, keys, a gamepad, both circuits, a whole race with its results, and what is saved.
+// Full Slew in the browser: menus, keys, a gamepad, every circuit and car, that no scenery stands in the road, a whole race
+// with its results, and what is saved.
 // How it drives is tested in t-full-slew-rules.cjs. Pictures: shots/full-slew-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -24,7 +25,7 @@ const hold = (page, keys, seconds) =>
 const colours = (page) =>
   page.evaluate(() => {
     const f = window.__fullSlew;
-    f.view.frame(0, f.race, { car: f.race.cars[0], camera: 'chase' });
+    f.view.frame(0, f.race, { car: f.race.cars[0], camera: f.prefs.camera });
     const gl = f.view.renderer.getContext();
     const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     const px = new Uint8Array(w * h * 4);
@@ -36,6 +37,56 @@ const colours = (page) =>
     }
     return seen.size;
   });
+/** Corners of the scenery that are where cars drive: over the deck, from just above it to the top of a leap. */
+const inTheRoad = (page) =>
+  page.evaluate(() => {
+    const { view, track } = window.__fullSlew;
+    const V = view.camera.position.constructor;
+    const M = view.camera.matrixWorld.constructor;
+    const cell = 40;
+    const key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+    const near = new Map();
+    const every = 2;
+    for (let i = 0; i < track.N; i += every) {
+      const p = { ...track.at(i * track.step, {}) };
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+        const k = key(p.x + a * cell, p.y + b * cell, p.z + c * cell);
+        if (!near.has(k)) near.set(k, []);
+        near.get(k).push({ s: i * track.step, x: p.x, y: p.y, z: p.z, f: [...p.f], r: [...p.r], u: [...p.u] });
+      }
+    }
+    const bad = [];
+    let looked = 0;
+    const [v, one, all] = [new V(), new M(), new M()];
+    view.place.group.updateMatrixWorld(true);
+    view.place.group.traverse((o) => {
+      if (!o.isMesh || o.userData.open) return;
+      const pos = o.geometry.attributes.position;
+      for (let n = 0; n < (o.isInstancedMesh ? o.count : 1); n++) {
+        all.copy(o.matrixWorld);
+        if (o.isInstancedMesh) {
+          o.getMatrixAt(n, one);
+          all.multiply(one);
+        }
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(all);
+          looked++;
+          for (const p of near.get(key(v.x, v.y, v.z)) || []) {
+            const d = [v.x - p.x, v.y - p.y, v.z - p.z];
+            const dot = (a) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+            if (Math.abs(dot(p.f)) > track.step * every || Math.abs(dot(p.r)) > track.half - 0.1) continue;
+            const h = dot(p.u);
+            if (h > 0.4 && h < 15) {
+              bad.push(`${o.geometry.attributes.position.count} corners, s ${Math.round(p.s)}, x ${dot(p.r).toFixed(1)}, h ${h.toFixed(1)}`);
+              break;
+            }
+          }
+        }
+      }
+    });
+    return { looked, bad: bad.length, first: bad.filter((_, i) => i % Math.ceil(bad.length / 6) === 0) };
+  });
+const NAMES = { carousel: 'Meridian Bay', nightshift: 'Farside', infall: 'Infall' };
 const open = async (page) => {
   await page.evaluate(() => (location.hash = '#/play/full-slew'));
   await page.waitForFunction(() => window.__fullSlew && document.querySelector('.kit-overlay:not([hidden])'), null, { timeout: 40000 });
@@ -58,7 +109,8 @@ run('full-slew', async (page, { shot }) => {
   await shot('menu-small');
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  // ---- real keys, in real time
+  // ---- real keys, in real time; on Low, because this draws without a graphics chip
+  await page.locator('.kit-seg__btn', { hasText: 'Low (slow PCs)' }).click();
   await page.keyboard.press('Enter');
   assert.strictEqual((await state(page)).mode, 'race', 'Enter starts the race');
   await page.waitForFunction(() => window.__fullSlew.race.cars[0].v > 40, null, { timeout: 40000 });
@@ -112,10 +164,25 @@ run('full-slew', async (page, { shot }) => {
   assert.strictEqual((await state(page)).mode, 'paused', 'Start pauses');
   await page.evaluate(() => (navigator.getGamepads = () => []));
 
-  // ---- both circuits, every camera, both qualities
+  // ---- every circuit, every camera, both qualities, a different car each time
   await page.locator('.kit-panel .btn', { hasText: 'Leave the race' }).click();
-  for (const id of ['nightshift', 'carousel']) {
-    if ((await state(page)).id !== id) await page.locator('.kit-seg__btn', { hasText: id === 'carousel' ? 'Carousel' : 'Nightshift' }).click();
+  await page.locator('.kit-seg__btn', { hasText: /^High$/ }).click();
+  for (const [id, car] of [['nightshift', 'Castor'], ['infall', 'Lamprey'], ['carousel', 'Halcyon']]) {
+    await page.locator('.kit-seg__btn', { hasText: NAMES[id] }).click();
+    await page.locator('.kit-seg__btn', { hasText: car }).click();
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await sleep(100);
+    await fits('Race');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => {
+      window.__fullSlew.loop.stop();
+      window.__fullSlew.frame(1 / 60);
+    });
+    await shot(`${id}-menu`);
+    assert.strictEqual((await state(page)).prefs.craft, car.toLowerCase());
+    const hit = await inTheRoad(page);
+    assert(hit.looked > 100000, `only ${hit.looked} corners of scenery on ${id}`);
+    assert.strictEqual(hit.bad, 0, `${id}: scenery in the road: ${hit.first.join(' | ')}`);
     assert.strictEqual((await state(page)).id, id, 'the show behind the menu changes with the circuit');
     await page.locator('.kit-panel .btn', { hasText: /^Race$/ }).click();
     for (const [i, camera] of ['chase', 'low', 'nose'].entries()) {
@@ -175,4 +242,5 @@ run('full-slew', async (page, { shot }) => {
   assert.strictEqual(await page.evaluate(() => typeof window.__fullSlew), 'undefined', 'something is left behind');
   await open(page);
   assert.strictEqual((await state(page)).prefs.rivals, 'none', 'choices are remembered');
+  assert.strictEqual((await state(page)).prefs.craft, 'halcyon', 'the car is remembered');
 }, { viewport: { width: 1280, height: 720 }, args: GL, query: '?debug' });
