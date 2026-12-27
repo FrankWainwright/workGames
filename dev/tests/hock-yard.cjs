@@ -78,8 +78,8 @@ function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true
       const h = able.sort((a, b) => worth(b) - worth(a))[0];
       s.horse = h.id;
       if (h.from) log.homebred++;
-      if (s.classes[0].kind === 'turnout') for (const job of ['groom', 'mane']) Yard.train(h, job, lerp(0.4, 1, skill ** 0.5), yard.day);
-      s.classes.forEach((c, i) => Yard.judged(s, i, c.kind === 'jump' ? round(h, s.level, skill, rnd) : c.kind === 'turnout' ? { score: Yard.turnout(h) } : { score: Math.round((c.kind === 'music' ? music : flat)(h, c.grade, skill, rnd)) }, 60));
+      if (s.classes[0].kind === 'turnout') for (const job of ['groom', 'mane', 'plait']) if (job !== 'plait' || h.tangle <= Yard.KNOTTY) Yard.train(h, job, lerp(0.4, 1, skill ** 0.5), yard.day);
+      s.classes.forEach((c, i) => Yard.judged(s, i, c.kind === 'jump' ? round(h, s.level, skill, rnd) : c.kind === 'turnout' ? { score: Yard.turnout(h, yard.day) } : { score: Math.round((c.kind === 'music' ? music : flat)(h, c.grade, skill, rnd)) }, 60));
       const r = Yard.settle(yard, s);
       log.places[s.level].push(r.place);
       if (r.opened) log.opened[yard.level] = yard.day;

@@ -40,7 +40,7 @@ WorkGames.registerGame('hock-and-hoof', {
     root.append(wait);
     await kit.script('games/_shared/vendor/three.min.js');
     for (const f of ['mesh', 'rig', 'moves', 'coats', 'face', 'paint', 'land']) await kit.script(`games/_shared/horse/${f}.js`);
-    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'adopt', 'trail', 'chase', 'cross', 'groom', 'comb', 'farrier', 'muck', 'feed', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-cross', 'play-groom', 'play-mane', 'play-farrier', 'play-muck', 'play-feed', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'adopt-page', 'design-page']) await kit.script(`${base}${f}.js`);
+    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'adopt', 'trail', 'chase', 'cross', 'groom', 'comb', 'farrier', 'muck', 'feed', 'clip', 'plait', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-cross', 'play-groom', 'play-mane', 'play-farrier', 'play-muck', 'play-feed', 'play-clip', 'play-plait', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'adopt-page', 'design-page']) await kit.script(`${base}${f}.js`);
     await Promise.all(['400 40px "Hoof Display"', '500 16px "Hoof Text"', '800 16px "Hoof Text"'].map((f) => document.fonts.load(f))).catch(() => {});
     if (signal.aborted) return undefined;
     const H = window.HockAndHoof;
@@ -853,7 +853,7 @@ WorkGames.registerGame('hock-and-hoof', {
 
     // ================================================================ what a play can use
     const G = {
-      H, h, kit, root, storage, prefs, savePrefs, view, jumps, sound, overlay, marks,
+      H, h, kit, root, signal, storage, prefs, savePrefs, view, jumps, sound, overlay, marks,
       begin, restart, pause, hold, resume, menu, practice, home, stand, saddle, sit, bench: setBench, slate: setSlate, sheet, over, horseOf, settings, settingsPanel: more, bar, how,
       scene: 'ring', // what is on screen: 'ring', 'yard' or a place of its own
       card, pop, say, sayGait, sayStride, sideOf, pointAt, key, touchy, colour,

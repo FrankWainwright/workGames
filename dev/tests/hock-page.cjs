@@ -240,6 +240,57 @@ const open = async (page) => {
         go(3.4);
       }
     };
+    /** Plait until so many are done. tight: how hard the very first crossing is pulled. */
+    window.plaitOn = (many = 9, tight = 0.5) => {
+      const { play } = G;
+      const { s } = play;
+      for (let n = 0; n < 3000 && s.count() < many && G.mode === 'ride'; n++) {
+        if (s.rolling || s.warn || s.toss) {
+          go(0.05);
+          continue;
+        }
+        const at = play.spot(s.side());
+        const aim = s.aim() === null ? tight : s.aim();
+        play.pointer('down', ...at);
+        for (let k = 0; k < 150 && s.held && s.tight < aim - 0.01 && !s.warn; k++) go(1 / 60);
+        play.pointer('up', ...at);
+        go(0.05);
+      }
+    };
+    /** Clip what is inside the lines on the side that is seen, in strokes towards its head. */
+    window.clipOn = (upTo = 1) => {
+      const { play } = G;
+      const { s } = play;
+      const { NX, NY, CELL, X0 } = G.H.COAT;
+      const stroke = ([a, b], j) => {
+        let down = false;
+        for (let x = X0 + a * CELL; x <= X0 + (b + 1) * CELL && s.stage === 'clip'; x += 0.012) {
+          while (s.warn > 0 || s.shift > 0) {
+            if (down) play.pointer('up', 0, 0);
+            down = false;
+            go(0.1);
+          }
+          const at = play.spot([x, (j + 0.5) * CELL]);
+          if (!at) continue;
+          play.pointer(down ? 'move' : 'down', ...at);
+          down = true;
+          go(1 / 60);
+        }
+        if (down) play.pointer('up', 0, 0);
+      };
+      for (let pass = 0; pass < 3; pass++) for (let j = 0; j < NY; j += 3) {
+        let run = null;
+        for (let i = 0; i <= NX; i++) {
+          const k = play.side * NX * NY + j * NX + i;
+          if (i < NX && s.want[k] && s.cut[k] < 0.9) run = [run ? run[0] : i, i];
+          else if (run && (i === NX || i - run[1] > 4)) {
+            if (s.stage !== 'clip' || s.done() >= upTo) return;
+            stroke(run, j);
+            run = null;
+          }
+        }
+      }
+    };
     window.shoeOn = (upTo = 'done') => {
       const { play } = G;
       const { s } = play;
@@ -326,7 +377,7 @@ const offer = (page, id) =>
   page.evaluate((job) => {
     const { yard, open } = G.page;
     if (!yard.offers.includes(job)) yard.offers.push(job);
-    G.page.hands = !!G.H.Yard.WORK[job].care;
+    G.page.hands = G.page.kindOf(job);
     const now = document.querySelector('.hh-stall[aria-pressed="true"]'); // the yard is on screen: show the new list
     if (now) open(yard.horses.find((x) => x.name === now.textContent).id);
   }, id);

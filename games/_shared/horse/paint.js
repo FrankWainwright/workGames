@@ -6,6 +6,7 @@
 //   const paint = HorsePaint(THREE, renderer);
 //   paint.dress(rig, HorseCoats.look(genes, age));   // each horse has its own colours
 //   paint.dress(rig, look, { data, wide, tall, x0, cell });   // and mud: see groom.js for the squares. Then rig.mud.needsUpdate
+//                                                             // clip: 0 to 1, how short the hair is where the alpha is 0
 //   paint.scenery(meshes);                           // anything else: a mesh with a `part` from PARTS
 //   paint.size(width, height);
 //   paint.render(scene, camera, { time, focus: [x, y, z], hide: [meshes that cast no shadow] });
@@ -351,21 +352,39 @@
           if (uMud.w > 0.5 && p.y < uMud.z) {
             // left side in the lower half of the picture, right in the upper; they meet along the back
             vec2 q = vec2((p.x - uMud.x) / uMud.y, p.y / uMud.z * 0.5);
-            vec3 m = mix(texture(tMud, q).rgb, texture(tMud, q + vec2(0.0, 0.5)).rgb, smoothstep(-0.02, 0.02, p.z));
+            vec4 all = mix(texture(tMud, q), texture(tMud, q + vec2(0.0, 0.5)), smoothstep(-0.02, 0.02, p.z));
+            vec3 m = all.rgb;
+            // clipped: the winter coat is off, down to the short dull hair under it, with a step all round
+            float off = 1.0 - all.a;
+            off += (texture(tNoise, vec2(p.x + p.z * 0.4, p.y) * 3.1).a - 0.5) * 1.6 * off * (1.0 - off); // half done is patchy
+            float fur = clamp(uMud.w - 1.0, 0.0, 1.0);
+            float bare = smoothstep(0.4, 0.6, off) * fur;
+            float shade = dot(c, vec3(0.3, 0.59, 0.11));
+            vec3 under = mix(c, vec3(shade), 0.68);
+            under = mix(under * 0.74 + vec3(0.21, 0.18, 0.155), under * vec3(0.72, 0.68, 0.68), smoothstep(0.5, 0.64, shade));
+            c = mix(c, under, bare);
+            c *= 1.0 - 0.45 * fur * smoothstep(0.2, 0.42, off) * smoothstep(0.62, 0.45, off);
+            // chalk: more dust and more shine than any coat has at once. Blue on a pale horse
+            float chalk = smoothstep(0.48, 0.62, min(m.g, m.b)) * step(0.5, fur);
+            vec3 line = mix(vec3(0.95, 0.96, 1.0), vec3(0.2, 0.36, 0.66), smoothstep(0.52, 0.6, dot(cBase, vec3(0.3, 0.59, 0.11))));
+            m.g *= 1.0 - chalk;
             float grain = texture(tNoise, vec2(p.x + p.z * 0.5, p.y) * 2.3).a;
             float cake = smoothstep(0.42, 0.5, m.r + (n3(p * 26.0) - 0.5) * 0.4);
             c = mix(c, vec3(0.66, 0.56, 0.43) * (0.9 + 0.2 * grain), clamp(m.g * 0.62, 0.0, 0.5));
             c = mix(c, vec3(0.45, 0.35, 0.24) * (0.82 + 0.4 * n3(p * 45.0)), cake * 0.96);
+            c = mix(c, line, chalk * 0.92);
             // brushed hair catches the light along the big muscles
-            float sheen = smoothstep(0.55, 0.95, m.b) * smoothstep(0.7, 0.95, p.y);
+            float sheen = (1.0 - chalk) * (1.0 - 0.8 * bare) * smoothstep(0.55, 0.95, m.b) * smoothstep(0.7, 0.95, p.y);
             c = mix(c, mix(c * 1.12, cLight, 0.22), sheen * 0.75 * smoothstep(0.5, 0.78, n3(p * vec3(3.0, 6.5, 3.0) + 7.0)) * smoothstep(0.0, 0.5, n.y + 0.35));
-            gloss = mix(0.12, 0.62, m.b) * (1.0 - cake);
+            gloss = mix(0.12, 0.62, m.b) * (1.0 - cake) * (1.0 - 0.85 * max(bare, chalk));
           }
         }
         else if (is(11.0)) { c = back ? mix(cDeep, cPoints, 0.4) : mix(cBase, cPoints, smoothstep(2.09, 2.18, p.y) * uCoat.y * 0.8); if (back) ao *= 0.6; }
         else if (is(12.0) || is(13.0) || is(28.0)) {
           float t = vStrand.x;
           float u = vStrand.y;
+          float plait = step(3.0, vStrand.w) * step(is(28.0) ? 1.0 : 0.0, 0.0); // a strand of a plaited mane: see rig.plait
+          float tone = vStrand.w - 4.0 * plait;
           float str = texture(tNoise, vec2(u * 0.09 + vStrand.z * 3.7, t * 0.05 + vStrand.z)).b;
           float cut = texture(tNoise, vec2(u * 0.14 + vStrand.z * 5.0, 0.3 + vStrand.z)).b;
           if (t > 0.62 + cut * 0.42) discard;
@@ -379,12 +398,18 @@
             c = mix(cMane, mix(cMane, cBase, 0.5) * 1.15, clamp((str - 0.45) * 1.1 + (vStrand.z - 0.5) * 0.35 + t * 0.15, 0.0, 0.7));
             // a dun's mane is pale at the sides; a patched horse's is white where it grows from white
             if (is(12.0)) c = mix(c, mix(cBase, cLight, 0.5), uMark.w * step(0.8, vStrand.z) * 0.6);
-            float root = is(12.0) ? patchAt(vec3(vStrand.w, 1.5 + (vStrand.w - 0.45) * 0.9, 0.06)) : smoothstep(0.35, 0.6, t + vStrand.z * 0.3) * step(0.01, uPatch.x);
-            if (vStrand.w < 0.96) c = mix(c, vec3(0.95, 0.93, 0.89), root);
+            float root = is(12.0) ? patchAt(vec3(tone, 1.5 + (tone - 0.45) * 0.9, 0.06)) : smoothstep(0.35, 0.6, t + vStrand.z * 0.3) * step(0.01, uPatch.x);
+            if (tone < 0.96) c = mix(c, vec3(0.95, 0.93, 0.89), root);
             c = mix(c, mix(c, vec3(0.8), 0.4), uCoat.z * 0.4 * step(0.6, str));
           }
           c *= 0.86 + 0.28 * str;
           ao = mix(0.62, 1.0, smoothstep(0.0, 0.3, t));
+          if (plait > 0.5) {
+            // light along the middle of each strand and dark where it goes under the next, so that the plait can be read
+            float front = abs(dot(normalize(vN), normalize(cameraPosition - vWorld)));
+            c = mix(c * 0.42, c * 1.22 + 0.05, smoothstep(0.15, 0.85, front));
+            ao = 1.0;
+          }
           gloss = 0.35; soft = 1.0;
         }
         else if (is(27.0)) {
@@ -625,7 +650,7 @@
           rig.mud.magFilter = rig.mud.minFilter = THREE.LinearFilter;
         }
         rig.mud.needsUpdate = true;
-        u.uMud.value.set(mud.x0, mud.wide * mud.cell, mud.tall * mud.cell, 1);
+        u.uMud.value.set(mud.x0, mud.wide * mud.cell, mud.tall * mud.cell, 1 + (mud.clip || 0));
       } else u.uMud.value.w = 0;
       u.tMud.value = rig.mud || clean;
     }

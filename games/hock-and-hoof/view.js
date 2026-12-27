@@ -113,12 +113,15 @@
       for (const r of [ridden, ...spare.map((q) => q.rig)]) r.group.visible = me.actors.some((a) => a.rig === r);
     };
     /** A dirty coat or a shining one, as the painter wants it. coat: { mud, shine, seed }, or data made already. */
-    const dirt = (coat) => coat && { data: coat.data || H.coatOf(coat), wide: H.COAT.NX, tall: H.COAT.NY, x0: H.COAT.X0, cell: H.COAT.CELL };
+    const dirt = (coat) => coat && { data: H.wearClip(coat.data || H.coatOf(coat), coat.clip), clip: coat.clip ? coat.clip.short : 0, wide: H.COAT.NX, tall: H.COAT.NY, x0: H.COAT.X0, cell: H.COAT.CELL };
+    /** Its plaits, all rolled up. how: 0 to 1, how even they are. */
+    const plaited = (rig, how) => rig.plait(how ? rig.maneParts.map((_, n) => ({ n, rows: Array(rig.PLAIT_ROWS).fill(0.35 + 0.35 * how), ends: 1, roll: 1 })) : null);
     /** Sit her on a horse with this coat. */
     me.mount = (genes, seed = 1, age = 7, coat = null) => {
       const was = me.actors[0];
       ridden.show({ rider: true, tack: 'saddle' });
       paint.dress(ridden, window.HorseCoats.look(genes, age), dirt(coat));
+      plaited(ridden, coat && coat.plait);
       me.actors = [{ rig: ridden, seed, age: 4, horse: was && was.horse }];
       visible();
     };
@@ -137,6 +140,7 @@
         rig.show({ rider: false, tack: c.tack || 'collar' });
         for (const m of rig.meshes) if (hidden.has(m.part) && !m.ghost) m.visible = false;
         paint.dress(rig, window.HorseCoats.look(c.genes, c.age), dirt(c.coat));
+        plaited(rig, c.coat && c.coat.plait);
         const a = { rig, age, seed: c.seed || 1, id: c.id };
         put(a, c.x, c.z, c.h);
         return a;
