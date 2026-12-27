@@ -85,7 +85,7 @@ function play({ seed = 1, days = 60, skill = 0.5, attention = 1, breeding = true
         // and one growing up, until it trusts people
         const young = yard.horses.filter((h) => Yard.ageOf(h, yard.day) < Yard.GROWN && h.trust < 0.85).sort((a, b) => b.talent.jump - a.talent.jump)[0];
         if (young && Yard.isFree(yard, 'trust') && !Yard.cannot(yard, young, 'trust')) work(young, 'trust');
-        for (const h of pick) for (const job of yard.offers) if (!Yard.cannot(yard, h, job)) jobs.push([({ flat: 1 - h.schooling, jump: 0.8 - h.fitness, groom: 0.75 - h.shine, hack: 0.9 - h.fitness, music: 0.8 - h.schooling, trust: 0.8 - h.trust }[job] || 0) + rnd() * 0.3, h, job]);
+        for (const h of pick) for (const job of yard.offers) if (!Yard.cannot(yard, h, job)) jobs.push([({ flat: 1 - h.schooling, jump: 0.8 - h.fitness, groom: 0.75 - h.shine, hack: 0.9 - h.fitness, chase: 0.9 - h.fitness, music: 0.8 - h.schooling, trust: 0.8 - h.trust }[job] || 0) + rnd() * 0.3, h, job]);
         if (!jobs.length) break;
         const [, h, job] = jobs.sort((a, b) => b[0] - a[0])[0];
         work(h, job);

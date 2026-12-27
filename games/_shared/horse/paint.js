@@ -24,9 +24,12 @@
     wood: 39,
     // stone setts in a stable yard, open water, and grass with a path worn in it (form.y: how worn; above 1 it is a beach, darker where the sea has been)
     setts: 40, water: 41, field: 42,
+    // things that grow, which may be drawn many times over (a mesh with `many`): form.x picks a pair from COLOURS.grown, form.y is
+    // how open to the sky it is. And the ground they grow on, coloured from two maps: see country()
+    grown: 43, wild: 44,
   };
   // Neighbours that should not get a hard line between them share a number.
-  const LINE = { ear: 10, arms: 21, hands: 21, cap: 27, hair: 27, grass: 5, flower: 5, leaf: 3, trunk: 3, collar: 17, sand: 6, board: 11, sign: 22, print: 6, guide: 6, clod: 6, wood: 11, setts: 5, water: 6, field: 5 };
+  const LINE = { ear: 10, arms: 21, hands: 21, cap: 27, hair: 27, grass: 5, flower: 5, leaf: 3, trunk: 3, collar: 17, sand: 6, board: 11, sign: 22, print: 6, guide: 6, clod: 6, wood: 11, setts: 5, water: 6, field: 5, grown: 3, wild: 5 };
 
   const NOISE = `
     uniform sampler2D tNoise; // r: clouds, g: paper, b: fine, a: speckle. Tiles.
@@ -44,6 +47,11 @@
     sand: ['#cfb489', '#a88a5e'], board: '#efe8da', guide: ['#3f78a8', '#fffdf4', '#cf4a2c', '#5a2d6e', '#3a2a24', '#3f8f4e', '#e8a127', '#fff6dc'], // guide: walk, trot, canter, gallop, halt, good, nearly, a plain mark
     //      white      red        blue       green      yellow     dark wood  pale wood  black      brick      stone      straw      slate      teal       orange     plum       shade inside  skin
     paint: ['#f1e9da', '#b8402a', '#35638c', '#3f6b4a', '#e2b04a', '#5b4030', '#b48a5a', '#2f2826', '#a8583f', '#a59a8a', '#d9b468', '#5d6470', '#2f6b66', '#cf7a35', '#6b4668', '#3a2c28', '#cf9170'],
+    //       dark and light of: black pine, Scots pine, birch, oak, alder, then the bark of the first four, bracken, heather, gorse, long grass, bilberry, dead wood, stems, holly
+    grown: ['#35523f', '#77905a', '#42644e', '#8ea062', '#75873a', '#d4b852', '#526d31', '#b3a048', '#40603a', '#8a9a4a', '#4a3c36', '#7d6555', '#8a5233', '#cc8450', '#d2cabb', '#f4eee1', '#4d4135', '#827058',
+      '#76803a', '#c98f3e', '#75466a', '#c184a8', '#4b6632', '#ecc23f', '#868840', '#d8ba66', '#557338', '#9aac52', '#5c4c3c', '#7c8046', '#4d3d31', '#735544', '#2f5138', '#5f8450'],
+    //      heath, and its bare peat; needles under pines, and dead bracken; field, and stubble
+    wild: ['#8a6078', '#5e4a42', '#8f6a48', '#a3824c', '#8f9a45', '#d6bc68'],
     top: '#f5f2ea', trim: '#3f6a62', breeches: '#c8b096', boots: '#4a2a1a', leather: '#6b3a1e', pad: '#e8e4d8', skin: '#eab79a', hair: ['#77522c', '#c4965a', '#e8c890'],
   };
 
@@ -53,6 +61,7 @@
       tNoise: { value: null }, uSun: { value: new THREE.Vector3() }, uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uTime: { value: 0 }, uSlide: { value: new THREE.Vector2() },
       cA: { value: null }, uEye: { value: new THREE.Vector3() }, uNostril: { value: new THREE.Vector3() }, uMuzzle: { value: new THREE.Vector2() }, uMouth: { value: new THREE.Vector4() }, uPoll: { value: new THREE.Vector4() }, uHead: { value: new THREE.Vector2() },
       tFace: { value: null }, tShut: { value: null }, tTattoo: { value: null }, tSign: { value: null }, cSand: { value: null }, cBoard: { value: null }, cGuide: { value: null }, cPaint: { value: null },
+      cGrown: { value: null }, cWild: { value: null }, tLanes: { value: null }, tKinds: { value: null }, uWild: { value: new THREE.Vector2(1, 1) }, uClear: { value: new THREE.Vector4() },
     };
 
     // ------------------------------------------------------------ tiling noise
@@ -127,6 +136,11 @@
       #ifdef STRANDS
       attribute vec4 strand;
       #endif
+      #ifdef MANY
+      attribute vec4 spot; // where it stands, and its size
+      attribute vec4 turned; // the cosine and sine of its turn, its tone, and how tall for its size
+      uniform vec4 uFade; // from where to where it shrinks away with distance, and how much it sways
+      #endif
       varying vec3 vBuilt; varying vec3 vWorld; varying vec3 vN; varying vec2 vForm; varying vec4 vStrand;
       uniform float uTime; uniform float uPart; uniform vec2 uHead;
       void main() {
@@ -148,6 +162,16 @@
           vBuilt = built;
         #else
           vBuilt = position;
+        #endif
+        #ifdef MANY
+          float big = spot.w * (uFade.y > 0.0 ? smoothstep(uFade.y, uFade.x, distance(spot.xz, cameraPosition.xz)) : 1.0);
+          transformed.y *= turned.w;
+          transformed = vec3(transformed.x * turned.x + transformed.z * turned.y, transformed.y, transformed.z * turned.x - transformed.x * turned.y) * big;
+          objectNormal = vec3(objectNormal.x * turned.x + objectNormal.z * turned.y, objectNormal.y, objectNormal.z * turned.x - objectNormal.x * turned.y);
+          transformed.xz += vec2(sin(uTime * 1.7 + spot.x * 0.9 + spot.z * 0.7), cos(uTime * 1.3 + spot.x)) * uFade.z * position.y * position.y;
+          transformed += spot.xyz;
+          vBuilt = position + turned.z * vec3(31.0, 0.0, 17.0);
+          vStrand.x = turned.z;
         #endif
         vec4 w = modelMatrix * vec4(transformed, 1.0);
         if (uPart > 5.5 && uPart < 7.5) {
@@ -177,6 +201,7 @@
       uniform vec3 uEye, uNostril; uniform vec4 uMouth, uPoll; uniform vec2 uMuzzle, uHead;
       uniform sampler2D tFace, tShut, tTattoo, tSign;
       uniform vec3 cSand[2]; uniform vec3 cBoard; uniform vec3 cGuide[8]; uniform vec3 cPaint[17];
+      uniform vec3 cGrown[34]; uniform vec3 cWild[6]; uniform sampler2D tLanes, tKinds; uniform vec2 uWild; uniform vec4 uClear;
       uniform vec3 cA[24];
       ${NOISE}
       bool is(float p) { return abs(uPart - p) < 0.5; }
@@ -319,6 +344,7 @@
         vec3 p = vBuilt;
         vec3 c = vec3(0.5);
         float gloss = 0.0, soft = 0.0, ao = vForm.x;
+        vec4 wildAt = vec4(1.0);
         vec3 slide = vec3(uSlide.x, 0.0, uSlide.y);
         if (is(10.0)) {
           gloss = 0.3; c = horse(p, n, gloss);
@@ -442,6 +468,49 @@
           c = mix(c, mix(mix(cSand[0], cSand[1], 0.05 + 0.4 * n3(vWorld * vec3(0.35, 0.35, 0.8))), cSand[1] * vec3(0.86, 0.85, 0.9), damp), beach);
           c *= mix(mix(0.8, 1.1, smoothstep(0.45, 0.85, dot(n, uSun))), 1.0, beach); // slopes that face away from the sun are duller
         }
+        else if (is(43.0)) {
+          // nothing that grows may stand between the camera and the horse
+          vec3 on = uClear.xyz - cameraPosition;
+          float t = dot(vWorld - cameraPosition, on) / dot(on, on);
+          if (uClear.w > 0.0 && t < 0.94) {
+            float d = length(vWorld - cameraPosition - on * max(t, 0.0));
+            if (d < uClear.w * (0.55 + 0.45 * smoothstep(-0.2, 0.8, t)) + (n3(vWorld * 2.2) - 0.5) * 0.9) discard;
+          }
+          int k = int(vForm.x + 0.5);
+          // every map is read whatever grows here: Direct3D will not have it done inside a branch
+          float lump = n3(p * 0.9) - 0.5;
+          float grain = n3(p * vec3(4.0, 1.4, 4.0)) - 0.5;
+          float drift = n3(vWorld * 0.35) - 0.5;
+          float bloom = texture(tNoise, p.xy * 4.1 + p.z * 2.9).b;
+          float scar = texture(tNoise, vec2((p.x + p.z) * 0.6, p.y * 1.3)).b;
+          float m = n.y * 0.4 + 0.3 + lump * 1.3 + (vStrand.x - 0.5) * 0.5;
+          if ((k > 4 && k < 9) || k == 14) m = 0.4 + grain * 1.8;
+          if (k == 9 || k == 10 || k == 12) m = vForm.y * 1.1 - 0.35 + (vStrand.x - 0.5) * 0.9 + drift * 1.2;
+          if (k == 11) m = step(0.56, bloom) * smoothstep(-0.3, 0.3, n.y);
+          c = mix(cGrown[k * 2], cGrown[k * 2 + 1], clamp(m, 0.0, 1.0));
+          if (k == 7) c = mix(c, vec3(0.2, 0.17, 0.15), max(smoothstep(0.64, 0.7, scar), smoothstep(1.1, 0.2, p.y) * 0.75));
+          soft = 1.0; ao = vForm.y;
+        }
+        else if (is(44.0)) {
+          // open country: heath, the floor of a wood, fields and grass, with tracks worn through them
+          vec3 w = vWorld * 0.35;
+          float k = n3(w * vec3(0.6, 1.0, 1.4)) * 0.7 + n3(w * 0.12) * 0.6 - 0.15;
+          float ragged = n3(vWorld * 0.55) - 0.5;
+          vec2 at = vWorld.xz / (uWild * 2.0) + 0.5;
+          wildAt = texture(tLanes, at);
+          vec4 kind = texture(tKinds, at) + vec4(ragged * 0.7, ragged * 0.6, ragged * 0.4, 0.0) * step(0.02, texture(tKinds, at));
+          c = mix(cA[2], mix(cA[0], cA[1], smoothstep(0.25, 0.8, k)), 0.75);
+          c = mix(c, mix(cWild[4], cWild[5], smoothstep(0.3, 0.75, k + kind.a * 0.6 - 0.3)), smoothstep(0.35, 0.6, kind.b));
+          c = mix(c, mix(cWild[2], cWild[3], smoothstep(0.35, 0.7, k)), smoothstep(0.35, 0.62, kind.g) * 0.92);
+          c = mix(c, mix(cWild[0], cWild[1], smoothstep(0.42, 0.7, k)), smoothstep(0.35, 0.62, kind.r) * 0.92);
+          float lane = wildAt.r * 12.0 - 3.0 + (n3(vWorld * 1.5) - 0.5) * 1.1;
+          float worn = smoothstep(0.35, -0.3, lane);
+          c = mix(c, mix(cSand[0], cSand[1], 0.3 + 0.55 * n3(vWorld * 0.7)), worn * 0.92);
+          c = mix(c, c * 0.86, smoothstep(0.5, 0.05, abs(lane)) * 0.7); // the edge, where nobody treads
+          float bank = smoothstep(0.24, 0.05, vWorld.y + ragged * 0.1);
+          c = mix(c, cSand[1] * vec3(0.8, 0.78, 0.8), bank * 0.8);
+          c *= mix(0.8, 1.1, smoothstep(0.45, 0.85, dot(n, uSun)));
+        }
         else if (is(35.0)) c = texture(tSign, vForm).rgb;
         else if (is(36.0)) {
           // a hoofprint: a crescent, open at the heel
@@ -470,6 +539,7 @@
         lit = any(greaterThan(abs(sp.xy - 0.5), vec2(0.495))) ? 1.0 : lit / 6.0;
         if (is(5.0) || is(33.0) || is(40.0)) lit *= step(0.5, vForm.x);
         if (is(42.0)) lit *= smoothstep(0.47, 0.53, vForm.x + (n3(vWorld * 1.6) - 0.5) * 0.5); // a ragged edge to the shade of trees // shade painted on the ground: a flat piece with no sky
+        if (is(44.0)) lit *= smoothstep(0.44, 0.56, min(wildAt.g, vForm.x) + (n3(vWorld * 1.3) - 0.5) * 0.55);
         if (is(21.0)) lit = mix(1.0, lit, mix(0.22, 0.34, smoothstep(-0.08, -0.115, p.y - uHead.y))); // no hard blots of shadow on her face or neck: the shade under the jaw is painted
         if (soft > 0.5) nl = nl * 0.6 + 0.35;
         else if (soft > 0.0) nl = nl * 0.7 + 0.24;
@@ -490,16 +560,42 @@
       uCoat: { value: new THREE.Vector4() }, uMark: { value: new THREE.Vector4() }, uSocks: { value: new THREE.Vector4() }, uPatch: { value: new THREE.Vector3() }, uLids: { value: new THREE.Vector2() }, uEyeBig: { value: 1.34 }, tMud: { value: clean }, uMud: { value: new THREE.Vector4() },
     });
     const none = skinOf();
-    const material = (part, strands, own) => new THREE.ShaderMaterial({
+    const material = (part, strands, own, many) => new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-      vertexShader: vert, fragmentShader: frag, defines: strands ? { STRANDS: 1 } : {},
-      uniforms: { ...shared, ...own, uPart: { value: PARTS[part] }, uLine: { value: LINE[part] !== undefined ? LINE[part] : PARTS[part] } },
+      vertexShader: vert, fragmentShader: frag, defines: { ...(strands && { STRANDS: 1 }), ...(many && { MANY: 1 }) },
+      uniforms: { ...shared, ...own, ...(many && { uFade: { value: new THREE.Vector4(...many) } }), uPart: { value: PARTS[part] }, uLine: { value: LINE[part] !== undefined ? LINE[part] : PARTS[part] } },
     });
     const mats = {};
-    /** Materials for scenery: meshes with a `part` name from PARTS. */
+    /**
+     * Materials for scenery: meshes with a `part` name from PARTS. One that is drawn many times over (an
+     * InstancedBufferGeometry) has `many`, [near, far, sway]: from where to where in metres it shrinks away, or 0, 0, and how
+     * much it moves in the wind. Its instances have a `spot` (x, y, z, size) and a `turned` (cos, sin, tone 0 to 1, tallness).
+     */
     const scenery = (meshes) => {
-      for (const m of meshes) m.material = mats[m.part] || (mats[m.part] = material(m.part, false, none));
+      for (const m of meshes) {
+        const key = m.part + (m.many || '');
+        m.material = mats[key] || (mats[key] = material(m.part, false, none, m.many));
+      }
     };
+    /**
+     * The two maps that `wild` ground is coloured from, over X metres to each side and Z to front and back. lanes: how far it is
+     * to a track (r) and how much sun gets through (g). kinds: heath, floor of a wood, field, stubble. Bytes, four to a square.
+     */
+    function country({ lanes, kinds, X, Z }) {
+      const map = ({ data, wide, tall }) => {
+        const t = new THREE.DataTexture(data, wide, tall, THREE.RGBAFormat);
+        t.magFilter = THREE.LinearFilter;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        t.needsUpdate = true;
+        return t;
+      };
+      const made = [map(lanes), map(kinds)];
+      [shared.tLanes.value, shared.tKinds.value] = made;
+      shared.uWild.value.set(X, Z);
+      return () => made.forEach((t) => t.dispose());
+    }
     /** Paint a horse from HorseRig in a coat from HorseCoats.look(). Call it again to change the coat. */
     function dress(rig, coat, mud = null) {
       if (!rig.skin) {
@@ -642,6 +738,7 @@
             c = mix(c * vec3(0.53, 0.58, 0.72), c, smoothstep(0.3, 0.6, l.g + edge));
           } else if (id == 3.0) c = mix(mix(shady, tone(al * (sunC * 0.8 + amb)), smoothstep(0.38, 0.46, l.r + edge * 2.0)), air, clamp(far, 0.0, 0.6));
           else if (id < 2.5) c = mix(c, air, clamp(far * 0.8 + 0.12 * big, 0.0, 0.66));
+          else if (hero) c = mix(c, air, clamp(far * 0.85 - 0.22, 0.0, 0.55)); // things a long way off
         }
         o = vec4(c, id < 0.5 ? 0.0 : id < 3.5 ? 0.3 : id < 7.5 ? 0.55 : 1.0);
       }`, G);
@@ -668,7 +765,7 @@
           bool soft = (id == 27.0 && k == 27.0) || (id == 12.0 && k == 12.0) || (id == 13.0 && k == 13.0) || id == 3.0 || id == 5.0 || id == 6.0;
           if (abs(k - id) > 0.5) outer += (max(k, id) > 7.5 || dz > 4.0) ? 1.0 : 0.3;
           else if (id > 7.5) {
-            if (dz > 0.09) outer += soft ? 0.12 : 0.85;
+            if (dz > 0.09 + max(0.0, f.a - 12.0) * 0.012) outer += soft ? 0.12 : 0.85;
             else if (!soft) inner += smoothstep(0.35, 0.9, distance(g.xyz, f.xyz)) * 0.8;
             else inner += smoothstep(0.02, 0.06, dz) * 0.3;
           } else if (id == 3.0 && dz > 1.0) outer += 0.5;
@@ -700,7 +797,9 @@
         vec3 inkC = vec3(0.24, 0.14, 0.12);
         float d = texture(tFacing, uv).a;
         bool nearHero = max(e.x, 0.0) > 0.0 && (hero > 0.5 || d < 11.0);
-        c = mix(c, nearHero ? inkC : far, clamp(pen, 0.0, 1.0) * (nearHero ? 0.9 : 0.5));
+        // and a long way off it barely touches the paper
+        float off = smoothstep(45.0, 170.0, d);
+        c = mix(c, nearHero ? mix(inkC, far, off) : far, clamp(pen, 0.0, 1.0) * (nearHero ? mix(0.9, 0.45, off) : 0.5));
         c *= cPaper * (1.0 + grain * 0.045);
         // the grade: cooler darks, a little more colour, corners held back
         float L = lum(c);
@@ -750,6 +849,8 @@
       shared.cBoard.value = col(c.board);
       shared.cGuide.value = c.guide.map(col);
       shared.cPaint.value = c.paint.map(col);
+      shared.cGrown.value = c.grown.map(col);
+      shared.cWild.value = c.wild.map(col);
       for (const m of [lay, finish]) {
         m.uniforms.cPaper.value = col(c.paper);
         m.uniforms.cSky.value = c.sky.map(col);
@@ -770,11 +871,13 @@
      * Paint one picture. focus: the middle of what casts shadows, and reach how far round it they fall.
      * hide: things that must cast none (ground, hills, trees). slide: how far the country has been moved
      * back under a horse that stays put, so the grain of the ground moves with it. sunX: turn the sun a little.
+     * clear: metres round the line from the camera to the focus in which `grown` things are left out.
      */
-    function render(scene, camera, { time = 0, slide = [0, 0], focus = [0.2, 1.2, 0], reach = 3.6, hide = [], out = null, sunX = COLOURS.sun[0] } = {}) {
+    function render(scene, camera, { time = 0, slide = [0, 0], focus = [0.2, 1.2, 0], reach = 3.6, hide = [], clear = 0, out = null, sunX = COLOURS.sun[0] } = {}) {
       shared.uSun.value.set(sunX, COLOURS.sun[1], COLOURS.sun[2]).normalize();
       shared.uTime.value = time;
       shared.uSlide.value.fromArray(slide);
+      shared.uClear.value.set(...focus, clear);
       renderer.autoClear = true;
       const s = shared.uSun.value;
       shadowCam.position.set(focus[0] + s.x * 10, focus[1] + s.y * 10, focus[2] + s.z * 10);
@@ -809,12 +912,14 @@
     }
     /** The picture that 'sign' meshes show: a canvas. Their form is a place in it, 0 to 1 each way. */
     const signs = (canvas) => (shared.tSign.value = picture(canvas));
+    /** Another picture for them, from signs(). */
+    const sign = (made) => (shared.tSign.value = made);
     /** The colours of the cloth under the saddle and of its edge, which the headcollar shares. */
     const tack = (pad, trim) => {
       shared.cA.value[17].set(pad);
       shared.cA.value[9].set(trim);
     };
-    return { size, dress, scenery, signs, tack, render };
+    return { size, dress, scenery, country, signs, sign, tack, render };
   };
   window.HorsePaint.PARTS = PARTS;
   window.HorsePaint.COLOURS = COLOURS;

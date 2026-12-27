@@ -99,6 +99,39 @@ const open = async (page) => {
       if (held) send('keyup', held);
       return t;
     };
+    /** Ride across the Chase to a place, or to { x, z }, with the keys. near: how close is there. Returns the seconds it took. */
+    window.roamTo = (to, { pace = 3, near = 8, secs = 200 } = {}) => {
+      const { H } = G;
+      const { land } = G.play;
+      const goal = to.x === undefined ? land.places.find((p) => p.id === to) : to;
+      let held = '';
+      let [wait, plan, t] = [0, 0, 0];
+      let way = [];
+      const left = () => Math.hypot(goal.x - G.view.horse.at.x, goal.z - G.view.horse.at.z);
+      for (; t < secs && G.mode === 'ride' && left() > near; t += 1 / 60) {
+        const { horse } = G.view;
+        if ((plan -= 1 / 60) < 0) {
+          plan = 0.4;
+          way = to.x === undefined ? land.way(horse.at.x, horse.at.z, to, horse.at.heading).points : [[goal.x, goal.z]];
+        }
+        const q = way.find((w) => Math.hypot(w[0] - horse.at.x, w[1] - horse.at.z) > 3 + horse.speed * 0.8) || [goal.x, goal.z];
+        const a = H.near(Math.atan2(-(q[1] - horse.at.z), q[0] - horse.at.x) - horse.at.heading);
+        const code = Math.abs(a) < 0.06 ? '' : a > 0 ? 'ArrowLeft' : 'ArrowRight';
+        if (code !== held) {
+          if (held) send('keyup', held);
+          if (code) send('keydown', code);
+          held = code;
+        }
+        if ((wait -= 1 / 60) < 0) {
+          wait = 0.3;
+          if (G.rider.gait < pace) tap('ArrowUp');
+          else if (G.rider.gait > pace) tap('ArrowDown');
+        }
+        G.step(1 / 60, false);
+      }
+      if (held) send('keyup', held);
+      return left() <= near ? t : -1;
+    };
     /** How many colours the picture has: 1 is an empty canvas. */
     window.colours = () => {
       look();
@@ -127,11 +160,12 @@ const practice = async (page, name = 'Pewter') => {
 };
 /** A horse of the yard, as it was saved. */
 const horse = async (page, id) => ((await saved(page, 'yard')) || { horses: [] }).horses.find((x) => x.id === id);
-/** Put a job on today's list. A day offers four of them, and which ones is luck. */
+/** Make sure that a job is on today's list, and on screen: some are ridden and some are done by hand. */
 const offer = (page, id) =>
   page.evaluate((job) => {
     const { yard, open } = G.page;
-    if (!yard.offers.includes(job)) yard.offers[0] = job;
+    if (!yard.offers.includes(job)) yard.offers.push(job);
+    G.page.hands = !!G.H.Yard.WORK[job].care;
     const now = document.querySelector('.hh-stall[aria-pressed="true"]'); // the yard is on screen: show the new list
     if (now) open(yard.horses.find((x) => x.name === now.textContent).id);
   }, id);

@@ -140,6 +140,164 @@
     }
   };
 
+  // ---------------------------------------------------------------- the Chase
+  const TINT = { pine: '#8fa877', birch: '#bccb8e', oak: '#a5b877', scots: '#c3b18f', heath: '#d3aeb4', common: '#dfdfa8', field: '#ecdfa6' };
+  let sheet = null; // the paper: what grows where, trees, and water. Drawn once, a pixel to a metre
+  function paperOf(land) {
+    if (sheet) return sheet;
+    const { X, Z } = land;
+    sheet = document.createElement('canvas');
+    sheet.width = X * 2;
+    sheet.height = Z * 2;
+    const pen = sheet.getContext('2d');
+    const { data, wide, tall } = land.kinds();
+    const small = document.createElement('canvas');
+    small.width = wide;
+    small.height = tall;
+    const dots = small.getContext('2d');
+    const bits = dots.createImageData(wide, tall);
+    const rgb = H.CHASE.KINDS.map((k) => [1, 3, 5].map((i) => parseInt(TINT[k].slice(i, i + 2), 16)));
+    for (let i = 0; i < data.length; i++) {
+      const c = rgb[data[i]];
+      for (let q = 0; q < 3; q++) bits.data[i * 4 + q] = c[q];
+      bits.data[i * 4 + 3] = 255;
+    }
+    dots.putImageData(bits, 0, 0);
+    pen.drawImage(small, 0, 0, X * 2, Z * 2);
+    pen.translate(X, Z);
+    pen.fillStyle = 'rgba(70, 96, 60, 0.42)';
+    for (const list of land.woods) for (const t of list) {
+      pen.beginPath();
+      pen.arc(t.x, t.z, (t.k === 'oak' ? 3.4 : 1.9) * t.s, 0, 7);
+      pen.fill();
+    }
+    pen.strokeStyle = pen.fillStyle = '#6f9fb4';
+    pen.lineWidth = 5;
+    pen.lineJoin = pen.lineCap = 'round';
+    pen.beginPath();
+    land.brook.forEach(([x, z], i) => (i ? pen.lineTo(x, z) : pen.moveTo(x, z)));
+    pen.stroke();
+    for (const [x, z, r] of land.POOLS) {
+      pen.beginPath();
+      pen.arc(x, z, r, 0, 7);
+      pen.fill();
+    }
+    pen.strokeStyle = 'rgba(110, 80, 60, 0.55)';
+    pen.lineWidth = 4;
+    pen.setLineDash([2, 5]);
+    pen.beginPath();
+    pen.arc(land.RAMPART.x, land.RAMPART.z, land.RAMPART.r, 0, 7);
+    pen.stroke();
+    return sheet;
+  }
+  /**
+   * The Chase on paper. at: [x, z] of the middle and wide: metres across; without them, all of it. ridden: the pieces of track
+   * that have been ridden (a Set), places: the ids that have been found. Returns where a place on the canvas is, as (px, py) => [x, z].
+   */
+  H.chasePlan = function (canvas, land, { horse = null, at = null, wide = 0, ridden = null, places = new Set(), way = null, target = null, trail = null, names = false } = {}) {
+    const box = canvas.getBoundingClientRect();
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const { X, Z } = land;
+    const w = Math.max(60, Math.round((box.width || 220) * dpr));
+    const h = Math.round(w * (at ? 0.72 : Z / X));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const k = w / (at ? wide : X * 2);
+    const [cx, cz] = at ? [Math.max(-X + wide / 2, Math.min(X - wide / 2, at[0])), Math.max(-Z + wide * 0.36, Math.min(Z - wide * 0.36, at[1]))] : [0, 0];
+    const pen = canvas.getContext('2d');
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.fillStyle = '#dcd9a4';
+    pen.fillRect(0, 0, w, h);
+    pen.setTransform(k, 0, 0, k, w / 2 - cx * k, h / 2 - cz * k);
+    pen.imageSmoothingEnabled = true;
+    pen.drawImage(paperOf(land), -X, -Z);
+    pen.lineCap = pen.lineJoin = 'round';
+    const px = dpr / k; // one pixel of the screen, in metres
+    const inside = (x, z) => !at || (Math.abs(x - cx) < wide * 0.8 && Math.abs(z - cz) < wide * 0.6);
+    const LINE = { drive: 1.5, track: 1.1, path: 0.75 };
+    const line = (pts, thick, colour, dash = []) => {
+      pen.lineWidth = thick;
+      pen.strokeStyle = colour;
+      pen.setLineDash(dash);
+      pen.beginPath();
+      pts.forEach(([x, z], i) => (i ? pen.lineTo(x, z) : pen.moveTo(x, z)));
+      pen.stroke();
+      pen.setLineDash([]);
+    };
+    const thin = at ? Math.max(2.6, 1.6 * px) : 1.5 * px;
+    for (const e of land.edges) {
+      const pts = e.ids.map((i) => [land.points[i].x, land.points[i].z]);
+      if (!pts.some(([x, z]) => inside(x, z))) continue;
+      line(pts, thin * LINE[e.kind] * 1.7, 'rgba(120, 92, 58, 0.75)');
+      line(pts, thin * LINE[e.kind], '#fbf0d2');
+    }
+    if (ridden) for (const id of ridden) {
+      // where a horse of hers has been
+      const [n, i] = id.split(':').map(Number);
+      const e = land.edges[n];
+      if (!e) continue;
+      const [a, b] = [i * H.CHASE.PIECE, Math.min(e.length, (i + 1) * H.CHASE.PIECE)];
+      const [p, m, q] = [land.pointOn(e, a), land.pointOn(e, (a + b) / 2), land.pointOn(e, b)];
+      if (inside(m.x, m.z)) line([[p.x, p.z], [m.x, m.z], [q.x, q.z]], thin * LINE[e.kind] * 0.9, '#e39a4e');
+    }
+    if (trail) for (let i = 1; i < trail.length; i++) line([trail[i - 1], trail[i]], thin * 0.9, GAIT[trail[i][2]] || GAIT.walk);
+    if (way) line(way, thin * 0.9, '#b93f26', [4 * px, 4 * px]);
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    for (const p of land.places) {
+      if (!inside(p.x, p.z)) continue;
+      const found = p.home || places.has(p.id);
+      const r = (at ? 5 : names ? 7 : 4.5) * px;
+      pen.lineWidth = 1.5 * px;
+      pen.strokeStyle = INK;
+      pen.fillStyle = target === p.id ? '#e2b04a' : p.home ? INK : found ? '#b93f26' : '#fdf6e6';
+      pen.beginPath();
+      if (p.home) pen.rect(p.x - r * 0.85, p.z - r * 0.85, r * 1.7, r * 1.7);
+      else pen.arc(p.x, p.z, r, 0, 7);
+      pen.fill();
+      pen.stroke();
+      if (!found) {
+        pen.fillStyle = INK;
+        pen.font = `800 ${r * 1.5}px "Hoof Text", sans-serif`;
+        pen.fillText('?', p.x, p.z + r * 0.1);
+      }
+      if (names && found) {
+        // under it, or over it if the edge of the paper is near
+        const size = 12 * px;
+        pen.font = `800 ${size}px "Hoof Text", sans-serif`;
+        const half = pen.measureText(p.name).width / 2;
+        const x = Math.max(-X + half + size * 0.4, Math.min(X - half - size * 0.4, p.x));
+        const z = p.z + (p.z > Z - size * 3 ? -1 : 1) * (r + size * 0.75);
+        pen.lineWidth = 3.4 * px;
+        pen.strokeStyle = 'rgba(253, 246, 230, 0.92)';
+        pen.strokeText(p.name, x, z);
+        pen.fillStyle = INK;
+        pen.fillText(p.name, x, z);
+      }
+    }
+    if (horse) {
+      pen.save();
+      pen.translate(horse.x, horse.z);
+      pen.rotate(-horse.heading);
+      pen.beginPath();
+      const a = (at ? 9 : 11) * px;
+      pen.moveTo(a, 0);
+      pen.lineTo(-a * 0.75, a * 0.68);
+      pen.lineTo(-a * 0.4, 0);
+      pen.lineTo(-a * 0.75, -a * 0.68);
+      pen.closePath();
+      pen.fillStyle = '#b93f26';
+      pen.fill();
+      pen.strokeStyle = '#fdf6e6';
+      pen.lineWidth = 1.6 * px;
+      pen.stroke();
+      pen.restore();
+    }
+    return (u, v) => [cx + (u - 0.5) * (w / k), cz + (v - 0.5) * (h / k)];
+  };
+
   /** A trail on paper. seen: what was spotted. trail: where she rode. */
   H.trailPlan = function (canvas, T, { horse = null, seen = [], trail = null } = {}) {
     const box = canvas.getBoundingClientRect();

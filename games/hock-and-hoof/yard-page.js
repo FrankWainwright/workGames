@@ -167,6 +167,10 @@
       line: (x) => `${H.Music.LEVELS[Yard.gradeFor(x)].name}. ${Yard.WORK.music.line}`,
       go: (x, job) => G.begin('music', { level: Yard.gradeFor(x) }, job),
     };
+    JOBS.chase = {
+      line: () => `${H.chaseFound(G)}. ${Yard.WORK.chase.line}`,
+      go: (x, job) => G.begin('chase', { seed: yard.seed + yard.day * 31 }, job),
+    };
     JOBS.hack = {
       line: () => {
         const open = Yard.trails(yard);
@@ -223,11 +227,14 @@
 
     /** The jobs of today. field: only those that can be done with a horse that is not ridden. */
     function jobs(field = false) {
-      return h('div', { class: 'hh-jobs' }, Object.keys(Yard.WORK).filter((id) => yard.offers.includes(id) && JOBS[id] && (!field || Yard.WORK[id].who) && (!Yard.WORK[id].young || Yard.ageOf(who, yard.day) < Yard.GROWN)).map((id) => {
+      const all = Object.keys(Yard.WORK).filter((id) => yard.offers.includes(id) && JOBS[id] && (!field || Yard.WORK[id].who) && (!Yard.WORK[id].young || Yard.ageOf(who, yard.day) < Yard.GROWN));
+      const tab = (id, name) => h('button', { type: 'button', class: 'hh-tab', 'aria-pressed': String(hands === id), onclick: () => ((hands = id), draw()) }, name);
+      return h('div', {}, !field && h('div', { class: 'hh-tabs' }, tab(false, 'Riding'), tab(true, 'Care')), h('div', { class: 'hh-jobs' }, all.filter((id) => field || !!Yard.WORK[id].care === hands).map((id) => {
         const why = Yard.cannot(yard, who, id);
         return h('button', { type: 'button', class: 'hh-job', disabled: !!why, onclick: () => JOBS[id].go(who, work(who, id)) }, h('strong', {}, Yard.WORK[id].name), h('em', {}, why || (Yard.isFree(yard, id) ? `${Yard.WORK[id].what}, on top of your ${Yard.JOBS === 3 ? 'three' : Yard.JOBS} jobs` : Yard.WORK[id].what)), h('span', {}, JOBS[id].line(who)));
-      }));
+      })));
     }
+    let hands = false; // which jobs are shown: those with a brush, or those from the saddle
     let level = 0; // the show picked
     function shows() {
       if (!level || level > yard.level) level = yard.level;
@@ -477,6 +484,8 @@
     const page = {
       open, draw, live, leave, save, coat, startAgain, stage, tellDay, JOBS, CLASSES, FIRST, PANELS, LINKS, NEWS, MORE, rosette, stat, gains, find, about, work, Cap,
       get yard() { return yard; },
+      get hands() { return hands; },
+      set hands(v) { hands = v; },
       get who() { return who; },
       set who(x) { who = x; },
       get extra() { return extra; },

@@ -38,7 +38,7 @@ WorkGames.registerGame('hock-and-hoof', {
     root.append(wait);
     await kit.script('games/_shared/vendor/three.min.js');
     for (const f of ['mesh', 'rig', 'moves', 'coats', 'face', 'paint', 'land']) await kit.script(`games/_shared/horse/${f}.js`);
-    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'trail', 'groom', 'trust', 'music', 'shapes', 'arena', 'barn', 'country', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-groom', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'design-page']) await kit.script(`${base}${f}.js`);
+    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'trail', 'chase', 'groom', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-groom', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'design-page']) await kit.script(`${base}${f}.js`);
     await Promise.all(['400 40px "Hoof Display"', '500 16px "Hoof Text"', '800 16px "Hoof Text"'].map((f) => document.fonts.load(f))).catch(() => {});
     if (signal.aborted) return undefined;
     const H = window.HockAndHoof;
@@ -67,6 +67,8 @@ WorkGames.registerGame('hock-and-hoof', {
     const nextLine = h('div', { class: 'hh-next' }, nextDash, nextText);
     const now = h('div', { class: 'hh-now' }, nowName, h('div', {}, nowDash, nowWay), nextLine);
     const map = h('canvas');
+    // a play with a map of its own (play.chart) opens it when the small one is pressed
+    const mapBox = h('button', { type: 'button', class: 'hh-map', tabindex: '-1', 'aria-label': 'Map', onclick: () => mode === 'ride' && play.chart && play.chart() }, map);
     const marks = h('div', { class: 'hh-marks', 'aria-live': 'polite' });
     const hint = h('div', { class: 'hh-hint' });
     const strideTag = h('div', { class: 'hh-stride' });
@@ -76,7 +78,7 @@ WorkGames.registerGame('hock-and-hoof', {
     const bench = h('div', { class: 'hh-bench', hidden: true });
     const foot = h('div', { class: 'hh-foot' }, hint, strideTag, h('div', { class: 'hh-gaits' }, steps), bench);
     const flag = h('div', { class: 'hh-flag', hidden: true }, h('b'), h('i'));
-    const hud = h('div', { class: 'hh-hud', hidden: true }, flag, now, h('div', { class: 'hh-map' }, map), marks, foot);
+    const hud = h('div', { class: 'hh-hud', hidden: true }, flag, now, mapBox, marks, foot);
     root.append(canvas, hud);
     const overlay = kit.overlay(root);
     const sound = H.Sound();
@@ -131,6 +133,7 @@ WorkGames.registerGame('hock-and-hoof', {
 
     const showHud = (on) => {
       hud.hidden = !on;
+      mapBox.disabled = !(play && play.chart);
       if (touch) {
         touch.el.hidden = !on || play.hands;
         touch.look.hidden = !(play && play.look);
@@ -224,7 +227,7 @@ WorkGames.registerGame('hock-and-hoof', {
       }
       return restart(options);
     }
-    const FIRST = { ring: 'seen', jump: 'seenJump', hack: 'seenHack', groom: 'seenGroom', trust: 'seenTrust', music: 'seenMusic' };
+    const FIRST = { ring: 'seen', jump: 'seenJump', hack: 'seenHack', chase: 'seenChase', groom: 'seenGroom', trust: 'seenTrust', music: 'seenMusic' };
     function restart(options) {
       jumps.set(null);
       view.arena.setTest(null);
@@ -244,10 +247,15 @@ WorkGames.registerGame('hock-and-hoof', {
         options: settings(play.hands ? ['sound', 'help'] : ['camera', 'sound', 'help']),
         buttons: [
           { label: play.hands ? 'Carry on' : 'Ride on', primary: true, onClick: resume },
-          !(job && job.kind === 'show') && { label: 'Start again', onClick: () => restart(play.again()) },
-          job ? { label: job.leave.label, onClick: job.leave.go } : { label: play.hands ? 'Stop' : 'Stop riding', onClick: practice },
+          ...(play.pauses ? play.pauses() : []),
+          !(job && job.kind === 'show') && !play.pauses && { label: 'Start again', onClick: () => restart(play.again()) },
+          !play.pauses && (job ? { label: job.leave.label, onClick: job.leave.go } : { label: play.hands ? 'Stop' : 'Stop riding', onClick: practice }),
         ].filter(Boolean),
       });
+    }
+    /** Stop the clock for something a play puts on the overlay itself. resume() goes on. */
+    function hold() {
+      mode = 'paused';
     }
     function resume() {
       overlay.hide();
@@ -313,6 +321,7 @@ WorkGames.registerGame('hock-and-hoof', {
     })();
     /** A flag over a place in the world, or an arrow at the edge of the screen towards it. */
     const spot = new window.THREE.Vector3();
+    let flagWide = 0;
     function pointAt(place, text) {
       flag.hidden = !place;
       if (!place) return;
@@ -325,10 +334,18 @@ WorkGames.registerGame('hock-and-hoof', {
       const off = behind || Math.abs(x) > 0.94 || y > 0.8 || y < -0.86;
       const big = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.62, 0.001);
       if (off) [x, y] = [x / big, Math.max(-0.5, y / big)];
-      flag.firstChild.textContent = text;
+      if (flag.firstChild.textContent !== text) {
+        flag.firstChild.textContent = text;
+        flag.classList.toggle('is-wide', text.length > 4);
+        flagWide = flag.firstChild.offsetWidth / 2;
+      }
+      // a long name stays on the screen, with the arrow at the end that points there
+      const room = (flagWide + 16) / (w / 2);
+      const on = Math.max(room - 1, Math.min(1 - room, x));
+      flag.style.setProperty('--edge', `${x < 0 ? -flagWide : flagWide}px`);
       flag.classList.toggle('is-off', off);
       flag.style.setProperty('--turn', `${Math.atan2(y * t, x * w)}rad`);
-      flag.style.transform = `translate(${((x + 1) / 2) * w}px, ${((y + 1) / 2) * t}px)`;
+      flag.style.transform = `translate(${((on + 1) / 2) * w}px, ${((y + 1) / 2) * t}px)`;
     }
 
     function readouts(dt) {
@@ -355,8 +372,8 @@ WorkGames.registerGame('hock-and-hoof', {
       camera: () => ({ label: 'Camera', choices: H.CAMERAS.map((c) => ({ value: c, label: words[c] })), after: () => ((view.camera = prefs.camera), (view.cut = true)) }),
       sound: () => ({ label: 'Sound', choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }], after: () => (sound.on = prefs.sound === 'on') }),
       picture: () => ({ label: 'Picture', choices: [{ value: 'auto', label: 'Auto' }, { value: 'sharp', label: 'Sharp' }, { value: 'fast', label: 'Fast' }], after: () => ((prefs.scale = 1), fit()) }),
-      help: () => ({ label: play && play.hands && mode !== 'menu' || prefs.what === 'trust' ? 'Hints' : 'Help with the line', choices: [{ value: 'lots', label: 'A lot' }, { value: 'some', label: 'A little' }, { value: 'none', label: 'None' }] }),
-      what: () => ({ label: 'What', choices: [{ value: 'test', label: 'Schooling' }, { value: 'jump', label: 'Jumping' }, { value: 'hack', label: 'Trails' }, { value: 'trust', label: 'Foal' }, { value: 'music', label: 'Music' }] }),
+      help: () => ({ label: (mode === 'menu' ? prefs.what === 'trust' || prefs.what === 'chase' : play && (play.hands || play.chart)) ? 'Hints' : 'Help with the line', choices: [{ value: 'lots', label: 'A lot' }, { value: 'some', label: 'A little' }, { value: 'none', label: 'None' }] }),
+      what: () => ({ label: 'What', choices: [{ value: 'test', label: 'Schooling' }, { value: 'jump', label: 'Jumping' }, { value: 'chase', label: 'The Chase' }, { value: 'hack', label: 'Trails' }, { value: 'trust', label: 'Foal' }, { value: 'music', label: 'Music' }] }),
       tune: () => ({ label: 'Tune', choices: Object.keys(H.Music.LEVELS).map((n) => ({ value: +n, label: H.Music.LEVELS[n].name })) }),
       trail: () => ({ label: 'Trail', choices: Object.keys(H.TRAILS).map((id) => ({ value: id, label: H.TRAILS[id].short })) }),
       grade: () => ({ label: 'Test', choices: Object.keys(H.GRADES).map((g) => ({ value: +g, label: H.GRADES[g].name })) }),
@@ -412,7 +429,7 @@ WorkGames.registerGame('hock-and-hoof', {
       };
       overlay.show({
         title: 'Practice',
-        content: h('div', {}, h('div', { class: 'hh-tabs' }, settings.tabs('what', practice)), h('p', { class: 'kit-text' }, 'Win the trust of a foal: walk up to it, and stop when its ears, head or tail say so. Another foal every time. It takes a minute or two.')),
+        content: h('div', {}, h('div', { class: 'hh-tabs is-many' }, settings.tabs('what', practice)), h('p', { class: 'kit-text' }, 'Win the trust of a foal: walk up to it, and stop when its ears, head or tail say so. Another foal every time. It takes a minute or two.')),
         options: settings(['help']),
         buttons: [
           { label: 'Go and meet it', primary: true, onClick: start },
@@ -428,6 +445,7 @@ WorkGames.registerGame('hock-and-hoof', {
       if (prefs.what === 'trust') return foalPractice();
       const jumping = prefs.what === 'jump';
       const outside = prefs.what === 'hack';
+      const roam = prefs.what === 'chase';
       const music = prefs.what === 'music';
       const about = h('div', { class: 'hh-horse' });
       const tell = () => {
@@ -435,7 +453,7 @@ WorkGames.registerGame('hock-and-hoof', {
         const own = jumping && prefs.own ? G.board.course(prefs.own) : null;
         const best = me.best[own ? `own:${prefs.own}` : jumping ? `c${prefs.course}` : music ? `m${prefs.tune}` : prefs.grade];
         const c = own || H.COURSES[prefs.course];
-        const line = music ? `${H.Music.LEVELS[prefs.tune].line} ${best ? `Best so far: ${best}%.` : 'Not ridden yet.'}` : outside ? `${H.TRAILS[prefs.trail].name}: ${H.TRAILS[prefs.trail].line} About two minutes, with ${H.found(G, prefs.trail)}.` : jumping ? `${own ? (own.ready ? `Your own: ${own.fences.length} fences up to ${Math.max(...own.fences.map((f) => f.h)).toFixed(2)} m.` : 'Your own, and not ready to ride yet.') : `${H.LEVELS[c.level].name}: fences from ${H.LEVELS[c.level].from.toFixed(2)} to ${H.LEVELS[c.level].to.toFixed(2)} m.`} ${best === undefined ? 'Not jumped yet.' : `Best so far: ${faultsIn(best)}.`}` : `${H.GRADES[prefs.grade].line} ${best ? `Best so far: ${best}%.` : 'Not ridden yet.'}`;
+        const line = roam ? `Heath, pine woods and old oaks, with ${Math.round(H.chase().length / 1000)} km of tracks. Go where you like and stop when you like. ${H.chaseFound(G)}.` : music ? `${H.Music.LEVELS[prefs.tune].line} ${best ? `Best so far: ${best}%.` : 'Not ridden yet.'}` : outside ? `${H.TRAILS[prefs.trail].name}: ${H.TRAILS[prefs.trail].line} About two minutes, with ${H.found(G, prefs.trail)}.` : jumping ? `${own ? (own.ready ? `Your own: ${own.fences.length} fences up to ${Math.max(...own.fences.map((f) => f.h)).toFixed(2)} m.` : 'Your own, and not ready to ride yet.') : `${H.LEVELS[c.level].name}: fences from ${H.LEVELS[c.level].from.toFixed(2)} to ${H.LEVELS[c.level].to.toFixed(2)} m.`} ${best === undefined ? 'Not jumped yet.' : `Best so far: ${faultsIn(best)}.`}` : `${H.GRADES[prefs.grade].line} ${best ? `Best so far: ${best}%.` : 'Not ridden yet.'}`;
         about.replaceChildren(h('p', {}, me.note), h('div', { class: 'hh-school' }, 'Schooling', bar(me.schooling), h('b', {}, Math.round(me.schooling * 100))), h('p', { style: 'margin: 8px 0 0; min-height: 0' }, line));
       };
       tell();
@@ -456,12 +474,12 @@ WorkGames.registerGame('hock-and-hoof', {
       mounts.value = horseOf().id;
       overlay.show({
         title: 'Practice',
-        content: h('div', {}, h('div', { class: 'hh-tabs' }, settings.tabs('what', practice)), h('label', { class: 'hh-pick' }, 'Horse', mounts), about, jumping && h('div', { class: 'hh-pick' }, h('div', { class: 'hh-both' }, h('span', {}, 'Course'), boards), select)),
-        options: settings(music ? ['tune', 'sound'] : outside ? ['trail', 'help'] : jumping ? ['help'] : ['grade', 'help'], tell),
+        content: h('div', {}, h('div', { class: 'hh-tabs is-many' }, settings.tabs('what', practice)), h('label', { class: 'hh-pick' }, 'Horse', mounts), about, jumping && h('div', { class: 'hh-pick' }, h('div', { class: 'hh-both' }, h('span', {}, 'Course'), boards), select)),
+        options: settings(roam ? ['help'] : music ? ['tune', 'sound'] : outside ? ['trail', 'help'] : jumping ? ['help'] : ['grade', 'help'], tell),
         buttons: [
-          { label: music ? 'Strike up' : outside ? 'Ride out' : closed ? 'Finish the course' : jumping ? 'Jump the course' : 'Ride a test', primary: true, onClick: () => (closed ? G.board.open(prefs.own, practice) : begin(music ? 'music' : outside ? 'hack' : jumping ? 'jump' : 'ring')) },
+          { label: music ? 'Strike up' : outside || roam ? 'Ride out' : closed ? 'Finish the course' : jumping ? 'Jump the course' : 'Ride a test', primary: true, onClick: () => (closed ? G.board.open(prefs.own, practice) : begin(roam ? 'chase' : music ? 'music' : outside ? 'hack' : jumping ? 'jump' : 'ring')) },
           { label: 'Just ride', onClick: () => begin('ring', { free: true }) },
-          { label: 'How to ride', onClick: () => how(null, music ? 'music' : outside ? 'hack' : jumping ? 'jump' : 'ring', practice) },
+          { label: 'How to ride', onClick: () => how(null, roam ? 'chase' : music ? 'music' : outside ? 'hack' : jumping ? 'jump' : 'ring', practice) },
           { label: 'Back', onClick: () => (page.started ? page.open() : menu()) },
         ],
       });
@@ -520,6 +538,16 @@ WorkGames.registerGame('hock-and-hoof', {
             h('p', {}, touch ? 'Rub with a finger.' : 'Hold the mouse button and rub.'),
             h('p', {}, 'A horse talks with its ears. When they go soft and its eyes close, the brush is near a place it loves. When they go flat back, stop that. Find two places it loves: one is always the same, the other is new every day.'),
           ]
+        : id === 'chase'
+        ? [
+            ...common,
+            row(['M'], 'The map. Pick a place on it and be shown the way'),
+            row(['Space'], 'Look, when you see something by the way'),
+            row(['Enter'], 'Back at the yard: put the horse away'),
+            h('p', {}, 'Go anywhere. There is no line to follow and nothing to finish. If you let go of the reins on a track, the horse keeps to it by itself. Steer off it whenever you like.'),
+            h('p', {}, 'Canter at a log, a wall or some bales and the horse jumps it. Trees it goes round.'),
+            h('p', {}, 'There are places to find, and lost shoes hung on stakes. The map keeps what you find, and every track you ride.'),
+          ]
         : id === 'hack'
         ? [
             ...common,
@@ -546,7 +574,7 @@ WorkGames.registerGame('hock-and-hoof', {
             h('p', {}, 'A horse needs a moment to answer, a green one longer, so ask a little early. W, A, S and D work as well.'),
           ];
       overlay.show({
-        title: jumping ? 'How to jump' : id === 'hack' ? 'Riding out' : id === 'groom' ? 'Grooming' : id === 'trust' ? 'Making friends' : id === 'music' ? 'Riding to music' : 'How to ride',
+        title: jumping ? 'How to jump' : id === 'hack' ? 'Riding out' : id === 'chase' ? 'The Chase' : id === 'groom' ? 'Grooming' : id === 'trust' ? 'Making friends' : id === 'music' ? 'Riding to music' : 'How to ride',
         options: id === 'music' && prefs.sound === 'off' ? settings(['sound']) : undefined,
         content: h('dl', { class: 'hh-keys' }, content),
         buttons: [
@@ -622,7 +650,7 @@ WorkGames.registerGame('hock-and-hoof', {
     const keys = kit.keyboard(signal, (event) => {
       if (event.repeat) return;
       const c = event.code;
-      if (mode === 'paused' && (c === 'KeyP' || c === 'Escape')) return resume();
+      if (mode === 'paused' && (c === 'KeyP' || c === 'Escape' || (c === 'KeyM' && overlay.el.querySelector('.hh-maps')))) return resume();
       if (mode !== 'ride') return undefined;
       if (play.press && c !== 'KeyC' && c !== 'KeyP' && c !== 'Escape') return play.press(c);
       if (play.hands) return c === 'KeyP' || c === 'Escape' ? pause() : play.key && play.key(c);
@@ -725,7 +753,7 @@ WorkGames.registerGame('hock-and-hoof', {
     // ================================================================ what a play can use
     const G = {
       H, h, kit, root, storage, prefs, savePrefs, view, jumps, sound, overlay, marks,
-      begin, restart, pause, menu, practice, home, stand, saddle, sit, bench: setBench, sheet, over, horseOf, settings, settingsPanel: more, bar, how,
+      begin, restart, pause, hold, resume, menu, practice, home, stand, saddle, sit, bench: setBench, sheet, over, horseOf, settings, settingsPanel: more, bar, how,
       scene: 'ring', // what is on screen: 'ring', 'yard' or a place of its own
       card, pop, say, sayGait, sayStride, sideOf, pointAt, key, touchy, colour,
       get mode() { return mode; },

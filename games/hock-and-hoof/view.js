@@ -59,7 +59,9 @@
     let place = arena; // what is under the hooves: the ring or a trail
     me.outside = (country) => {
       if (place !== arena) place.group.visible = false;
+      if (place.shown) place.shown(false);
       place = country || arena;
+      if (place.shown) place.shown(true);
       arena.group.visible = !country;
       if (country) {
         if (country.group.parent !== scene) scene.add(country.group);
@@ -233,7 +235,7 @@
       for (const a of me.actors) a.rig.finish();
       const { x, y, z } = me.horse.at;
       const focus = me.orbit && me.orbit.at ? me.orbit.at : [x, y, z];
-      paint.render(scene, camera, { time: me.time, focus: [focus[0], focus[1] + 1.2, focus[2]], reach: me.reach, hide: place.meshes });
+      paint.render(scene, camera, { time: me.time, focus: [focus[0], focus[1] + 1.2, focus[2]], reach: me.reach, hide: place.meshes, clear: me.orbit || me.camera !== 'saddle' ? place.clear : 0 });
     };
     me.dispose = () => {
       ridden.dispose();
