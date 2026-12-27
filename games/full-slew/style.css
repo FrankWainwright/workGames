@@ -1,0 +1,441 @@
+/* Full Slew: cream, plum and candy stripes. Everything is scoped to .fs, which the game puts on its stage. */
+.fs {
+  --fs-cream: #fff2d9;
+  --fs-plum: #2a1450;
+  --fs-coral: #ff4f64;
+  --fs-teal: #27d9d0;
+  --fs-gold: #ffc13d;
+  --fs-big: 'Bebas Neue', Impact, sans-serif;
+  --fs-text: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-family: var(--fs-text);
+}
+
+.fs-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fs [hidden] {
+  display: none !important;
+}
+
+/* ---------- readouts ---------- */
+.fs-hud {
+  position: absolute;
+  inset: 0;
+  color: var(--fs-cream);
+  pointer-events: none;
+  text-shadow: 0 2px 0 rgba(30, 10, 60, 0.55), 0 0 12px rgba(30, 10, 60, 0.45);
+}
+
+.fs-dials {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  width: min(300px, 40vw);
+  text-align: right;
+}
+
+.fs-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  line-height: 0.86;
+}
+
+.fs-speed {
+  font: 400 clamp(64px, 11vh, 108px) / 0.86 var(--fs-big);
+  font-variant-numeric: tabular-nums;
+  transform: skewX(-8deg);
+}
+
+.fs-unit {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.fs-mach {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 1px 9px;
+  border-radius: 3px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-mach.is-on {
+  background: var(--fs-cream);
+  color: var(--fs-plum);
+  text-shadow: none;
+}
+
+.fs-bar,
+.fs-tank {
+  position: relative;
+  overflow: hidden;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: rgba(30, 10, 60, 0.6);
+  transform: skewX(-18deg);
+}
+
+.fs-bar {
+  height: 8px;
+}
+
+.fs-tank {
+  height: 24px;
+}
+
+.fs-bar__fill,
+.fs-tank__fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.fs-bar__fill {
+  background: linear-gradient(90deg, var(--fs-teal), var(--fs-cream) 68%, var(--fs-coral) 92%);
+}
+
+/* The speed of sound: 343 of the 385 m/s on the bar. */
+.fs-bar__mach {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 89%;
+  width: 3px;
+  background: #fff;
+}
+
+.fs-tank__fill {
+  background: repeating-linear-gradient(90deg, var(--fs-gold) 0 14px, #ffd980 14px 28px);
+}
+
+.fs-tank__label {
+  position: absolute;
+  inset: 0;
+  padding: 0 10px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: left;
+  transform: skewX(18deg);
+}
+
+.fs-tank.is-ready {
+  box-shadow: 0 0 0 2px var(--fs-gold);
+}
+
+.fs-tank.is-burning .fs-tank__fill {
+  background: repeating-linear-gradient(90deg, var(--fs-coral) 0 14px, #ff8a7a 14px 28px);
+}
+
+.fs-map {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  width: min(170px, 26vw);
+  height: auto;
+}
+
+.fs-angle {
+  min-height: 2.4rem;
+  color: var(--fs-gold);
+  font: 400 2.4rem / 1 var(--fs-big);
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-help {
+  position: absolute;
+  right: 0;
+  bottom: 26px;
+  left: 0;
+  padding: 0 330px 0 210px;
+  font-size: 1.15rem;
+  font-weight: 500;
+  text-align: center;
+  white-space: pre-wrap;
+  transition: opacity 0.6s;
+}
+
+.fs-help.is-gone {
+  opacity: 0;
+}
+
+.fs-call {
+  position: absolute;
+  top: 17%;
+  right: 0;
+  left: 0;
+  color: var(--fs-cream);
+  font: 400 clamp(2.4rem, 8vh, 4.6rem) / 1 var(--fs-big);
+  text-align: center;
+  text-shadow: 0 3px 0 rgba(30, 10, 60, 0.6), 0 0 22px rgba(30, 10, 60, 0.5);
+  white-space: pre;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+.fs-call.is-in {
+  opacity: 1;
+  animation: fs-in 0.22s ease-out;
+}
+
+.fs-call[data-kind='count'] {
+  font-size: clamp(5rem, 22vh, 13rem);
+}
+
+.fs-call[data-kind='mach'] {
+  font-size: clamp(4rem, 15vh, 9rem);
+}
+
+.fs-call[data-kind='good'] {
+  color: var(--fs-gold);
+}
+
+@keyframes fs-in {
+  from {
+    transform: translateX(-50px) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.fs .kit-hud {
+  color: var(--fs-cream);
+  text-shadow: 0 2px 0 rgba(30, 10, 60, 0.55), 0 0 10px rgba(30, 10, 60, 0.5);
+}
+
+.fs .kit-hud__label {
+  color: inherit;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.fs .kit-hud__value {
+  font: 400 1.9rem / 1 var(--fs-big);
+}
+
+/* ---------- panels ---------- */
+.fs .kit-overlay {
+  background: linear-gradient(90deg, rgba(42, 20, 80, 0.82), rgba(42, 20, 80, 0.45) 60%, rgba(42, 20, 80, 0.1));
+  backdrop-filter: none;
+  justify-items: start;
+  padding-left: clamp(16px, 6vw, 90px);
+}
+
+.fs .kit-panel {
+  width: min(600px, 100%);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fs-cream);
+  text-align: left;
+}
+
+.fs .kit-kicker {
+  margin: 0;
+  color: var(--fs-gold);
+  font-size: 1.2rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.fs .kit-title {
+  margin: 0 0 0.3rem;
+  font: 400 clamp(3.6rem, 13vh, 7.4rem) / 0.86 var(--fs-big);
+  transform: skewX(-8deg);
+  transform-origin: left bottom;
+}
+
+.fs .kit-text {
+  max-width: 30em;
+  margin-bottom: 0.9rem;
+  color: var(--fs-cream);
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.fs .kit-content {
+  max-height: none;
+}
+
+.fs-about {
+  margin: 0 0 0.9rem;
+  color: var(--fs-gold);
+  font-size: 1.2rem;
+}
+
+.fs .kit-options {
+  gap: 0.5rem;
+  margin-bottom: 1.2rem;
+}
+
+.fs .kit-option {
+  grid-template-columns: 6.4rem 1fr;
+  align-items: center;
+}
+
+.fs .kit-option__label {
+  color: var(--fs-cream);
+  font-size: 1.15rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.fs .kit-seg {
+  justify-content: flex-start;
+  gap: 0.35rem;
+}
+
+.fs .kit-seg__btn {
+  padding: 0.22em 0.8em;
+  border: 2px solid rgba(255, 242, 217, 0.45);
+  border-radius: 3px;
+  color: var(--fs-cream);
+  font: 700 1.1rem var(--fs-text);
+  transform: skewX(-8deg);
+}
+
+.fs .kit-seg__btn[aria-checked='true'] {
+  border-color: var(--fs-cream);
+  background: var(--fs-cream);
+  color: var(--fs-plum);
+}
+
+.fs .kit-buttons {
+  justify-content: flex-start;
+}
+
+.fs .kit-btn {
+  border-radius: 3px;
+  background: rgba(255, 242, 217, 0.18);
+  color: var(--fs-cream);
+  font: 700 1.3rem var(--fs-text);
+  transform: skewX(-8deg);
+}
+
+.fs .kit-btn.btn--primary {
+  padding-inline: 2em;
+  background: var(--fs-coral);
+  color: #fff;
+}
+
+.fs .kit-btn:hover {
+  background: rgba(255, 242, 217, 0.3);
+}
+
+.fs .kit-btn.btn--primary:hover {
+  background: #ff6a7c;
+}
+
+.fs .kit-btn:focus-visible,
+.fs .kit-seg__btn:focus-visible {
+  outline: 3px solid var(--fs-gold);
+  outline-offset: 2px;
+}
+
+.fs .kit-stats {
+  justify-content: flex-start;
+  margin-bottom: 1.2rem;
+}
+
+.fs .kit-stat dt {
+  color: var(--fs-gold);
+  font-size: 1.1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.fs .kit-stat dd {
+  font: 400 2.1rem / 1 var(--fs-big);
+}
+
+.fs-table {
+  width: 100%;
+  max-width: 26rem;
+  margin-bottom: 1rem;
+  border-collapse: collapse;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-table td {
+  padding: 0.14rem 0.5rem;
+}
+
+.fs-table td:last-child {
+  text-align: right;
+}
+
+.fs-table i {
+  display: inline-block;
+  width: 1.1em;
+  height: 0.62em;
+  margin-right: 0.6em;
+  transform: skewX(-18deg);
+}
+
+.fs-table .is-you {
+  background: var(--fs-cream);
+  color: var(--fs-plum);
+  font-weight: 700;
+}
+
+.fs .kit-toast {
+  background: var(--fs-cream);
+  color: var(--fs-plum);
+}
+
+@media (max-width: 900px) {
+  .fs-help {
+    display: none;
+  }
+}
+
+/* Low windows: everything in the start screen has to fit. */
+@media (max-height: 720px) {
+  .fs .kit-overlay {
+    padding-top: 48px;
+    padding-bottom: 12px;
+  }
+
+  .fs .kit-title {
+    font-size: clamp(2.6rem, 10vh, 5rem);
+  }
+
+  .fs .kit-text {
+    font-size: 1.1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .fs-about {
+    margin-bottom: 0.5rem;
+  }
+
+  .fs .kit-options {
+    gap: 0.3rem;
+    margin-bottom: 0.8rem;
+  }
+
+  .fs-table {
+    font-size: 1.05rem;
+    margin-bottom: 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-call.is-in {
+    animation: none;
+  }
+}

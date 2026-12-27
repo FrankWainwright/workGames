@@ -240,6 +240,23 @@ function frame(dt, time) {
 
 This makes a ridden bay horse and canters it past an empty sky. Call `frame` from the game's loop. To jump a fence, call `horse.jump({ height: 1.1, distance: 24 })`; the horse adjusts its own strides to meet it.
 
+## Full Slew's circuits
+
+A circuit in `games/full-slew/track.js` is a list of pieces, driven in order. The last one, `home`, finds its own way back to the start:
+
+```js
+pieces: [
+  { go: 520, pads: [[0.8, 0]] },        // straight on, with a boost pad 80% of the way along
+  { turn: 75, radius: 420, bank: 34 },  // degrees to the right, metres, degrees of banking
+  { loop: 112, shift: 56 },             // a loop that leaves 56 m to the side, so it misses itself
+  { leap: 0.17 },                       // a ramp, a gap and a landing
+  { roll: 1, over: 700 },               // a corkscrew
+  { home: true },
+],
+```
+
+This describes the road only. Its colours are in `THEMES` in `paint.js`, under the same id. `node dev/tests/t-full-slew-rules.cjs` says if a circuit crosses itself, bends too tightly or cannot be driven. `node dev/covers/full-slew.cjs games/full-slew/cover.webp` photographs the menu cover.
+
 ## The rally car
 
 `games/rally/` is a car, eight kinds of ground, three roads and five kinds of weather. The driving doesn't depend on the picture: `surfaces.js`, `car.js`, `contact.js`, `stage.js` and `driver.js` have no page code.

@@ -182,6 +182,19 @@ WorkGames.games = [
     trending: true,
   },
   {
+    id: 'full-slew',
+    title: 'Full Slew',
+    cover: 'games/full-slew/cover.webp',
+    description:
+      'Race on a ribbon in the sky at around the speed of sound, mostly sideways. The cars run on ball wheels, so they can point one way and go another: slew through a bend to turn tighter and fill the boost, then spend it to break Mach 1. Two circuits with loops, corkscrews and gaps to fly over, against seven rivals or the clock. An early build.',
+    genre: 'arcade',
+    tags: ['Racing', 'Drifting', '3D', 'Early build'],
+    players: '1 Player',
+    playtime: '2–3 min a race',
+    controls: '← → or A D steer, hold Space in a bend to slew, X or J boost, ↓ brake, C camera, M sound, R start again, Esc pause. Or a gamepad',
+    isNew: true,
+  },
+  {
     id: 'rally',
     title: 'In Progress Rally Game',
     cover: 'games/rally/cover.svg',
