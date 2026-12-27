@@ -43,7 +43,7 @@
       el.innerHTML = `<svg viewBox="0 0 64 84" width="${size}" height="${Math.round((size * 84) / 64)}" aria-hidden="true"><path d="M24 40 16 80l9-6 6 8 4-38z" fill="${b}" stroke="#2b2320" stroke-width="2"/><path d="m40 40 8 40-9-6-6 8-3-38z" fill="${a}" stroke="#2b2320" stroke-width="2"/><g fill="${a}" stroke="#2b2320" stroke-width="2">${frill}</g><circle cx="32" cy="27" r="19" fill="${a}"/><circle cx="32" cy="27" r="13.5" fill="#f8eed8" stroke="#2b2320" stroke-width="2"/><text x="32" y="34" text-anchor="middle" font-family="Hoof Display, Georgia, serif" font-size="20" fill="#2b2320">${place}</text></svg>`;
       return el;
     }
-    const STATS = [['trust', 'Trust'], ['schooling', 'Schooling'], ['fitness', 'Fitness'], ['shine', 'Shine']];
+    const STATS = [['trust', 'Trust'], ['schooling', 'Schooling'], ['fitness', 'Fitness'], ['shine', 'Shine'], ['feet', 'Feet']];
     const pct = (v) => Math.round(v * 100);
     const stat = (name, v) => h('div', { class: 'hh-stat' }, h('span', {}, name), G.bar(v), h('b', {}, pct(v)));
     /** What a job did: the bars that moved, with how far. */
@@ -168,7 +168,7 @@
       go: (x, job) => G.begin('music', { level: Yard.gradeFor(x) }, job),
     };
     JOBS.chase = {
-      line: () => `${H.chaseFound(G)}. ${Yard.WORK.chase.line}`,
+      line: () => H.chaseFound(G),
       go: (x, job) => G.begin('chase', { seed: yard.seed + yard.day * 31 }, job),
     };
     JOBS.hack = {
@@ -191,6 +191,15 @@
     JOBS.groom = {
       line: (x) => (x.mud < 0.25 && x.shine > 0.6 ? 'Hardly a mark on it: this will not take long' : x.mud > 0.6 ? 'It has been rolling. Get the mud off' : Yard.WORK.groom.line),
       go: (x, job) => G.begin('groom', brushes(x), job),
+    };
+    const combs = (x) => ({ horse: { ...x, age: Yard.ageOf(x, yard.day), coat: coat(x) }, seed: x.seed * 13 + yard.day });
+    JOBS.mane = {
+      line: (x) => (x.tangle < 0.12 ? 'Hardly a knot in it' : x.tangle > 0.7 ? 'Burrs, hay and half a hedge' : Yard.WORK.mane.line),
+      go: (x, job) => G.begin('mane', combs(x), job),
+    };
+    JOBS.farrier = {
+      line: (x) => (x.feet < 0.3 ? 'Its shoes are worn thin' : Yard.WORK.farrier.line),
+      go: (x, job) => G.begin('farrier', { ...combs(x), foot: (x.shod || 0) % 4 }, job),
     };
     JOBS.trust = {
       line: (x) => (x.learnt >= 4 ? 'It follows you anywhere. Lead it a little further' : `Next: ${H.Trust.STAGES[H.Trust.aimOf(x)].name}`),
@@ -216,7 +225,7 @@
         leave: { label: 'Back to the yard', go: () => open(x.id) },
         done(result) {
           if (id === 'trust') x.learnt = Math.max(x.learnt || 0, result.reached);
-          const did = id === 'groom' ? groomed(x, result) : Yard.train(x, id, result.quality, yard.day);
+          const did = id === 'groom' ? groomed(x, result) : Yard.train(x, id, result.quality, yard.day, result);
           yard.done.push({ horse: x.id, job: id });
           if (result.best) Object.assign(x.best, result.best);
           save();
@@ -361,8 +370,12 @@
         leave: { label: c.kind === 'turnout' ? 'Stop there' : 'Give up this class', go: () => finish(c.kind === 'jump' ? { faults: 99, time: 0 } : { score: c.kind === 'turnout' ? Yard.turnout(x) : 0 }) },
         done(result) {
           if (c.kind === 'turnout') {
-            groomed(x, result);
-            return { button: { label: 'Go before the judge', onClick: () => finish({ score: Yard.turnout(x) }) } };
+            if (c.now === 'mane') Yard.train(x, 'mane', result.quality, yard.day, result);
+            else groomed(x, result);
+            c.did = [...(c.did || []), c.now];
+            save();
+            const left = c.did.length < 2;
+            return { button: { label: left ? 'Back to the class' : 'Go before the judge', onClick: () => (left ? enter(s) : finish({ score: Yard.turnout(x) })) } };
           }
           if (result.best) Object.assign(x.best, result.best);
           return { button: { label: 'See the results', onClick: () => finish(c.kind === 'jump' ? { faults: result.faults, time: result.time } : { score: result.score }) } };
@@ -374,16 +387,20 @@
       };
       overlay.show({
         title: c.name,
-        text: `${s.name}, class ${s.at + 1} of ${s.classes.length}. ${c.kind === 'turnout' ? 'No riding: the judge wants a clean horse with a shine on it.' : 'You ride last.'}`,
+        text: `${s.name}, class ${s.at + 1} of ${s.classes.length}. ${c.kind === 'turnout' ? `No riding: the judge wants a clean horse with a shine on it and no knots. As it stands, ${x.name} would get ${Yard.turnout(x)}%.` : 'You ride last.'}`,
         content: h('div', { class: 'hh-sheet' }, table(so, s, (r) => scoreOf(c.kind, r)), h('p', { class: 'hh-beat' }, 'To win: ', h('b', {}, target))),
         buttons: [
-          { label: c.kind === 'turnout' ? `Groom ${x.name} first` : 'Ride', primary: true, onClick: go },
-          c.kind === 'turnout' ? { label: 'Go as you are', onClick: ride.leave.go } : { label: 'Miss this class', onClick: ride.leave.go },
+          ...(c.kind !== 'turnout'
+            ? [{ label: 'Ride', primary: true, onClick: go }]
+            : [['groom', `Groom ${x.name}`], ['mane', 'Comb mane and tail']]
+                .filter(([id]) => !(c.did || []).includes(id))
+                .map(([id, label], i) => ({ label, primary: !i, onClick: () => ((c.now = id), go()) }))),
+          c.kind === 'turnout' ? { label: c.did ? 'Go before the judge' : 'Go as you are', onClick: ride.leave.go } : { label: 'Miss this class', onClick: ride.leave.go },
         ],
       });
     }
     const CLASSES = {
-      turnout: (x, c, ride) => G.begin('groom', brushes(x), ride),
+      turnout: (x, c, ride) => (c.now === 'mane' ? G.begin('mane', combs(x), ride) : G.begin('groom', brushes(x), ride)),
       flat: (x, c, ride) => G.begin('ring', { grade: c.grade }, ride),
       music: (x, c, ride) => G.begin('music', { level: c.grade }, ride),
       jump: (x, c, ride) => G.begin('jump', { course: c.course }, ride),

@@ -110,7 +110,7 @@ const show = run('hock-turnout', async (page, { shot }) => {
   await button(page, 'Take Pewter');
   assert.strictEqual(await text(page, '.kit-title'), 'Best turned out');
   await shot('class');
-  await button(page, 'Groom Pewter first');
+  await button(page, 'Groom Pewter');
   await scrub(page);
   await page.keyboard.press('Digit2');
   await scrub(page, 2);
@@ -119,8 +119,20 @@ const show = run('hock-turnout', async (page, { shot }) => {
   await page.keyboard.press('Digit4');
   await page.evaluate(() => go(1.6));
   const x = await horse(page, 'pewter').catch(() => null);
+  // there is time for the mane too, and the class says what it is worth
+  await button(page, 'Back to the class');
+  const worth = async () => +(await text(page, '.kit-panel')).match(/would get (\d+)%/)[1];
+  const before = await worth();
+  assert.deepStrictEqual(await page.$$eval('.kit-panel button', (all) => all.map((b) => b.textContent)), ['Comb mane and tail', 'Go before the judge']);
+  await page.evaluate(() => ((G.prefs.seenMane = true), (G.page.yard.horses[1].tangle = 0.8)));
+  await button(page, 'Comb mane and tail');
+  await page.evaluate(() => (go(0.5), combOn(), go(0.5), G.mode === 'ride' && G.play.turn('tail'), go(0.8), combOn(), go(1.6)));
+  assert(await page.evaluate(() => G.page.yard.horses[1].tangle < 0.1), 'the knots are out');
+  await shot('combed');
   await button(page, 'Go before the judge');
   assert(/place/.test(await text(page, '.kit-title')));
+  const mine = +(await text(page, '.is-me')).match(/(\d+)%/)[1];
+  assert(mine > before, `and the judge sees it: ${mine} against ${before}`);
   await page.evaluate(() => look());
   await shot('placed');
   assert(await page.evaluate(() => G.page.yard.horses[1].mud < 0.4), JSON.stringify(x));

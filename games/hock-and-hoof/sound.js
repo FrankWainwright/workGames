@@ -78,6 +78,35 @@
       const t = audio.currentTime;
       noise(t, 0.09 + 0.05 * Math.random(), (hard ? 900 : 2300) + 260 * Math.min(4, speed), 0.6, (hard ? 0.09 : 0.05) * Math.min(1, 0.4 + speed * 0.25));
     };
+    /** A hammer on hot iron on an anvil. soft: how hot it is; 0 is the bare anvil. */
+    me.anvil = (soft) => {
+      if (!ready()) return;
+      const t = audio.currentTime;
+      const f = 1250 - 260 * soft;
+      for (const [k, g, len] of [[1, 0.1, 0.5], [2.76, 0.05, 0.3], [5.4, 0.025, 0.16]]) tone(t, len * (1.2 - 0.7 * soft), f * k, f * k * 0.998, g * (1 - 0.4 * soft), 'sine');
+      noise(t, 0.05, 1800, 0.8, 0.2);
+      tone(t, 0.07, 190, 90, 0.35 * (0.4 + soft));
+    };
+    /** Bellows, and the shoe going into the coals. */
+    me.fire = () => {
+      if (!ready()) return;
+      const t = audio.currentTime;
+      noise(t, 0.9, 420, 0.6, 0.16);
+      noise(t + 0.7, 0.7, 520, 0.6, 0.14);
+      for (let i = 0; i < 6; i++) noise(t + 0.2 + Math.random() * 1.1, 0.02, 3200, 1.5, 0.12);
+    };
+    /** A tap on a nail: higher as it goes home. deep: 0 to 1, or -1 when it bends. */
+    me.nail = (deep) => {
+      if (!ready()) return;
+      const t = audio.currentTime;
+      if (deep < 0) {
+        tone(t, 0.14, 420, 250, 0.16, 'triangle');
+        noise(t, 0.05, 900, 1, 0.16);
+        return;
+      }
+      tone(t, 0.07, 620 + 520 * deep, 560 + 500 * deep, 0.17, 'triangle');
+      noise(t, 0.04, 1500 + 900 * deep, 1.2, 0.2);
+    };
     /** A horse letting its breath go. */
     me.sigh = () => {
       if (!ready()) return;

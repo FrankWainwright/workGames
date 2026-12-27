@@ -5,6 +5,7 @@
 //   ring.js   the letters, the figures, the tests and the marks    course.js  fences, courses and jumping them
 //   ride.js   what the player asks for, and how a horse answers    yard.js    days, jobs, growing older, shows
 //   trail.js  the ground, the path and what lies along it         groom.js   mud, brushes and what a horse thinks of them
+//   comb.js   knots in a mane and a tail, and getting them out    farrier.js shoeing a foot
 //   family.js pairs, foals, visiting stallions, the coat book    trust.js   how a foal feels about her
 //   design.js courses the player lays out                          music.js   tunes, and riding to them on the beat
 // and these only draw:
@@ -38,7 +39,7 @@ WorkGames.registerGame('hock-and-hoof', {
     root.append(wait);
     await kit.script('games/_shared/vendor/three.min.js');
     for (const f of ['mesh', 'rig', 'moves', 'coats', 'face', 'paint', 'land']) await kit.script(`games/_shared/horse/${f}.js`);
-    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'trail', 'chase', 'groom', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-groom', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'design-page']) await kit.script(`${base}${f}.js`);
+    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'trail', 'chase', 'groom', 'comb', 'farrier', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-groom', 'play-mane', 'play-farrier', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'design-page']) await kit.script(`${base}${f}.js`);
     await Promise.all(['400 40px "Hoof Display"', '500 16px "Hoof Text"', '800 16px "Hoof Text"'].map((f) => document.fonts.load(f))).catch(() => {});
     if (signal.aborted) return undefined;
     const H = window.HockAndHoof;
@@ -227,7 +228,7 @@ WorkGames.registerGame('hock-and-hoof', {
       }
       return restart(options);
     }
-    const FIRST = { ring: 'seen', jump: 'seenJump', hack: 'seenHack', chase: 'seenChase', groom: 'seenGroom', trust: 'seenTrust', music: 'seenMusic' };
+    const FIRST = { ring: 'seen', jump: 'seenJump', hack: 'seenHack', chase: 'seenChase', groom: 'seenGroom', mane: 'seenMane', farrier: 'seenFarrier', trust: 'seenTrust', music: 'seenMusic' };
     function restart(options) {
       jumps.set(null);
       view.arena.setTest(null);
@@ -372,8 +373,8 @@ WorkGames.registerGame('hock-and-hoof', {
       camera: () => ({ label: 'Camera', choices: H.CAMERAS.map((c) => ({ value: c, label: words[c] })), after: () => ((view.camera = prefs.camera), (view.cut = true)) }),
       sound: () => ({ label: 'Sound', choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }], after: () => (sound.on = prefs.sound === 'on') }),
       picture: () => ({ label: 'Picture', choices: [{ value: 'auto', label: 'Auto' }, { value: 'sharp', label: 'Sharp' }, { value: 'fast', label: 'Fast' }], after: () => ((prefs.scale = 1), fit()) }),
-      help: () => ({ label: (mode === 'menu' ? prefs.what === 'trust' || prefs.what === 'chase' : play && (play.hands || play.chart)) ? 'Hints' : 'Help with the line', choices: [{ value: 'lots', label: 'A lot' }, { value: 'some', label: 'A little' }, { value: 'none', label: 'None' }] }),
-      what: () => ({ label: 'What', choices: [{ value: 'test', label: 'Schooling' }, { value: 'jump', label: 'Jumping' }, { value: 'chase', label: 'The Chase' }, { value: 'hack', label: 'Trails' }, { value: 'trust', label: 'Foal' }, { value: 'music', label: 'Music' }] }),
+      help: () => ({ label: (mode === 'menu' ? ['trust', 'chase', 'groom', 'mane', 'farrier'].includes(prefs.what) : play && (play.hands || play.chart)) ? 'Hints' : 'Help with the line', choices: [{ value: 'lots', label: 'A lot' }, { value: 'some', label: 'A little' }, { value: 'none', label: 'None' }] }),
+      what: () => ({ label: 'What', choices: [{ value: 'test', label: 'Schooling' }, { value: 'jump', label: 'Jumping' }, { value: 'chase', label: 'The Chase' }, { value: 'hack', label: 'Trails' }, { value: 'music', label: 'Music' }, { value: 'groom', label: 'Grooming' }, { value: 'mane', label: 'Mane' }, { value: 'farrier', label: 'Farrier' }, { value: 'trust', label: 'Foal' }] }),
       tune: () => ({ label: 'Tune', choices: Object.keys(H.Music.LEVELS).map((n) => ({ value: +n, label: H.Music.LEVELS[n].name })) }),
       trail: () => ({ label: 'Trail', choices: Object.keys(H.TRAILS).map((id) => ({ value: id, label: H.TRAILS[id].short })) }),
       grade: () => ({ label: 'Test', choices: Object.keys(H.GRADES).map((g) => ({ value: +g, label: H.GRADES[g].name })) }),
@@ -438,11 +439,39 @@ WorkGames.registerGame('hock-and-hoof', {
         ],
       });
     }
+    /** Practice with brush, comb or hammer. The horse is as dirty and as knotted as they come, whatever it is like at home. */
+    const BY_HAND = {
+      groom: ['Pick up a brush', 'Every horse here has just been rolling. Get the mud off with the rubber curry comb, then bring up a shine with the soft brush.'],
+      mane: ['Pick up the comb', 'Burrs, hay and knots, in the mane and the tail. Start at the tips and work up: pull from the top and it hurts.'],
+      farrier: ['Put on the apron', 'The farrier has done three feet and leaves you the fourth: clean it, rasp it level, shape a hot shoe on the anvil and nail it on.'],
+    };
+    function handsPractice(id) {
+      const [label, line] = BY_HAND[id];
+      const grown = H.Yard.inStalls(page.yard).filter((x) => H.Yard.ageOf(x, page.yard.day) >= 3);
+      const mounts = h('select', { 'aria-label': 'Horse', onchange: (e) => ((prefs.horse = e.target.value), savePrefs(), stand()) }, grown.map((x) => h('option', { value: x.id }, x.name)));
+      const me = () => grown.find((x) => x.id === prefs.horse) || grown[0];
+      mounts.value = me().id;
+      const start = () => {
+        const n = 1 + kit.randInt(1e6);
+        begin(id, { horse: { ...me(), age: H.Yard.ageOf(me(), page.yard.day), mud: 0.65, shine: 0.2, tangle: 0.75, coat: null }, seed: n, foot: n % 4 });
+      };
+      overlay.show({
+        title: 'Practice',
+        content: h('div', {}, h('div', { class: 'hh-tabs is-many' }, settings.tabs('what', practice)), h('label', { class: 'hh-pick' }, 'Horse', mounts), h('p', { class: 'kit-text' }, line)),
+        options: settings(['help']),
+        buttons: [
+          { label, primary: true, onClick: start },
+          { label: 'How it works', onClick: () => how(null, id, practice) },
+          { label: 'Back', onClick: () => (page.started ? page.open() : menu()) },
+        ],
+      });
+    }
     /** Any ride, any time. It changes nothing in the yard but the bests. */
     function practice() {
       job = null;
       if (mode !== 'menu' || G.scene !== 'ring') stand();
       if (prefs.what === 'trust') return foalPractice();
+      if (BY_HAND[prefs.what]) return handsPractice(prefs.what);
       const jumping = prefs.what === 'jump';
       const outside = prefs.what === 'hack';
       const roam = prefs.what === 'chase';
@@ -538,6 +567,21 @@ WorkGames.registerGame('hock-and-hoof', {
             h('p', {}, touch ? 'Rub with a finger.' : 'Hold the mouse button and rub.'),
             h('p', {}, 'A horse talks with its ears. When they go soft and its eyes close, the brush is near a place it loves. When they go flat back, stop that. Find two places it loves: one is always the same, the other is new every day.'),
           ]
+        : id === 'farrier'
+        ? [
+            h('p', {}, 'The farrier has done three feet, and leaves you the fourth. There are four jobs, and each is a knack of its own.'),
+            row(['1'], 'Clean it. Scrape the mud out from the heel towards the toe, but keep off the soft grey wedge'),
+            row(['2'], 'Rasp it. Rub away the blue: it marks what is too high'),
+            row(['3'], 'Shape the shoe. A hammer blow from outside bends it in, one from inside bends it out, and everything behind that place goes with it. So start near the toe. When it goes dark it is cold: put it back in the fire'),
+            row(['4'], 'Nail it on. Hit each nail when it stands straight, three times'),
+          ]
+        : id === 'mane'
+        ? [
+            row(['1', '2'], 'The mane, and the tail'),
+            h('p', {}, `${touch ? 'Put a finger' : 'Hold the mouse button'} on a lock of hair and draw the comb down it, towards the tips.`),
+            h('p', {}, 'The comb stops at a knot. Keep pulling, and a ring fills: the fuller it is, the faster the knot comes out. If it fills right up, that hurts, and you have to start again.'),
+            h('p', {}, 'Start with the lowest knot in a lock. A knot with another one under it hardly moves, and it hurts much sooner. When a lock has no knots left, give it a long stroke from top to bottom.'),
+          ]
         : id === 'chase'
         ? [
             ...common,
@@ -574,7 +618,7 @@ WorkGames.registerGame('hock-and-hoof', {
             h('p', {}, 'A horse needs a moment to answer, a green one longer, so ask a little early. W, A, S and D work as well.'),
           ];
       overlay.show({
-        title: jumping ? 'How to jump' : id === 'hack' ? 'Riding out' : id === 'chase' ? 'The Chase' : id === 'groom' ? 'Grooming' : id === 'trust' ? 'Making friends' : id === 'music' ? 'Riding to music' : 'How to ride',
+        title: jumping ? 'How to jump' : id === 'hack' ? 'Riding out' : id === 'chase' ? 'The Chase' : id === 'groom' ? 'Grooming' : id === 'mane' ? 'Mane and tail' : id === 'farrier' ? 'The farrier' : id === 'trust' ? 'Making friends' : id === 'music' ? 'Riding to music' : 'How to ride',
         options: id === 'music' && prefs.sound === 'off' ? settings(['sound']) : undefined,
         content: h('dl', { class: 'hh-keys' }, content),
         buttons: [

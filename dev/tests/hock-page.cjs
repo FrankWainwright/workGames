@@ -132,6 +132,86 @@ const open = async (page) => {
       if (held) send('keyup', held);
       return left() <= near ? t : -1;
     };
+    /** Comb the locks that can be seen, as a careful hand would. Returns the seconds it took. */
+    window.combOn = (firm = 0.75) => {
+      const { play } = G;
+      const { c } = play;
+      let t = 0;
+      const tick = (n = 1) => {
+        for (let i = 0; i < n; i++) (G.step(1 / 60, false), (t += 1 / 60));
+      };
+      for (const lock of c.locks.filter((l) => l.part === play.part)) for (let tries = 0; tries < 12 && !c.done(lock) && G.mode === 'ride'; tries++) {
+        const low = c.lowest(lock);
+        const from = low ? Math.max(0.03, low.at - 0.1) : 0.03;
+        const [x, y] = play.spot(lock, from);
+        play.pointer('move', x, y);
+        tick(12);
+        play.pointer('down', x, y);
+        if (!c.hold || c.hold.lock !== lock) {
+          play.pointer('up', x, y); // its neighbour lies over it here
+          const n = play.spot(lock, Math.min(0.95, from + 0.03 * tries));
+          play.pointer('down', ...n);
+        }
+        const [a, b] = [play.spot(lock, 0), play.spot(lock, 1)];
+        for (let k = 0; k < 1.1 && c.hold && t < 200; ) {
+          if (c.strain < firm) k += c.hold.knot ? 0.004 : 0.022;
+          play.pointer('move', x + (b[0] - a[0]) * k, y + (b[1] - a[1]) * k);
+          tick();
+        }
+        play.pointer('up', 0, 0);
+        tick(4);
+      }
+      return t;
+    };
+    /** Shoe the foot with the mouse: every job of the four. Returns the seconds each took. */
+    window.shoeOn = (upTo = 'done') => {
+      const { play } = G;
+      const { s } = play;
+      const { HEEL, SHOE, MM, RIM, STRAIGHT } = G.H.shoeing;
+      const secs = {};
+      const tick = (n = 1) => {
+        for (let i = 0; i < n && G.mode === 'ride'; i++) (G.step(1 / 60, false), (secs[s.stage] = (secs[s.stage] || 0) + 1 / 60));
+      };
+      const drag = (points) => {
+        play.pointer('move', ...play.spot(points[0]));
+        play.pointer('down', ...play.spot(points[0]));
+        tick();
+        for (let i = 1; i < points.length; i++) for (let k = 1; k <= 8; k++) {
+          play.pointer('move', ...play.spot([0, 1].map((a) => points[i - 1][a] + (points[i][a] - points[i - 1][a]) * (k / 8))));
+          tick();
+        }
+        play.pointer('up', 0, 0);
+        tick(6);
+      };
+      const click = (p) => {
+        play.pointer('move', ...play.spot(p));
+        play.pointer('down', ...play.spot(p));
+        play.pointer('up', ...play.spot(p));
+      };
+      for (let guard = 0; guard < 900 && G.mode === 'ride' && s.stage !== upTo && s.stage !== 'done'; guard++) {
+        const now = s.stage;
+        if (s.ready() || s.away) tick(20);
+        else if (now === 'pick') {
+          const c = s.clods.find((q) => q.left > 0);
+          drag([[c.x, c.y - 0.18], [c.x, c.y + 0.18]]);
+        } else if (now === 'trim') {
+          const u = (s.rim.indexOf(Math.max(...s.rim)) / (RIM - 1)) * 2 - 1;
+          const at = (v) => s.outline(Math.max(-1, Math.min(1, v))).map((q) => q * 0.95);
+          drag([at(u - 0.05), at(u + 0.05), at(u - 0.05)]);
+        } else if (now === 'fit') {
+          if (s.heat < 0.3) (play.key('Digit1'), tick(100));
+          const a = s.advice();
+          const r = Math.hypot(...s.outline(a.u)) + s.bend(a.u) / MM - SHOE / 2 + (a.from === 'outside' ? 0.13 : -0.13);
+          click([Math.sin(a.u * HEEL) * r, Math.cos(a.u * HEEL) * r]);
+          tick(30);
+        } else {
+          for (let k = 0; k < 400 && Math.abs(s.lean()) > STRAIGHT * 0.6; k++) tick();
+          click([0, 0]);
+          tick(20);
+        }
+      }
+      return secs;
+    };
     /** How many colours the picture has: 1 is an empty canvas. */
     window.colours = () => {
       look();
