@@ -600,6 +600,19 @@ Id `rally`, in the library as In Progress Rally Game. The owner asked for the dr
 - [ ] A name
 - [ ] The rest of a game: more stages, rivals' times or a championship, a co-driver's voice, damage
 
+## Full Slew (working title)
+
+Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer: over-the-top speed and drifty physics, the base first. It is an original take on both: no names, cars, tracks or art from either.
+
+- [x] The base: cars on ball wheels that slew through bends, a boost filled by slewing, Mach 1, two circuits with loops, corkscrews and leaps, seven rivals at three levels or none, three cameras, a gamepad, sound, best times
+- [x] Slewing has to pay. At first a driver who never did it kept up by leaning on the rails; now rails cost speed, and there is less grip without slewing
+- [ ] The owner's verdict on the feel. The numbers were set with scripted hands on the keys (`dev/tests/full-slew-driver.cjs`); nobody has driven it by hand yet
+- [ ] How fast it runs on the office PC. It has only run without a graphics chip, where speed says nothing. It lowers its own resolution when it is slow, and Graphics has a Low
+- [ ] Hard may be too hard: the scripted good driver finishes about 7th of 8 on it
+- [ ] The sound by ear. Nobody has listened to it
+- [ ] A real gamepad. Only a simulated one has been tried
+- [ ] The owner's choices for what comes next: fighting with the cars, a championship or single races, music, more circuits, a ghost of the best lap, touch controls, and a name
+
 ## New games
 
 - [x] Lemmings-style: Trundlers
@@ -613,6 +626,7 @@ Id `rally`, in the library as In Progress Rally Game. The owner asked for the dr
 - [x] Retro first-person shooter: Blackseam (an original deep-mine horror shooter in WebGL: eight levels with puzzles, six weapons and a boss)
 - [x] Crowd lane battler: Copy That (scripts run through a fork that copies them, against bugs and famous malware; a roguelite with permanent upgrades)
 - [ ] Rally driving: Rally (the driving base is in; see above)
+- [ ] High-speed drift racing in the sky: Full Slew (the base is in; see above)
 - [ ] Tower defence: maze-building on an open field, where your towers make the path
 - [ ] Deckbuilder roguelike in the style of Slay the Spire: a branching map, card rewards and relics
 - [ ] Peggle-style: aim, bounce through pegs, clear the orange ones
