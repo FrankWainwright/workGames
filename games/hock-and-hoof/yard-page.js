@@ -143,7 +143,7 @@
       const caller = H.Family.free(yard) && page.empty && page.empty(); // somebody who would like the empty one
       for (let i = list.length; i < Yard.stalls(yard); i++) {
         if (caller && i === list.length) box.append(h('button', { type: 'button', class: 'hh-stall is-new', onclick: caller.go }, `Meet ${caller.name}`));
-        else box.append(h('span', { class: 'hh-stall is-empty' }, 'Empty'));
+        else box.append(h('button', { type: 'button', class: 'hh-stall is-empty', onclick: () => page.adoption() }, 'Adopt'));
       }
       const out = inField();
       return [box, out.length > 0 && h('div', { class: 'hh-stalls is-field', role: 'group', 'aria-label': 'In the field' }, out.map((x) => put(x, 'out')))];
@@ -273,6 +273,7 @@
         if (able) buttons.push({ label: `Take ${who.name}`, primary: true, onClick: () => goShow(level) });
         buttons.push({ label: 'Skip the show', onClick: () => night() });
       } else buttons.push({ label: Yard.left(yard) ? 'End the day early' : 'End the day', primary: !Yard.left(yard), onClick: () => night() });
+      if (!show) buttons.push({ label: 'Adopt', onClick: () => page.adoption() });
       buttons.push({ label: 'More', onClick: more });
       overlay.show({
         content: h(
@@ -507,7 +508,7 @@
       set who(x) { who = x; },
       get extra() { return extra; },
       set extra(x) { extra = x; },
-      get started() { return yard.day > 1 || yard.done.length > 0; },
+      get started() { return yard.day > 1 || yard.done.length > 0 || (yard.adopted || []).length > 0; },
       hide: () => (strip.hidden = true),
       bestOf,
     };

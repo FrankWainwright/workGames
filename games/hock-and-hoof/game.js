@@ -13,7 +13,8 @@
 //   country.js the land round a trail
 //   plan.js   the ring on paper           sound.js  hoofbeats   shapes.js  boxes and shade
 // yard-page.js is the yard on screen: choosing a horse and a job, shows, prizes. family-page.js adds breeding, foals and
-// the coat book to it, with small pictures of coats drawn on the outline in silhouette.js.
+// the coat book to it, with small pictures of coats drawn on the outline in silhouette.js, and adopt-page.js the horses
+// that wait for a home (adopt.js has the rules).
 // The horse herself is games/_shared/horse/. The plan for the rest of the game is in ROADMAP.md.
 //
 // A play is made by HockAndHoof.PLAYS[id](G) and has:
@@ -39,7 +40,7 @@ WorkGames.registerGame('hock-and-hoof', {
     root.append(wait);
     await kit.script('games/_shared/vendor/three.min.js');
     for (const f of ['mesh', 'rig', 'moves', 'coats', 'face', 'paint', 'land']) await kit.script(`games/_shared/horse/${f}.js`);
-    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'trail', 'chase', 'groom', 'comb', 'farrier', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-groom', 'play-mane', 'play-farrier', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'design-page']) await kit.script(`${base}${f}.js`);
+    for (const f of ['ring', 'ride', 'course', 'design', 'yard', 'family', 'adopt', 'trail', 'chase', 'groom', 'comb', 'farrier', 'trust', 'music', 'shapes', 'arena', 'barn', 'props', 'country', 'woods', 'landmarks', 'wild', 'jumps', 'view', 'plan', 'sound', 'play-ring', 'play-jump', 'play-hack', 'play-chase', 'play-groom', 'play-mane', 'play-farrier', 'play-trust', 'play-music', 'silhouette', 'yard-page', 'family-page', 'adopt-page', 'design-page']) await kit.script(`${base}${f}.js`);
     await Promise.all(['400 40px "Hoof Display"', '500 16px "Hoof Text"', '800 16px "Hoof Text"'].map((f) => document.fonts.load(f))).catch(() => {});
     if (signal.aborted) return undefined;
     const H = window.HockAndHoof;
@@ -813,6 +814,7 @@ WorkGames.registerGame('hock-and-hoof', {
     sound.on = prefs.sound === 'on';
     page = H.YardPage(G);
     H.FamilyPage(G, page);
+    H.AdoptPage(G, page);
     G.board = H.DesignPage(G);
     stand();
     fit();

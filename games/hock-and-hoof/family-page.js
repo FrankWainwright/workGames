@@ -117,7 +117,11 @@
         page.save();
         page.open(foal.id);
       };
-      name.addEventListener('keydown', (e) => e.key === 'Enter' && keep());
+      name.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); // or the same press works the next panel's button too
+        keep();
+      });
       const pg = Coats.page(foal.genes);
       const first = yard.book[pg] && yard.book[pg].id === foal.id;
       overlay.show({
