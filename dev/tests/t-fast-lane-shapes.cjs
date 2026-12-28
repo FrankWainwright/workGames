@@ -1,6 +1,6 @@
 // The cockpit of Fast Lane in windows of every shape: ultrawide, 4:3, tablets and phones both ways up, every ride, both
 // looks. The dash has to leave the road in view, the mirror has to be on screen, and nothing may lie over the mirror or
-// the speed. One picture of each is saved in shots/. The other cameras are checked for the same, without mirror and dash.
+// the speed. The bonnet may not hide the road. One picture of each is saved in shots/. The other cameras are checked for the same, without mirror and dash.
 //   node dev/tests/t-fast-lane-shapes.cjs [comic|classic]
 const { run, sleep } = require('./harness.cjs');
 
@@ -44,6 +44,13 @@ const measure = (view) => {
   if (!inside) return wrong;
   const dash = parseFloat($('.fl').style.getPropertyValue('--fl-dash')) / H;
   if (!(dash > 0.1 && dash < 0.47)) wrong.push(`the dash takes ${Math.round(dash * 100)}% of the height`);
+  // What stands on the bonnet must not hide the road: how far ahead is the first of it that shows? The camera looks
+  // along the road, 0.3 m down over 40 m.
+  const parts = [...document.querySelectorAll('[data-part="bonnet"] *')].map((el) => el.getBoundingClientRect()).filter((r) => r.height);
+  const top = Math.min(H - dash * H, ...parts.map((r) => r.top));
+  const down = Math.atan(((top - H / 2) / (H / 2)) * Math.tan((F.camera.fov * Math.PI) / 360)) + Math.atan(0.3 / 40) - (F.cams.cockpit.tilt * Math.PI) / 180;
+  const first = down > 0 ? F.cams.cockpit.height / Math.tan(down) : Infinity;
+  if (first > 18) wrong.push(`the road shows only from ${first.toFixed(0)} m ahead`);
   // Three lanes have to be in view, and the sides must not be torn apart.
   const cam = F.camera;
   const across = (2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) * 180) / Math.PI;

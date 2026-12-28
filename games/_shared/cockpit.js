@@ -91,16 +91,14 @@
     function bonnet() {
       if (muscle)
         return (
-          // Long and flat, with the blower standing in the way.
+          // Long and flat, with a scoop that stays low: the far end of the road is right over it.
           p('paint', 'M-520 574C-470 520 -240 502 0 500C240 502 470 520 520 574Z') +
           p('paint-hi n', 'M-452 542C-340 520 -200 512 -110 511L-130 520C-230 522 -340 532 -430 550Z') +
           both('stripe n', 'M-94 501L-34 500L-46 574L-128 574Z') +
           both('l3', 'M-216 505C-238 528 -252 548 -262 572') +
-          p('top', 'M-112 520L112 520L128 562L-128 562Z') +
-          p('met', 'M-86 484L86 484L98 526L-98 526Z') +
-          p('l3', 'M-88 496H88M-92 508H92') +
-          p('a', 'M-96 446C-96 436 -88 432 -76 432L76 432C88 432 96 436 96 446L104 486L-104 486Z') +
-          [-58, 0, 58].map((x) => p('ink', `M${x - 22} 446L${x + 22} 446L${x + 24} 476L${x - 24} 476Z`) + p('met n', `M${x - 20} 458L${x + 20} 458L${x + 20} 463L${x - 20} 463Z`)).join('')
+          p('a', 'M-152 552L-134 506C-130 496 -120 492 -106 492L106 492C120 492 130 496 134 506L152 552Z') +
+          [-76, 0, 76].map((x) => p('ink', `M${x - 30} 504L${x + 30} 504L${x + 32} 522L${x - 32} 522Z`) + p('met n', `M${x - 28} 511L${x + 28} 511L${x + 29} 515L${x - 29} 515Z`)).join('') +
+          p('l3', 'M-138 530H138')
         );
       if (micro)
         return (
@@ -510,8 +508,8 @@
       const art = bike
         ? bikeArt()
         : race
-        ? wingMirrors() + glare() + bonnet() + raceDash() + pillars() + raceDoors() + tube(-726, 60, -470, 640, 38) + tube(726, 60, 470, 640, 38) + raceRoof() + raceBinnacle() + raceStack()
-        : wingMirrors() + glare() + bonnet() + streetDash() + pillars() + streetDoors() + streetRoof() + binnacle() + seats() + streetStack();
+        ? wingMirrors() + glare() + `<g data-part="bonnet">${bonnet()}</g>` + raceDash() + pillars() + raceDoors() + tube(-726, 60, -470, 640, 38) + tube(726, 60, 470, 640, 38) + raceRoof() + raceBinnacle() + raceStack()
+        : wingMirrors() + glare() + `<g data-part="bonnet">${bonnet()}</g>` + streetDash() + pillars() + streetDoors() + streetRoof() + binnacle() + seats() + streetStack();
       const side = flip < 0 && !bike ? `<g transform="translate(${f1(W)} 0) scale(-1 1)">${art}</g>` : art;
       const words = race ? `<text class="strip" x="${f1(X(-205))}" y="71" transform="rotate(-2 ${f1(X(-205))} 71)">APEX</text><text class="strip" x="${f1(X(205))}" y="71" transform="rotate(2 ${f1(X(205))} 71)">CIRCUIT</text>` : bike ? '' : `<text class="radio" x="${f1(X(0) + flip * (10 + 70 * Math.max(0, 1 - kx)))}" y="${f1(Y(682) + 1)}" data-radio></text>`;
       return `<svg viewBox="0 0 ${f1(W)} ${f1(H)}" preserveAspectRatio="none"><defs>
@@ -564,7 +562,7 @@
       place(gauges, WX, bike ? 728 : race ? 652 : 570 + 90 * kr, 320, 190, 160, 90);
       if (bike) place(wheel, 0, 836, 2 * R, 2 * R, R, R, barScale());
       else place(wheel, WX, (race ? 562 : 542) + 210 * kr, 2 * R, 2 * R, R, R);
-      if (race || muscle) place(lever, 0, 872, 120, 210, 60, 190);
+      if (race || muscle) place(lever, 0, muscle ? 932 : 872, 120, 210, 60, 190); // the muscle car's has a radio over it
       else place(lever, -14, 912, 120, 150, 60, 130);
       place(charm, 0, 190 * km, 100, 130, 50, 0, km);
       if (!race) {
