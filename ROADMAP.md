@@ -626,7 +626,8 @@ Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer:
 - [x] A main menu: cups, a single race, practice, a Grand Prix, settings. Eight cups of three races; a podium opens the next cup and wins open the four new cars, as the owner chose. Qualifying is one flying lap: always in a Grand Prix, optional in a cup, where you start last without it
 - [x] The four extras the owner picked: a ghost of the best lap in Practice, slams (swing the tail into a rival), circuits backwards, and music (a tune for every circuit, made in code, which builds up with speed and boost)
 - [ ] The owner's verdict on the cups: how hard they are, and how soon they open things. Set with scripted hands on the keys (`dev/tests/full-slew-driver.cjs`)
-- [ ] Space now only spins the car in the air. It could be the boost
+- [x] Which key boosts: the owner wanted to choose, so every key can be changed (Settings or the pause menu, Change keys). Two keys an action; boost and spin may share one. The usual keys are as they were: X or J boosts, Space spins in the air
+- [ ] Changing the buttons of a gamepad. They are fixed
 - [ ] The owner's verdict on the new look
 - [ ] How fast it runs on the office PC. It has only run without a graphics chip, where speed says little; there the new look takes three to four times as long to draw as the first one. It lowers its own resolution when it is slow, and Graphics has a Low
 - [x] Hard was uneven, much easier on Infall. On the eight circuits the scripted good driver now finishes between 3rd and 6th of 8 on Hard

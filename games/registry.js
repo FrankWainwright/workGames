@@ -191,7 +191,7 @@ WorkGames.games = [
     tags: ['Racing', 'Drifting', '3D', 'Early build'],
     players: '1 Player',
     playtime: '2–3 min a race, 6–8 min a cup',
-    controls: '← → or A D steer (hold a turn to slew), X or J boost, ↓ brake, Space spin in the air, C camera, M sound, R start again (Just race and Practice), Esc pause. Or a gamepad',
+    controls: '← → or A D steer (hold a turn to slew), X or J boost, ↓ brake, Space spin in the air, C camera, M sound, R start again (Just race and Practice), Esc pause. All keys can be changed in Settings. Or a gamepad',
     isNew: true,
   },
   {
