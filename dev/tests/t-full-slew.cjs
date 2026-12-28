@@ -91,6 +91,34 @@ const open = async (page) => {
   await page.evaluate(() => (location.hash = '#/play/full-slew'));
   await page.waitForFunction(() => window.__fullSlew && document.querySelector('.kit-overlay:not([hidden])'), null, { timeout: 40000 });
 };
+/** How far from the middle of the road any corner of the car gets when it slews right beside a rail, at any angle. */
+const throughTheRail = (page) =>
+  page.evaluate(() => {
+    const { view, race, track } = window.__fullSlew;
+    const car = race.cars[0];
+    const kept = { ...car };
+    const rig = view.rigs[0];
+    const render = view.renderer.render;
+    view.renderer.render = () => {};
+    const p = track.at(car.s, {});
+    const points = rig.body.geometry.attributes.position;
+    const v = rig.at.clone();
+    let widest = 0;
+    for (const x of [-13.8, 13.8]) {
+      for (let a = -75; a <= 75; a += 15) {
+        Object.assign(car, { x, dir: 0, nose: (a * Math.PI) / 180, h: 0, air: false, down: 0, side: Math.sign(a) });
+        for (let i = 0; i < 3; i++) view.frame(1 / 60, race, { car, camera: 'chase' });
+        rig.group.updateMatrixWorld(true);
+        for (let i = 0; i < points.count; i++) {
+          v.fromBufferAttribute(points, i).applyMatrix4(rig.body.matrixWorld);
+          widest = Math.max(widest, Math.abs((v.x - p.x) * p.r[0] + (v.y - p.y) * p.r[1] + (v.z - p.z) * p.r[2]));
+        }
+      }
+    }
+    view.renderer.render = render;
+    Object.assign(car, kept);
+    return { widest, half: track.half, corners: points.count };
+  });
 const state = (page) => page.evaluate(() => ({ mode: window.__fullSlew.mode, id: window.__fullSlew.track.id, cars: window.__fullSlew.race.cars.length, prefs: { ...window.__fullSlew.prefs } }));
 
 run('full-slew', async (page, { shot }) => {
@@ -114,11 +142,10 @@ run('full-slew', async (page, { shot }) => {
   await page.keyboard.press('Enter');
   assert.strictEqual((await state(page)).mode, 'race', 'Enter starts the race');
   await page.waitForFunction(() => window.__fullSlew.race.cars[0].v > 40, null, { timeout: 40000 });
+  // Steering alone brings the back out: no other key is down.
   await page.keyboard.down('ArrowRight');
-  await page.keyboard.down('Space');
   await page.evaluate(() => (window.__fullSlew.race.cars[0].v = 240));
   await page.waitForFunction(() => window.__fullSlew.race.cars[0].side === 1, null, { timeout: 15000 });
-  await page.keyboard.up('Space');
   await page.keyboard.up('ArrowRight');
   await page.waitForFunction(() => window.__fullSlew.race.cars[0].side === 0, null, { timeout: 15000 });
   await page.keyboard.down('KeyX');
@@ -146,18 +173,19 @@ run('full-slew', async (page, { shot }) => {
     const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
     window.__pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
     navigator.getGamepads = () => [window.__pad];
-    window.__pad.axes[0] = -0.9;
-    window.__pad.buttons[0].value = 1;
+    window.__pad.axes[0] = -1;
     const f = window.__fullSlew;
     f.loop.stop();
     const car = f.race.cars[0];
     Object.assign(car, { v: 240, x: 0, dir: 0, nose: 0, side: 0, stun: 0 });
-    for (let i = 0; i < 12; i++) f.frame(1 / 60);
+    for (let i = 0; i < 30; i++) {
+      Object.assign(car, { v: 240, x: 0, dir: 0 });
+      f.frame(1 / 60);
+    }
   });
-  assert.strictEqual(await page.evaluate(() => window.__fullSlew.race.cars[0].side), -1, 'stick left and A slews left');
+  assert.strictEqual(await page.evaluate(() => window.__fullSlew.race.cars[0].side), -1, 'the stick to the left slews left');
   await page.evaluate(() => {
     window.__pad.axes[0] = 0;
-    window.__pad.buttons[0].value = 0;
     window.__pad.buttons[9].value = 1;
     window.__fullSlew.frame(1 / 60);
   });
@@ -184,6 +212,8 @@ run('full-slew', async (page, { shot }) => {
     assert(hit.looked > 100000, `only ${hit.looked} corners of scenery on ${id}`);
     assert.strictEqual(hit.bad, 0, `${id}: scenery in the road: ${hit.first.join(' | ')}`);
     assert.strictEqual((await state(page)).id, id, 'the show behind the menu changes with the circuit');
+    const out = await throughTheRail(page);
+    assert(out.corners > 1000 && out.widest < out.half, `${id}, ${car}: slewing beside a rail it reaches ${out.widest.toFixed(2)} m from the middle, and the rail stands at ${out.half}`);
     await page.locator('.kit-panel .btn', { hasText: /^Race$/ }).click();
     for (const [i, camera] of ['chase', 'low', 'nose'].entries()) {
       await page.evaluate((camera) => (window.__fullSlew.prefs.camera = camera), camera);

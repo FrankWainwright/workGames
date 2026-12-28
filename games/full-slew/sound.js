@@ -129,8 +129,8 @@
         to(p.wind.frequency, 300 + v * 3.4, 0.1);
         to(p.windOut.gain, clamp(v / 385) ** 2 * (car.supersonic ? 0.34 : 0.22), 0.1);
         const slip = Math.abs(Math.atan2(Math.sin(car.nose - car.dir), Math.cos(car.nose - car.dir)));
-        const sing = car.side && !car.air ? clamp(slip * 1.3) : 0;
-        const base = 520 + slip * 620 + Math.sin(ctx.currentTime * 34) * 7;
+        const sing = car.side && !car.air ? clamp(slip * 0.8) : 0;
+        const base = 520 + slip * 380 + Math.sin(ctx.currentTime * 34) * 7;
         p.song.forEach((o) => to(o.frequency, base, 0.05));
         to(p.songOut.gain, sing * 0.075 * quiet, 0.05);
         to(p.jetOut.gain, car.boosting ? 0.5 : car.kick > 0 ? 0.3 : 0, 0.05);

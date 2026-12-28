@@ -1,17 +1,19 @@
 // Full Slew: how a car drives. No page code, so it also runs in Node. Load track.js first.
 //
 //   const car = FullSlew.makeCar({ s: 0, x: 4 });
-//   FullSlew.step(car, track, { steer, drift, boost, throttle, brake }, 1 / 120, tell);
+//   FullSlew.step(car, track, { steer, spin, boost, throttle, brake }, 1 / 120, tell);
 //
 // A car lives on the road, not in the world: `s` metres along it (never wrapped, so laps are s / length), `x` metres right
 // of the middle and `h` metres above it. Its speed is `v`, in the direction `dir`; its nose points at `nose`. Both angles
 // are measured from the way the road goes, right is positive. It hangs on lifters, not wheels, so the two need not agree: the
 // difference, `slip`, is the whole game.
 //
-//   Gripping   the nose turns with the keys and the car follows it, as tightly as SPEC.grip allows.
-//   Slewing    (drift held, and a direction) the car hangs at an angle that the keys choose, and the engine pushes it
-//              round the bend. It turns far tighter than grip, loses little speed and charges the boost.
-//   Flying     nothing pushes. The nose turns freely: whole turns charge the boost on landing.
+// There is no button for it. Steering asks for a push to one side, and the car gets it by standing at an angle, so that
+// the engine shoves it round. A little push takes a little angle: a tap moves the car over and stays tidy. Past `tidy`
+// the back lets go, and the harder and longer the turn, the further out it comes. Then the car is slewing (`side`),
+// which charges the boost. A key held into a bend asks for what the bend needs and `turn` on top, so holding it follows
+// the road and closes in on the inside; letting go lets the car run wide.
+// In the air nothing pushes. With `spin` held the nose turns freely, and whole turns charge the boost on landing.
 //
 // `tell(name, data)` hears what happens: slew, slewEnd, boost, dry, pad, scrape, slam, air, land, fall, back, mach.
 // No luck in here: the same keys give the same drive.
@@ -20,6 +22,7 @@
   const FS = (globalThis.FullSlew = globalThis.FullSlew || {});
   const DEG = Math.PI / 180;
   const MACH = 343; // m/s
+  const LETS_GO = 20 * DEG; // from this angle on it counts as slewing
 
   // The numbers to tune. Speeds in m/s, accelerations in m/s².
   const SPEC = {
@@ -29,21 +32,28 @@
     boostThrust: 112,
     brake: 120,
     settle: 0.34, // how fast speed above the top fades, per second
-    grip: 98, // hardest turn without slewing
-    slide: 262, // hardest turn while slewing
+    turn: 100, // how hard a held key turns the car
+    into: 0.5, // and how much of what the bend needs comes with it, if the key points that way
+    most: 262, // the hardest it can turn, at the widest angle
+    tidyTurn: 62, // up to here it only turns
     follow: 0.25, // how much of a bend the car takes by itself
     gravity: 24, // on slopes
     magnet: 285, // how hard the road holds the car
     fall: 60, // how fast it comes back when it does not
     lost: -26, // this far below a gap, it is gone
-    wide: 62 * DEG, // slew angle: steering in, no steering, steering out
-    mid: 28 * DEG,
-    narrow: 5 * DEG,
-    charge: 0.3, // boost a second, at mid angle and top speed
+    tidy: 8 * DEG, // the angle that goes with tidyTurn
+    wide: 72 * DEG, // and with most
+    loose: 0.25, // between the two: 1 is a straight line, less lets the back come out sooner
+    out: 5.5, // how fast the back comes out, a second
+    hang: 3, // how fast it comes in again while the road still bends
+    home: 6.5, // and when it does not
+    scrub: 4.5, // speed that standing sideways costs
+    mid: 46 * DEG, // charges by `charge` boost a second, at top speed
+    charge: 0.3,
     burn: 0.36, // boost used a second
     tank: 1,
     cushion: 4, // the last metres before a rail push back a little
-    rail: 64, // speed lost a second along a rail: settles at about half the top speed
+    rail: 80, // speed lost a second along a rail: settles well under half the top speed
     slam: 48, // sideways speed into a rail that counts as a crash; less is a scrape
     halfWide: 2.2,
     halfLong: 2.9,
@@ -51,6 +61,21 @@
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  /** How hard the car turns at an angle, and the angle for a turn that hard. */
+  function pullAt(slip) {
+    const a = Math.abs(slip);
+    if (a <= SPEC.tidy) return (slip / SPEC.tidy) * SPEC.tidyTurn;
+    const u = Math.min(1, (a - SPEC.tidy) / (SPEC.wide - SPEC.tidy));
+    return Math.sign(slip) * (SPEC.tidyTurn + (SPEC.most - SPEC.tidyTurn) * u * (SPEC.loose + (1 - SPEC.loose) * u));
+  }
+  function angleFor(pull) {
+    const p = Math.abs(pull);
+    if (p <= SPEC.tidyTurn) return (pull / SPEC.tidyTurn) * SPEC.tidy;
+    const [q, l] = [Math.min(1, (p - SPEC.tidyTurn) / (SPEC.most - SPEC.tidyTurn)), SPEC.loose];
+    const u = (2 * q) / (l + Math.sqrt(l * l + 4 * (1 - l) * q));
+    return Math.sign(pull) * (SPEC.tidy + (SPEC.wide - SPEC.tidy) * u);
+  }
 
   function makeCar(o = {}) {
     return {
@@ -64,7 +89,7 @@
       steer: 0,
       side: 0, // which way it slews: −1, 0, 1
       slewFor: 0, // seconds
-      settleFor: 0, // seconds since a slew, while the tyres bite
+      bite: 1, // 0 to 1: how well the lifters push, just after a landing
       energy: o.energy === undefined ? 0.35 : o.energy,
       boosting: false,
       kick: 0, // seconds left of a boost pad's shove
@@ -101,39 +126,29 @@
 
     // ------------------------------------------------------------ turning
     if (car.air) {
-      const spin = car.steer * (input.drift ? 9.5 : 2.2);
-      car.nose += spin * dt;
-      car.spun += spin * dt;
-      if (car.side) endSlew(car, tell);
+      const turn = car.steer * (input.spin ? 9.5 : 2.2);
+      car.nose += turn * dt;
+      car.spun += turn * dt;
+      // Whoever does not spin gets a car that points where it flies.
+      if (!input.spin && Math.abs(car.spun) < 0.6) car.nose -= slip * (1 - Math.exp(-2.5 * dt));
     } else {
-      if (!car.side && input.drift && Math.abs(car.steer) > 0.25 && car.v > 70 && car.stun <= 0) {
-        car.side = Math.sign(car.steer);
-        car.slewFor = 0;
-        tell('slew', car.side);
-      } else if (car.side && (!input.drift || car.v < 55)) endSlew(car, tell);
-
-      if (car.side) {
-        car.slewFor += dt;
-        const into = car.steer * car.side;
-        const angle = car.side * (S.mid + into * (into > 0 ? S.wide - S.mid : S.mid - S.narrow));
-        slip += wrap(angle - slip) * (1 - Math.exp(-6 * dt));
-        // The engine points into the bend: the wider the angle, the harder it pulls round.
-        const pull = S.slide * Math.sin(clamp(slip * 1.4, -Math.PI / 2, Math.PI / 2));
-        car.dir += (pull / v) * dt;
-        car.nose = car.dir + slip;
-      } else {
-        const most = S.grip / Math.max(v, 60);
-        car.settleFor = Math.max(0, car.settleFor - dt);
-        car.nose += car.steer * most * 1.08 * dt;
-        slip = wrap(car.nose - car.dir);
-        const bite = most * (car.settleFor > 0 ? 1.9 : 1);
-        car.dir += clamp(slip * 9, -bite, bite) * dt;
-        // Left alone, the nose falls in line with where the car is going. After a slew they meet halfway.
-        slip = wrap(car.nose - car.dir);
-        const line = Math.abs(car.steer) < 0.1 || Math.abs(slip) > 0.3 ? 3.2 : 0.6;
-        car.nose -= slip * (1 - Math.exp(-line * dt));
-      }
+      // What the bend asks for, and what the keys do.
+      const need = v * v * road.kr * (1 - S.follow);
+      const ask = car.steer * S.turn + (car.steer * need > 0 ? Math.abs(car.steer) * S.into * need : 0);
+      // Slow cars stand less far out for the same turn.
+      const pace = clamp(v / 130, 0.3, 1);
+      const goal = angleFor(ask) * pace * (car.stun > 0 ? 0.4 : 1);
+      const opening = goal * slip >= 0 && Math.abs(goal) > Math.abs(slip);
+      let rate = S.home;
+      if (Math.abs(slip) < S.tidy) rate = 14;
+      else if (opening) rate = S.out;
+      else if (goal * slip >= 0 && need * slip > 0 && Math.abs(need) > S.tidyTurn * 0.5) rate = S.hang;
+      slip += (goal - slip) * (1 - Math.exp(-rate * dt));
+      car.bite = Math.min(1, car.bite + dt * 3.5);
+      car.dir += ((pullAt(slip / pace) * car.bite) / Math.max(v, 60)) * dt;
+      car.nose = car.dir + slip;
     }
+    slewing(car, dt, tell);
 
     // ------------------------------------------------------------ going faster and slower
     slip = wrap(car.nose - car.dir);
@@ -155,12 +170,12 @@
       if (car.v < cap) car.v += shove * (1 - (car.v / cap) ** 2) * dt;
       else if (car.kick <= 0) car.v -= (car.v - cap) * S.settle * dt;
       if (car.kick > 0) car.v += 46 * dt * clamp((S.boostTop - car.v) / 60, 0, 1);
-      car.v -= 15 * Math.sin(slip) ** 2 * Math.min(1, car.v / S.top) * dt;
+      car.v -= S.scrub * Math.sin(slip) ** 2 * Math.min(1, car.v / S.top) * dt;
       if (input.brake) car.v -= S.brake * input.brake * dt;
       if (gas < 0.05) car.v -= 10 * dt;
       car.v -= S.gravity * road.f[1] * dt;
       if (car.side) {
-        const wide = Math.min(1.35, Math.abs(slip) / S.mid);
+        const wide = clamp((Math.abs(slip) - LETS_GO) / (S.mid - LETS_GO), 0, 1.35); // so weaving down a straight earns nothing
         car.energy = Math.min(S.tank, car.energy + S.charge * wide * Math.min(1.2, car.v / S.top) * dt);
       }
       if (car.draft > 0.5) car.energy = Math.min(S.tank, car.energy + 0.06 * dt);
@@ -219,12 +234,13 @@
           car.v = Math.max(60, car.v - hit * 0.75);
           car.stun = 0.35;
           car.boosting = false;
-          if (car.side) endSlew(car, tell);
+          car.nose = car.dir + slip * 0.3;
           tell('slam', hit);
         } else if (!car.scraping) tell('scrape', hit);
         if (hit > 0) car.dir = -wall * Math.min(0.09, (hit * 0.25) / Math.max(60, car.v));
+        // The nose cannot go through the rail.
         const out = wrap(car.nose) * wall;
-        if (!car.side && out > -0.02) car.nose = -wall * 0.02;
+        if (out > 0) car.nose -= wall * out * Math.min(1, 14 * dt);
       }
     }
     // A rail holds on for a moment, so bouncing along it costs as much as leaning on it.
@@ -254,11 +270,19 @@
     return car;
   }
 
-  function endSlew(car, tell) {
-    const long = car.slewFor;
-    car.side = 0;
-    car.settleFor = 0.45;
-    tell('slewEnd', long);
+  /** Slewing starts and ends with the angle. */
+  function slewing(car, dt, tell) {
+    const slip = car.air ? 0 : wrap(car.nose - car.dir);
+    if (car.side) car.slewFor += dt;
+    if (car.side && slip * car.side < 13 * DEG) {
+      car.side = 0;
+      tell('slewEnd', car.slewFor);
+    }
+    if (!car.side && Math.abs(slip) > LETS_GO) {
+      car.side = Math.sign(slip);
+      car.slewFor = 0;
+      tell('slew', car.side);
+    }
   }
 
   function land(car, tell) {
@@ -269,7 +293,7 @@
     car.h = 0;
     const hard = -car.vh;
     car.vh = 0;
-    car.settleFor = 0.45;
+    car.bite = 0;
     if (turns && clean) {
       car.energy = Math.min(SPEC.tank, car.energy + 0.25 * turns);
       car.kick = Math.max(car.kick, 0.5);
@@ -290,7 +314,7 @@
 
   function comeBack(car, track, tell) {
     car.s = track.afterGap(car.s) + 30;
-    Object.assign(car, { x: clamp(car.x, -8, 8), h: 0, vh: 0, v: 130, dir: 0, nose: 0, steer: 0, air: false, down: 0, stun: 0, kick: 0, spun: 0 });
+    Object.assign(car, { x: clamp(car.x, -8, 8), h: 0, vh: 0, v: 130, dir: 0, nose: 0, steer: 0, air: false, down: 0, stun: 0, kick: 0, spun: 0, bite: 1 });
     tell('back');
   }
 

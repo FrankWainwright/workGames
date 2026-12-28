@@ -12,9 +12,9 @@ for (const f of ['track', 'car', 'race']) require(path.join(ROOT, `games/full-sl
 const FS = globalThis.FullSlew;
 
 const SKILLS = {
-  poor: { delay: 0.26, foresight: 0.4, dead: 0.45, drifts: 0.35, eye: 0.6, nerve: 1.05, thrift: 0.98 },
-  fair: { delay: 0.19, foresight: 0.7, dead: 0.35, drifts: 0.8, eye: 0.72, nerve: 0.95, thrift: 0.7 },
-  good: { delay: 0.13, foresight: 1, dead: 0.25, drifts: 1, eye: 0.82, nerve: 0.95, thrift: 0.45 },
+  poor: { delay: 0.26, foresight: 0.4, dead: 0.45, eye: 0.6, nerve: 1.05, thrift: 0.98 },
+  fair: { delay: 0.19, foresight: 0.7, dead: 0.35, eye: 0.72, nerve: 0.95, thrift: 0.7 },
+  good: { delay: 0.13, foresight: 1, dead: 0.25, eye: 0.82, nerve: 0.95, thrift: 0.45 },
 };
 
 /** A pair of hands: call it every step with the car, get the keys that are down. */
@@ -24,20 +24,16 @@ function hands(skill, seed = 1) {
   const mind = { eye: S.eye, nerve: S.nerve, thrift: S.thrift, lag: S.delay * S.foresight, line: 0.5, lane: dice.range(-5, 5), burning: false };
   const seen = [];
   let duty = 0;
-  let bold = true; // whether it remembers to drift in this bend
-  let was = false;
   return (car, track) => {
     seen.push(FS.pilot(car, track, mind));
-    if (seen.length < S.delay / FS.DT) return { steer: 0, drift: false, boost: false };
+    if (seen.length < S.delay / FS.DT) return { steer: 0, boost: false };
     const a = seen.shift();
     // Between "not at all" and "hard" a key can only be tapped: this many tenths of the time, twelve times a second.
     duty += a.steer * FS.DT * 12;
     let steer = 0;
     if (Math.abs(a.steer) > 0.85) steer = Math.sign(a.steer);
     else if (Math.abs(a.steer) > S.dead * 0.5) steer = Math.abs(duty) % 1 < Math.abs(a.steer) ? Math.sign(a.steer) : 0;
-    if (a.drift && !was) bold = dice() < S.drifts;
-    was = a.drift;
-    return { steer, drift: a.drift && bold, boost: a.boost, brake: a.brake };
+    return { steer, boost: a.boost, brake: a.brake };
   };
 }
 

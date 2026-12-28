@@ -16,12 +16,12 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-  // power: the engine. eye: how far ahead it reads the road, in seconds. nerve: how much of the grip it dares to use before
-  // it slews. thrift: how full the tank is before it boosts. band: how much the field waits for a slow player, or chases.
+  // power: the engine. eye: how far ahead it reads the road, in seconds. nerve: how much of the hardest turn there is it
+  // counts on before it brakes. thrift: how full the tank is before it boosts. band: how much the field waits for a slow player, or chases.
   const LEVELS = {
-    easy: { name: 'Easy', power: [0.74, 0.83], eye: 0.75, nerve: 0.8, thrift: 0.98, band: 0.06 },
-    normal: { name: 'Normal', power: [0.82, 0.91], eye: 0.8, nerve: 0.88, thrift: 0.9, band: 0.05 },
-    hard: { name: 'Hard', power: [0.89, 0.97], eye: 0.85, nerve: 0.95, thrift: 0.6, band: 0.03 },
+    easy: { name: 'Easy', power: [0.8, 0.88], eye: 0.75, nerve: 0.8, thrift: 0.98, band: 0.06 },
+    normal: { name: 'Normal', power: [0.88, 0.97], eye: 0.8, nerve: 0.88, thrift: 0.9, band: 0.05 },
+    hard: { name: 'Hard', power: [0.92, 1], eye: 0.85, nerve: 0.95, thrift: 0.6, band: 0.03 },
   };
   const NAMES = ['Odette Voss', 'Kip Hale', 'Zuri Tarn', 'Teodor Fink', 'Ines Quill', 'Juno Park', 'Bram Tull'];
 
@@ -42,35 +42,21 @@
     const goal = clamp(line + mind.lane * (1 - Math.abs(line) / room), -room, room);
     const aim = Math.atan2(goal - car.x, v * 0.75);
     const off = wrap(aim - car.dir);
-    // The turn this takes, in radians a second.
-    const turn = v * (near * 0.55 + ahead * 0.45) * free + off * 2.4;
-    const most = SPEC.grip / v;
-    const out = { steer: 0, drift: false, boost: false, throttle: 1, brake: 0 };
+    const out = { steer: 0, spin: false, boost: false, throttle: 1, brake: 0 };
     if (car.air) {
       out.steer = clamp(-wrap(car.nose - car.dir) * 3, -1, 1);
       return out;
     }
-    // Slew for the bend that is here, not the one that is coming: too early is a dive into the inside rail.
-    const hard = v * track.bend(s + v * 0.05, s + v * 0.4) * free;
-    if (car.side) {
-      const pull = (turn * car.side * v) / SPEC.slide;
-      const slip = Math.asin(clamp(pull, 0, 1)) / 1.4;
-      const into = slip > SPEC.mid ? (slip - SPEC.mid) / (SPEC.wide - SPEC.mid) : (slip - SPEC.mid) / (SPEC.mid - SPEC.narrow);
-      out.steer = clamp(into, -1, 1) * car.side;
-      out.drift = pull > 0.16 && (hard * car.side > most * 0.42 || pull > 0.45);
-    } else {
-      out.steer = clamp(turn / (most * 1.05), -1, 1);
-      if (Math.abs(hard) > most * mind.nerve && hard * turn > 0) {
-        out.drift = true;
-        out.steer = Math.sign(hard);
-      }
-    }
+    // How hard this has to turn, and how much of the key that takes: into a bend the key does more.
+    const pull = v * (v * (near * 0.55 + ahead * 0.45) * free + off * 2.4);
+    const helped = v * v * track.bend(car.s, car.s + v * 0.05) * free * SPEC.into;
+    out.steer = clamp(pull / (SPEC.turn + Math.max(0, helped * Math.sign(pull))), -1, 1);
     // The tightest stretch in the next second and a half, and the speed at which slewing just holds it.
     let tight = 0;
     for (let t = 0.1; t < 1.5; t += 0.2) tight = Math.max(tight, Math.abs(track.bend(s + v * t, s + v * (t + 0.35))));
-    const holds = Math.sqrt((SPEC.slide * mind.nerve * 0.95) / Math.max(1e-6, tight * free));
+    const holds = Math.sqrt((SPEC.most * mind.nerve * 0.95) / Math.max(1e-6, tight * free));
     if (v > holds + 12) out.brake = 1;
-    const open = Math.max(Math.abs(ahead), Math.abs(far)) * v * free < (SPEC.grip / v) * 0.8;
+    const open = Math.max(Math.abs(ahead), Math.abs(far)) * v * free < (SPEC.turn / v) * 0.8;
     if (mind.burning) mind.burning = car.energy > 0.02 && v < holds - 8;
     else mind.burning = open && car.energy > mind.thrift && v < holds - 30;
     out.boost = mind.burning;
