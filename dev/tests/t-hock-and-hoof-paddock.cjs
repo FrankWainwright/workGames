@@ -3,7 +3,7 @@
 const assert = require('assert');
 const { run } = require('./harness.cjs');
 const { args, open, button, text, offer } = require('./hock-page.cjs');
-const settle = (page) => page.evaluate(() => (go(0.6), look(), Promise.all(document.getAnimations().map((a) => a.finished))));
+const settle = (page) => page.evaluate(() => (go(0.6), look(), Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)))));
 const fits = async (page, what) => {
   const { width, height } = page.viewportSize();
   for (const b of await page.locator('.kit-btn').all()) {

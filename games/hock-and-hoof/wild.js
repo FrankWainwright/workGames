@@ -393,7 +393,13 @@
     paint.scenery(tools.meshes);
     return {
       id: 'chase', group, ground, ready, step, land, woods, tiles, course,
-      meshes: tools.meshes, hoof: props.hoof, about: props.about, flee: props.flee, eye: props.eye,
+      meshes: tools.meshes, hoof: props.hoof, about: props.about, flee: props.flee,
+      /** What out.look() gave, as view.gaze() wants it. */
+      frame(q) {
+        if (q.kind === 'sight') return props.frameSight(q.sight);
+        const at = later.find((l) => l.x === q.x && l.z === q.z);
+        return props.frame(q.x, q.z, (at && at.made) || []);
+      },
       clear: 1.5, // metres round the horse, towards the camera, in which nothing grows
       /** Which picture the boards show: this one's names, or the ring's letters. */
       shown: (on) => paint.sign(on ? written : board),

@@ -22,14 +22,19 @@ const whole = run('hock-hack', async (page, { shot }) => {
     go(0.1);
     return { what: q.what, hint: document.querySelector('.hh-hint').textContent };
   });
-  assert(/Something to your/.test(what.hint), `she is told where to look: ${what.hint}`);
-  await page.keyboard.press('Space');
+  assert(/Something to your .*Hold/.test(what.hint), `she is told where to look: ${what.hint}`);
+  await page.keyboard.down('Space');
   assert.strictEqual(await page.evaluate(() => G.play.out.seen.length), 1);
   assert.strictEqual(await page.evaluate(() => G.rider.stride), 0, 'Space does not shorten the stride here');
-  await page.evaluate(() => (go(0.9), look()));
+  await page.evaluate(() => (go(1.6), look()));
+  assert((await page.evaluate(() => aimed(G.play.trail.sights[0]))) < 4, 'and the camera is on it');
   await shot('seen');
+  await page.keyboard.up('Space');
   assert.strictEqual((await saved(page, 'notebook'))[what.what], 1, 'it is in the notebook');
-  await page.evaluate(() => (go(1.5), tap('Space')));
+  // with nothing else about there is always the next thing to jump, and a tap is enough
+  assert.strictEqual(await page.evaluate(() => (go(1.5), tap('Space'), go(0.3), document.querySelector('.hh-now strong').textContent !== G.play.trail.name)), true, 'never nothing');
+  await page.evaluate(() => go(1.5));
+  assert.strictEqual(await text(page, '.hh-now strong'), 'Withy Brook', 'and back again by itself');
   await page.evaluate(() => hackOn(136, 3));
   assert((await page.evaluate(() => G.play.out.jumped.size)) >= 1, 'a log is jumped');
   await page.evaluate(() => hackOn(G.play.trail.ford[0] - 12, 3));
@@ -148,8 +153,17 @@ const phone = run('hock-hack-phone', async (page, { shot }) => {
     assert.deepStrictEqual(over, [], `${width} by ${height}: buttons over the map`);
   }
   await shot('riding');
-  await page.tap('.hh-tap button:text-is("Look")');
-  assert(/Nothing there|Sheep/.test(await text(page, '.hh-marks')), 'the Look button looks');
+  const held = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.hh-tap button')].find((q) => q.textContent === 'Look');
+    const name = () => document.querySelector('.hh-now strong').textContent;
+    b.dispatchEvent(new PointerEvent('pointerdown'));
+    go(3);
+    const on = name();
+    b.dispatchEvent(new PointerEvent('pointerup'));
+    go(0.2);
+    return [on, name()];
+  });
+  assert(held[0] !== 'Withy Brook' && held[1] === 'Withy Brook', `the Look button looks for as long as it is held: ${held}`);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.evaluate(() => look());
   await shot('sideways');

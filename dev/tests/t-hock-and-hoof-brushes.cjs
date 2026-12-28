@@ -87,7 +87,7 @@ const whole = run('hock-brushes', async (page, { shot }) => {
   assert(found.found, 'the place it always loves can be found');
   await page.evaluate(() => G.mode === 'ride' && G.play.key('Digit4'));
   await page.evaluate(() => (go(1.6), look()));
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0))));
   await shot('done');
   assert(/Shine/.test(await text(page, '.hh-gains')));
   await button(page, 'Back to the yard');
@@ -126,6 +126,26 @@ const show = run('hock-turnout', async (page, { shot }) => {
   assert.deepStrictEqual(await page.$$eval('.kit-panel button', (all) => all.map((b) => b.textContent)), ['Comb mane and tail', 'Go before the judge']);
   await page.evaluate(() => ((G.prefs.seenMane = true), (G.page.yard.horses[1].tangle = 0.8)));
   await button(page, 'Comb mane and tail');
+  // nobody touches it: the hair hangs still, on a slow computer too
+  const jumps = await page.evaluate(() => {
+    const out = {};
+    for (const part of ['tail', 'mane']) {
+      G.play.turn(part);
+      const { locks } = G.view.rig;
+      const tips = () => locks[part].map((g) => g.x[g.x.length - 1].clone().sub(g.x[0]));
+      let was = null;
+      out[part] = 0;
+      for (let i = 0; i < 150; i++) {
+        G.step([1 / 30, 1 / 60, 1 / 22][i % 3], false);
+        const now = tips();
+        if (i > 40) now.forEach((q, k) => (out[part] = Math.max(out[part], q.distanceTo(was[k]) * 1000)));
+        was = now;
+      }
+    }
+    return out;
+  });
+  assert(jumps.mane < 25 && jumps.tail < 25, `the hair shakes: ${JSON.stringify(jumps)} mm in a frame`);
+  console.log('[brushes] the most a tip moves in a frame, in mm:', JSON.stringify(jumps));
   await page.evaluate(() => (go(0.5), combOn(), go(0.5), G.mode === 'ride' && G.play.turn('tail'), go(0.8), combOn(), go(1.6)));
   assert(await page.evaluate(() => G.page.yard.horses[1].tangle < 0.1), 'the knots are out');
   await shot('combed');

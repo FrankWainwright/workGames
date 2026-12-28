@@ -8,13 +8,15 @@
 //   view.camera = 'behind' | 'above' | 'saddle'
 //   view.actors[i].mood = (pose) => …, .eyes = 0 to 1     // how it feels: changes to its pose, and its eyes shutting
 //   view.outside(country)                                 // out of the ring, into a trail (country.js); null: back again
-//   view.glance(place)                                    // turn to look at something for a moment
+//   view.gaze({ x, y, z, low, high })                     // go round behind her and look at something; null: back again.
+//                                                         // y is the ground there, low and high its foot and top above that
 //   view.frame(dt)
 (function () {
   'use strict';
   const H = (window.HockAndHoof = window.HockAndHoof || {});
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const ease = (t) => t * t * (3 - 2 * t);
   // how far behind, how high, how far to the right of her (so she does not hide the line ahead), how far ahead it looks
   // and how high there, field of view, how fast it swings round
   const CAMERAS = {
@@ -49,6 +51,7 @@
     let [W, T] = [0, 0];
     let facing = 0;
     let bob = 0;
+    let zoom = 44;
     const eye = new THREE.Vector3();
     const look = new THREE.Vector3();
     const wantEye = new THREE.Vector3();
@@ -71,8 +74,14 @@
       camera.far = country ? 760 : 420;
     };
     const floor = (x, z) => (me.ground ? me.ground(x, z) : 0);
-    let glance = null;
-    me.glance = (at) => (glance = at && { at, t: 0 });
+    // looking at something. w: how far the camera has got to it, 0 to 1; off: how far round it goes; to: the way there
+    const gaze = { f: null, on: false, w: 0, off: null, to: 0, up: 0 };
+    me.gaze = (f) => {
+      gaze.on = !!f;
+      if (!f) return;
+      gaze.f = f;
+      if (!gaze.w) gaze.off = null;
+    };
 
     me.size = (w, h, quality = 1) => {
       const k = clamp((window.devicePixelRatio || 1) * 1.25, 1, 1.75) * quality; // a little finer than the screen, to smooth the edges
@@ -154,6 +163,15 @@
       rig.group.rotation.y = heading;
       const p = horse.pose();
       if (mood) mood(p);
+      if (gaze.w && rig === ridden) {
+        // she turns her head to it, and so does the horse, as far as a neck goes
+        const w = ease(gaze.w);
+        const a = near(gaze.to - heading) * 57.3;
+        p.yaw = p.yaw.map((q, i) => q + clamp(a, -34, 34) * [0.3, 0.65, 1][i] * w);
+        p.rider.look += clamp(a, -62, 62) * w;
+        p.rider.neck += clamp(gaze.up * 57.3, 0, 40) * 0.4 * w;
+        p.rider.head += clamp(gaze.up * 57.3, 0, 40) * w;
+      }
       rig.pose(p);
       rig.group.updateMatrixWorld(true);
     }
@@ -205,23 +223,68 @@
             look.y = lerp(ly, wantLook.y, 1 - Math.exp(-dt * 4));
           }
         }
-        camera.fov = lerp(camera.fov, (c.fov + speed * 0.5) * (1 + tall * 0.28), me.cut ? 1 : 1 - Math.exp(-dt * 3));
+        zoom = lerp(zoom, (c.fov + speed * 0.5) * (1 + tall * 0.28), me.cut ? 1 : 1 - Math.exp(-dt * 3));
+        camera.fov = zoom;
       }
       camera.position.copy(eye);
       camera.up.set(0, 1, 0);
       v.copy(look);
-      if (glance && (glance.t += dt) < 2) {
-        // part of the way round to it, and back
-        const w = Math.sin((glance.t / 2) * Math.PI) ** 0.7 * 0.62;
-        const far = look.distanceTo(eye);
-        wantLook.set(...glance.at).sub(eye).setLength(far).add(eye);
-        v.lerp(wantLook, w);
-      }
+      gaze.w = me.orbit ? 0 : me.cut ? +gaze.on : clamp(gaze.w + (gaze.on ? dt : -dt) / 0.55);
+      if (gaze.w) watch(dt);
       camera.lookAt(v);
       camera.updateProjectionMatrix();
       const inside = !me.orbit && me.camera === 'saddle';
       if (ridden.seat.rider) for (const m of ridden.meshes) if (hidden.has(m.part) && !m.ghost) m.visible = !inside;
       me.cut = false;
+    }
+
+    /**
+     * The camera on its way to what she is looking at, or there: behind her as seen from it, so that both are in the
+     * picture. For something high it goes back and down and opens wide, and for something small it closes in.
+     */
+    function watch(dt) {
+      const { f } = gaze;
+      const { x, y, z } = me.horse.at;
+      const c = CAMERAS[me.camera];
+      const w = ease(gaze.w);
+      const far = Math.hypot(f.x - x, f.z - z);
+      if (far > 2 || gaze.off === null) gaze.to = Math.atan2(-(f.z - z), f.x - x);
+      const round = near(gaze.to - facing);
+      gaze.off = gaze.off === null ? round : gaze.off + near(round - gaze.off) * (1 - Math.exp(-dt * 6));
+      const steep = clamp((f.high / Math.max(1, far) - 0.15) / 0.85);
+      const away = lerp(6.4, 11, steep);
+      // high enough to look over her head at something small, and low before something high
+      const b = away / (away + far);
+      const over = clamp((2.8 - (f.y + (f.low + f.high) / 2 - y) * b) / (1 - b + 1e-3), 3, 6.5);
+      const high = lerp(over, 1.5, steep);
+      /** Where the camera is when it is this much of the way there. */
+      const from = (k, out) => {
+        if (me.camera === 'saddle') return out.copy(eye);
+        const a = facing + gaze.off * k;
+        const [fx, fz] = [Math.cos(a), -Math.sin(a)];
+        const tall = clamp(1.25 - camera.aspect, 0, 0.8);
+        const back = lerp((c.far + me.horse.speed * 0.13) * (1 + tall * 0.55), away, k);
+        const side = lerp(c.side, 1.7 * (1 - tall), k);
+        out.set(x - fx * back - fz * side, 0, z - fz * back + fx * side);
+        out.y = Math.max(lerp(eye.y, y + high, k), floor(out.x, out.z) + 1);
+        return out;
+      };
+      // which way it has to look from there, and how wide
+      from(1, wantEye);
+      const flat = Math.max(1, Math.hypot(f.x - wantEye.x, f.z - wantEye.z));
+      const foot = Math.atan2(f.y + f.low - wantEye.y, flat);
+      const top = Math.atan2(f.y + f.high - wantEye.y, flat);
+      const slim = camera.aspect < 1; // a phone has its card across the top of the picture
+      const wide = clamp((top - foot) * 1.35 * 57.3, 26, slim ? 94 : 80);
+      gaze.up = Math.max((top + foot) / 2, top - (wide * (slim ? 0.37 : 0.46)) / 57.3);
+      const yaw = Math.atan2(-(f.z - wantEye.z), f.x - wantEye.x);
+      const [lx, ly, lz] = [look.x - eye.x, look.y - eye.y, look.z - eye.z];
+      const was = Math.atan2(-lz, lx);
+      const turn = was + (gaze.off + near(yaw - was - gaze.off)) * w;
+      const tip = lerp(Math.atan2(ly, Math.hypot(lx, lz)), gaze.up, w);
+      camera.position.copy(from(w, wantEye));
+      v.set(Math.cos(turn) * Math.cos(tip), Math.sin(tip), -Math.sin(turn) * Math.cos(tip)).multiplyScalar(20).add(camera.position);
+      camera.fov = lerp(zoom, wide, w);
     }
 
     /** One frame. The horse must have been stepped already. */

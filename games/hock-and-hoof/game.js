@@ -643,7 +643,7 @@ WorkGames.registerGame('hock-and-hoof', {
         ? [
             ...common,
             row(['M'], 'The map. Pick a place on it and be shown the way'),
-            row(['Space'], 'Look, when you see something by the way'),
+            row(['Space'], 'Hold to look at whatever is nearest'),
             row(['Enter'], 'Back at the yard: put the horse away'),
             h('p', {}, 'Go anywhere. There is no line to follow and nothing to finish. If you let go of the reins on a track, the horse keeps to it by itself. Steer off it whenever you like.'),
             h('p', {}, 'Canter at a log, a wall or some bales and the horse jumps it. Trees it goes round.'),
@@ -652,7 +652,7 @@ WorkGames.registerGame('hock-and-hoof', {
         : id === 'hack'
         ? [
             ...common,
-            row(['Space'], 'Look, when you see something by the way'),
+            row(['Space'], 'Hold to look at whatever is nearest'),
             h('p', {}, 'Follow the path at any pace you like. Canter at a log or a low wall and the horse jumps it by itself.'),
             h('p', {}, 'Shy animals run from a canter, but stand for a trot. Horses think twice about streams, so walk up to them.'),
           ]
@@ -813,8 +813,9 @@ WorkGames.registerGame('hock-and-hoof', {
         { class: 'hh-touch', hidden: true },
         rein,
         (t.pads = h('div', { class: 'hh-pads' }, hold('Long', 1), press('Faster', () => mode === 'ride' && (play.press ? play.press('ArrowUp') : rider.faster())), hold('Steady', -1), press('Slower', () => mode === 'ride' && (play.press ? play.press('ArrowDown') : rider.slower())))),
-        (t.tap = h('div', { class: 'hh-tap' }, (t.look = press('Look', () => mode === 'ride' && play.look && play.look())), press('View', () => mode === 'ride' && turnCamera()), press('Pause', () => pause()))),
+        (t.tap = h('div', { class: 'hh-tap' }, (t.look = press('Look', () => ((t.looking = true), mode === 'ride' && play.look && play.look()))), press('View', () => mode === 'ride' && turnCamera()), press('Pause', () => pause()))),
       );
+      for (const end of ['pointerup', 'pointercancel', 'pointerleave']) on(t.look, end, () => (t.looking = false));
       root.append(t.el);
       return t;
     }
@@ -831,7 +832,7 @@ WorkGames.registerGame('hock-and-hoof', {
         const pull = (left ? 1 : 0) - (right ? 1 : 0) || (touch ? touch.steer : 0);
         const stride = keys.isDown('KeyE') ? 1 : keys.isDown('KeyQ') || (!play.space && !play.press && keys.isDown('Space')) ? -1 : touch ? touch.stride : 0;
         const walk = (keys.isDown('ArrowUp', 'KeyW') ? 1 : 0) - (keys.isDown('ArrowDown', 'KeyS') ? 1 : 0);
-        play.step(dt, { steer: pull, stride, walk, space: keys.isDown('Space') });
+        play.step(dt, { steer: pull, stride, walk, space: keys.isDown('Space') || !!(touch && touch.looking) });
         for (const e of horse.events) {
           if (e.type === 'hoof') sound.hoof(e);
           if (e.type === 'land') sound.land();
@@ -856,7 +857,7 @@ WorkGames.registerGame('hock-and-hoof', {
       H, h, kit, root, signal, storage, prefs, savePrefs, view, jumps, sound, overlay, marks,
       begin, restart, pause, hold, resume, menu, practice, home, stand, saddle, sit, bench: setBench, slate: setSlate, sheet, over, horseOf, settings, settingsPanel: more, bar, how,
       scene: 'ring', // what is on screen: 'ring', 'yard' or a place of its own
-      card, pop, say, sayGait, sayStride, sideOf, pointAt, key, touchy, colour,
+      card, pop, say, hush: (on) => hud.classList.toggle('is-looking', on), sayGait, sayStride, sideOf, pointAt, key, touchy, colour,
       get mode() { return mode; },
       get job() { return job; },
       get page() { return page; },

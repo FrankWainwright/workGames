@@ -160,6 +160,29 @@ for (const age of [0.5, 1, 4]) {
   assert(far > 1 && far < 2.6, `hair, reins or straps reach ${far.toFixed(2)} m from the horse`);
   rig.dispose();
 }
+// on a horse that stands still the hair hangs still, at any frame rate, even or not, loose or in locks that hold together
+for (const [rate, frame] of [['60', () => DT], ['30', () => 1 / 30], ['uneven', (i) => [1 / 60, 1 / 28, 1 / 110, 1 / 45][i % 4]]]) for (const flocks of [false, true]) {
+  const rig = window.HorseRig(THREE, { age: 4, rider: false, tack: 'none' });
+  const horse = Moves.create({ bones: rig.frame.bones });
+  const guides = [...rig.locks.mane, ...rig.locks.tail];
+  if (flocks) for (let i = 0; i < guides.length; i += 6) {
+    const flock = { with: guides.slice(i, i + 6), hold: 1 };
+    for (const g of flock.with) g.flock = flock;
+  }
+  rig.pose(horse.pose());
+  rig.settle([0, 0, 0]);
+  const tips = () => guides.map((g) => g.x[g.x.length - 1].clone());
+  let was = tips();
+  let most = 0;
+  for (let i = 0; i < 240; i++) {
+    rig.flow(frame(i), [0, 0, 0]);
+    const now = tips();
+    if (i > 60) now.forEach((q, k) => (most = Math.max(most, q.distanceTo(was[k]))));
+    was = now;
+  }
+  assert(most < 0.002, `${rate} frames a second${flocks ? ', in locks' : ''}: a tip moves ${(most * 1000).toFixed(1)} mm in a frame with no wind and nobody near`);
+  rig.dispose();
+}
 console.log('grazing, hair and tack');
 
 // ---- tricks: hooves stay down, the knee does not go into the ground, and it ends where it began

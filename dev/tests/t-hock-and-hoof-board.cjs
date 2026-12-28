@@ -11,7 +11,7 @@ const spot = (page, x, z) => page.evaluate(([a, b]) => {
   const k = r.width / ((G.H.RING.long + G.H.PLAN_PAD) * 2);
   return { x: r.left + r.width / 2 + a * k, y: r.top + r.height / 2 + b * k };
 }, [x, z]);
-const settle = (page) => page.evaluate(() => (go(0.5), Promise.all(document.getAnimations().map((a) => a.finished))));
+const settle = (page) => page.evaluate(() => (go(0.5), Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)))));
 const drag = async (page, from, to) => {
   const [a, b] = [await spot(page, ...from), await spot(page, ...to)];
   await page.mouse.move(a.x, a.y);

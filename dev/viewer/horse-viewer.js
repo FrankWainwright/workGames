@@ -54,7 +54,7 @@
         wind[0] = -moves.speed * 0.95 - 1.2 * c;
         wind[2] = -1.2 * s + 0.2;
         if (me.fresh) rig.settle(wind, 1);
-        else for (let left = Math.min(dt, 0.06); left > 1e-4; left -= 1 / 60) rig.flow(Math.min(left, 1 / 60), wind);
+        else rig.flow(Math.min(dt, 0.06), wind);
         rig.finish();
         me.fresh = false;
         rig.group.position.set(moves.at.x, moves.at.y, moves.at.z);

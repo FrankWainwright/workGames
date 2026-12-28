@@ -702,7 +702,7 @@
     const systems = [];
     const lines = []; // things redrawn every frame: braids, reins, stirrup leathers
     function hair(part, guides, { nodes = 7, steps = 12, stiff = 0.2, droop = 1, drag = 2.2, damp = 0.94, balls }) {
-      const list = guides.map((g) => ({ ...g, x: [], o: [], root: new V3(), rest: new V3(), lead: (g.path || []).slice(0, -1).map(() => new V3()), line: [] }));
+      const list = guides.map((g) => ({ ...g, x: [], s: [], o: [], was: [], root: new V3(), rest: new V3(), lead: (g.path || []).slice(0, -1).map(() => new V3()), line: [] }));
       const ribbons = [];
       for (const g of list) for (let i = 0; i < g.ribbons; i++) ribbons.push({ g, a: span(-1, 1), b: span(-0.6, 1), len: span(0.72, 1), w: g.width * span(0.6, 1.15), wave: span(0, 6.28), curl: g.curl * span(0.5, 1.4), seed: rnd(), up: g.path ? span(0, 0.0045) : 0 });
       const n = ribbons.length * (steps + 1) * 3;
@@ -742,20 +742,52 @@
           place(gd);
           gd.x = [];
           for (let i = 0; i < nodes; i++) gd.x.push(gd.root.clone().addScaledVector(gd.rest, (gd.len * i) / (nodes - 1)));
-          gd.o = gd.x.map((q) => q.clone());
+          for (const id of ['s', 'o', 'was']) gd[id] = gd.x.map((q) => q.clone());
         }
       };
+      /** Where the hair is `ahead` of a step (0 to 1) before the last one, hung from where the skin is now. */
+      function show(ahead) {
+        for (const gd of list) {
+          if (!gd.s.length) continue;
+          place(gd);
+          for (let i = 0; i < nodes; i++) {
+            const x = gd.x[i].copy(gd.s[i]).sub(gd.s[0]);
+            if (ahead) x.lerp(v.copy(gd.was[i]).sub(gd.was[0]), ahead);
+            x.add(gd.root);
+          }
+        }
+      }
+      const middle = new V3();
+      /** Guides that hold on to each other (gd.flock: { with: [guides], hold: 0 to 1 }) drift together, without a push that would set them swinging. */
+      function gather() {
+        for (const gd of list) {
+          const { flock } = gd;
+          if (!flock || flock.with[0] !== gd || !(flock.hold > 0)) continue;
+          for (let i = 1; i < nodes; i++) {
+            middle.set(0, 0, 0);
+            for (const q of flock.with) middle.addScaledVector(q.s[i], 1 / flock.with.length);
+            const k = (0.16 * flock.hold * i) / (nodes - 1);
+            for (const q of flock.with) {
+              v.copy(middle).sub(q.s[i]).multiplyScalar(k);
+              q.s[i].add(v);
+              q.o[i].add(v);
+            }
+          }
+        }
+      }
       const want = new V3();
       const down = new V3(0, -1, 0);
       function step(dt, wind, time) {
         if (!list[0].x.length) reset(); // the first time, if nobody has called settle()
         const B = balls();
+        for (const gd of list) for (let i = 0; i < nodes; i++) gd.was[i].copy(gd.s[i]);
+        gather();
         for (const gd of list) {
           place(gd);
           const L = gd.len / (nodes - 1);
-          gd.x[0].copy(gd.root);
+          gd.s[0].copy(gd.root);
           for (let i = 1; i < nodes; i++) {
-            const x = gd.x[i];
+            const x = gd.s[i];
             const o = gd.o[i];
             const f = i / (nodes - 1);
             const vx = (x.x - o.x) * damp;
@@ -768,7 +800,7 @@
             x.x += vx + wind.x * gust * k * (0.35 + f);
             x.y += vy + (wind.y * gust + wind.length() * 0.35 * Math.sin(time * 7 + gd.phase * 1.7 + f * 4)) * k * (0.35 + f) - 9.8 * dt * dt * 1.1;
             x.z += vz + (wind.z + wind.length() * 0.3 * Math.sin(time * 6.3 + gd.phase * 3.1 + f * 3)) * k * (0.35 + f);
-            want.copy(gd.rest).lerp(down, Math.min(1, f * droop)).normalize().multiplyScalar(L).add(gd.x[i - 1]);
+            want.copy(gd.rest).lerp(down, Math.min(1, f * droop)).normalize().multiplyScalar(L).add(gd.s[i - 1]);
             x.lerp(want, stiff * (1 - f) * (1 - f) + 0.004);
             for (const b of B) {
               const ab = v.copy(b.b).sub(b.a);
@@ -779,8 +811,8 @@
               const l = d.length();
               if (l < r) x.copy(c).addScaledVector(d, r / (l || 1));
             }
-            v.copy(x).sub(gd.x[i - 1]);
-            x.copy(gd.x[i - 1]).addScaledVector(v, L / (v.length() || 1));
+            v.copy(x).sub(gd.s[i - 1]);
+            x.copy(gd.s[i - 1]).addScaledVector(v, L / (v.length() || 1));
           }
         }
       }
@@ -906,7 +938,7 @@
         g.attributes.position.needsUpdate = true;
         g.attributes.normal.needsUpdate = true;
       }
-      systems.push({ reset, step, build, part, list });
+      systems.push({ reset, step, show, build, part, list });
       return { mesh, list };
     }
     const capsule = (a, pa, b, pb, r0, r1 = r0) => {
@@ -943,7 +975,7 @@
       at: { p: A.forelock[i], w: [['head', 1]] }, dir: new V3(0.85, 0.3, (i - 3) * 0.12 + 0.1).normalize(), out: new V3(0.75, 0.65, 0.1).normalize(),
       len: span(0.17, 0.26) * maneSize, width: 0.013 * maneWide, ribbons: 3, spread: 0.014, curl: 0.01, waves: 5, phase: span(0, 6.28), lift: 0.008,
     });
-    const locks = { mane: null, tail: null }; // the guides, for whoever combs them: each may get a pull (m/s²), knots [{ at, size }], and be rough (0 to 1)
+    const locks = { mane: null, tail: null }; // the guides, for whoever combs them: each may get a pull (m/s²), a flock to keep to, knots [{ at, size }], and be rough (0 to 1)
     locks.mane = hair('mane', manes, { nodes: 7, stiff: 0.22 + 0.5 * young, droop: 1.4 - 1.1 * young, drag: 2.8, balls: () => neckBalls.map((f) => f()) }).list;
 
     const tailBalls = [
@@ -1303,17 +1335,25 @@
     const wind = new V3();
     let clock = 0;
     /** Move the loose parts on by dt. blow: wind in m/s; a canter to the right feels like wind to the left. */
+    // Hair is worked out in steps of one length, whatever the frame rate: how it hangs depends on that length, so steps as
+    // long as the frames would make it shake whenever the frames are uneven. It is a part of a step ahead of the picture.
+    const TICK = 1 / 60;
+    let ahead = 0;
     let flow = (dt, blow) => {
       wind.fromArray(blow);
-      clock += dt;
-      for (const s of systems) s.step(dt, wind, clock);
+      for (ahead -= dt; ahead < -1e-6; ahead += TICK) {
+        clock += TICK;
+        for (const s of systems) s.step(TICK, wind, clock);
+      }
+      for (const s of systems) s.show(Math.max(0, ahead) / TICK);
     };
     function finish() {
-      for (const s of systems) s.build(clock);
+      for (const s of systems) s.build(clock - ahead);
       for (const l of lines) l();
     }
     function settle(blow, seconds = 2.5) {
       for (const s of systems) s.reset();
+      ahead = 0;
       for (let t = 0; t < seconds; t += 1 / 60) flow(1 / 60, blow);
       lids.set(0, 0);
       life.horse = Math.max(life.horse, 1);

@@ -13,6 +13,12 @@ const open = async (page) => {
       for (let t = 0; t < secs; t += 1 / 60) G.step(1 / 60, false);
     };
     window.look = () => G.view.frame(1 / 60);
+    /** By how many degrees the camera looks past this place, to the left or right. */
+    window.aimed = ({ x, z }) => {
+      const cam = G.view.three;
+      const to = cam.getWorldDirection(cam.position.clone());
+      return Math.abs(G.H.near(Math.atan2(z - cam.position.z, x - cam.position.x) - Math.atan2(to.z, to.x))) * 57.3;
+    };
     /** Ride the test with the keys, as well as a careful person would. */
     window.rideOn = (secs) => {
       const { H } = G;
@@ -301,7 +307,7 @@ const open = async (page) => {
         if (!!down[code] === !!on) return;
         window.dispatchEvent(new KeyboardEvent((down[code] = !!on) ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
       };
-      let [goal, lined, wait, stroke] = [null, false, 0, 0];
+      let [goal, lined, wait, stroke, circling] = [null, false, 0, 0, 0];
       for (let n = 0; n < secs * 60 && s.met < many && !s.over && G.mode === 'ride'; n++) {
         const { x, z, heading } = G.view.horse.at;
         if (!goal || goal.done) (goal = s.things.filter((t) => !t.done).sort((a, b) => a.gap - b.gap)[0]), (lined = false);
@@ -322,8 +328,13 @@ const open = async (page) => {
         if (stroke > 3.2) stroke = 0;
         hold('Space', still && stroke < 2.8);
         hold('ArrowUp', !still);
-        hold('ArrowLeft', !still && !s.round && q > 0.07);
-        hold('ArrowRight', !still && !s.round && q < -0.07);
+        // round and round a place too near to turn to: straight on for a bit, and then again
+        const turns = !still && !s.round && Math.abs(q) > 0.07;
+        if (circling < 0) circling = Math.min(0, circling + 1 / 60);
+        else if (!still) circling = turns ? circling + 1 / 60 : 0;
+        if (circling > 9) circling = -3;
+        hold('ArrowLeft', turns && circling >= 0 && q > 0);
+        hold('ArrowRight', turns && circling >= 0 && q < 0);
         G.step(1 / 60, false);
       }
       for (const code of Object.keys(down)) hold(code, false);

@@ -48,6 +48,31 @@ run('hock-roam', async (page, { shot }) => {
   await shot('place');
   assert.deepStrictEqual((await saved(page, 'chase')).places, [target], 'and kept at once');
 
+  // beside the tower, facing away from it: Space held shows all of it, let go it is the ride again
+  const tower = await page.evaluate(() => {
+    const p = G.play.land.places.find((q) => q.id === 'tower');
+    G.begin('chase', { seed: 4, at: { x: p.x + 18, z: p.z - 12, h: 0.6 } });
+    go(0.4);
+    const was = aimed(p);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    go(4);
+    look();
+    const cam = G.view.three;
+    const at = (up) => cam.position.clone().set(p.x, G.view.ground(p.x, p.z) + up, p.z).project(cam).y;
+    return { was, now: aimed(p), foot: at(0), top: at(78), name: document.querySelector('.hh-now strong').textContent };
+  });
+  assert(tower.was > 60 && tower.now < 2, `the camera turns to it and stays there: ${JSON.stringify(tower)}`);
+  assert(tower.foot > -1 && tower.top < 0.97 && tower.top > 0.5, `from its foot to its top: ${JSON.stringify(tower)}`);
+  assert.strictEqual(tower.name, 'Pye Green Tower');
+  await shot('tower');
+  const back = await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+    go(1);
+    look();
+    return { off: aimed(G.play.land.places.find((q) => q.id === 'tower')), fov: G.view.three.fov, marks: document.querySelector('.hh-marks').textContent, looking: !!document.querySelector('.is-looking') };
+  });
+  assert(back.off > 60 && back.fov < 48 && !back.looking && !/Nothing/.test(back.marks), `and back: ${JSON.stringify(back)}`);
+
   // a lost shoe
   const shoe = await page.evaluate(() => {
     const { land } = G.play;
@@ -59,7 +84,7 @@ run('hock-roam', async (page, { shot }) => {
     return { took, shoes: [...G.play.out.shoes], places: G.play.out.places.size };
   });
   assert.deepStrictEqual(shoe.shoes, [4], `a shoe: ${JSON.stringify(shoe)}`);
-  assert.strictEqual(shoe.places, 1, 'what was found is still there on the next ride');
+  assert.strictEqual(shoe.places, 2, 'what was found is still there on the next ride');
 
   // jump something, in canter
   const jumped = await page.evaluate(() => {
@@ -94,7 +119,7 @@ run('hock-roam', async (page, { shot }) => {
   assert.strictEqual(home, 'ride,over', 'Enter at the yard ends it, but not before she has been anywhere');
   await page.waitForTimeout(400);
   await shot('sheet');
-  assert(/In all, 1 of 16 places and 1 of 24/.test(await text(page, '.hh-sheet')));
+  assert(/In all, 2 of 16 places and 1 of 24/.test(await text(page, '.hh-sheet')));
   await button(page, 'Change horse or ride');
   assert(await page.evaluate(() => G.view.arena.group.visible && G.view.ground === undefined), 'back in the ring');
 }, { args, query: '?debug' });

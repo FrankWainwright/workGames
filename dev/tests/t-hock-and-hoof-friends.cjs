@@ -88,7 +88,7 @@ const whole = run('hock-friends', async (page, { shot }) => {
   await shot('sniff');
   await approach(page, 't.over');
   await page.evaluate(() => (go(1.4), look()));
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0))));
   await shot('done');
   assert.strictEqual(await text(page, '.kit-title'), 'It sniffed your hand');
   assert(/Trust/.test(await text(page, '.hh-gains')));

@@ -18,7 +18,7 @@
     const P = H.PAINT;
     const { heap, box, tube, ball, SHADE } = S;
     const { ground, path, grid, trees, along } = trail;
-    const { make, clump, dark: darken, jump, about, flee, hoof, step: live, eye } = H.Props(THREE, {
+    const { make, clump, dark: darken, jump, about, flee, hoof, step: live, frame, frameSight } = H.Props(THREE, {
       S, land, group, paint, ground, sandy: (x, z) => trail.shore(x, z) < trail.DUNES + 3, facing: (q) => path.at(q.s),
     });
     /** Set a mesh that was made on flat ground down on this one. */
@@ -311,7 +311,9 @@
     about(trail.sights);
     paint.scenery(land.meshes);
     return {
-      group, meshes: land.meshes, ground, hoof, step, about, flee, eye, id: trail.id,
+      group, meshes: land.meshes, ground, hoof, step, about, flee, id: trail.id,
+      /** What out.look() gave, as view.gaze() wants it. */
+      frame: (q) => (q.kind === 'sight' ? frameSight(q.sight) : frame(q.x, q.z)),
       dispose: () => land.meshes.forEach((m) => m.geometry.dispose()),
     };
   };
