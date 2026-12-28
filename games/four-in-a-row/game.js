@@ -359,6 +359,7 @@ WorkGames.registerGame('four-in-a-row', {
         else humanDrop(cursor);
       }
     });
+    kit.pad(signal, { a: 'Space' });
 
     board = Array.from({ length: COLS }, () => Array(ROWS).fill(0));
     heights = Array(COLS).fill(0);

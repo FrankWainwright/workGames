@@ -78,6 +78,7 @@
             { class: 'details__facts' },
             fact('Genre', [genre && genre.label, ...game.tags].filter(Boolean).join(', ')),
             fact('Controls', game.controls),
+            fact('Controller', game.pad),
             fact('Players', game.players),
           ),
         ),
@@ -89,7 +90,8 @@
     );
 
     backdrop.scrollTop = 0;
-    closeButton.focus({ preventScroll: true });
+    // With a controller A has just been pressed, and the next A should play.
+    (WG.pad.active ? panel.querySelector('.btn--primary') : closeButton).focus({ preventScroll: true });
   }
 
   function fact(label, value) {

@@ -43,12 +43,12 @@
     const track = h('ul', { class: 'row__track' });
     const prev = h(
       'button',
-      { class: 'row__arrow row__arrow--prev', type: 'button', 'aria-label': `Scroll ${title} left`, hidden: true },
+      { class: 'row__arrow row__arrow--prev', type: 'button', 'aria-label': `Scroll ${title} left`, 'data-pad-skip': true, hidden: true },
       icon('chevronLeft'),
     );
     const next = h(
       'button',
-      { class: 'row__arrow row__arrow--next', type: 'button', 'aria-label': `Scroll ${title} right`, hidden: true },
+      { class: 'row__arrow row__arrow--next', type: 'button', 'aria-label': `Scroll ${title} right`, 'data-pad-skip': true, hidden: true },
       icon('chevronRight'),
     );
     const pager = h('div', { class: 'row__pager', 'aria-hidden': 'true' });

@@ -195,6 +195,7 @@
             h('h2', { class: 'ln-h' }, 'ABOUT THIS GAME'),
             h('p', { class: 'ln-desc' }, game.description),
             game.controls ? [h('h2', { class: 'ln-h' }, 'CONTROLS'), h('p', { class: 'ln-controls' }, game.controls)] : null,
+            game.pad ? [h('h2', { class: 'ln-h' }, 'WITH A CONTROLLER'), h('p', { class: 'ln-controls' }, game.pad)] : null,
           ),
           h(
             'div',

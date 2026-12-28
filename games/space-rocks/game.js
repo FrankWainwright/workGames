@@ -219,6 +219,7 @@ WorkGames.registerGame('space-rocks', {
         }
       } else if (event.code === 'KeyH' && !event.repeat && state === 'play') hyperspace();
     });
+    const pad = kit.pad(signal, { stick: 'none', a: 'Space', x: 'Space', rb: 'Space', b: 'KeyH', y: 'KeyH', rt: 'ArrowUp' });
     kit.onHide(signal, () => state === 'play' && pause());
 
     function hyperspace() {
@@ -245,9 +246,9 @@ WorkGames.registerGame('space-rocks', {
         }
         return;
       }
-      const turn = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0);
+      const turn = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0) || pad.x;
       ship.angle += turn * TURN * dt;
-      ship.thrusting = keys.isDown('ArrowUp', 'KeyW');
+      ship.thrusting = keys.isDown('ArrowUp', 'KeyW') || pad.y < -0.7;
       if (ship.thrusting) {
         ship.vx += Math.cos(ship.angle) * THRUST * dt;
         ship.vy += Math.sin(ship.angle) * THRUST * dt;

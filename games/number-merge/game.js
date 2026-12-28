@@ -351,6 +351,7 @@ WorkGames.registerGame('number-merge', {
       else if (event.code === 'KeyU' || (event.code === 'KeyZ' && (event.ctrlKey || event.metaKey))) undo();
     });
     kit.swipe(board, signal, move);
+    kit.pad(signal, { x: 'KeyU' });
 
     // ---------------------------------------------------------------- start
     const saved = storage.get('game', null);

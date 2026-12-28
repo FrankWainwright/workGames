@@ -300,6 +300,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'pointer', x: 'Space', b: 'Digit1', y: 'Digit2' },
       paused: 'Three feet are done, and this one can wait.',
       get s() { return s; },
       get foot() { return foot; },

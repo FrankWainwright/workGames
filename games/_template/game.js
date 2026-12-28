@@ -44,6 +44,8 @@ WorkGames.registerGame('_template', {
     const keys = kit.keyboard(signal, (event) => {
       if ((event.code === 'Escape' || event.code === 'KeyP') && state === 'playing') pause();
     });
+    // A game controller. This game reads the stick itself; without the map it would press the arrow keys. See src/pad.js.
+    const pad = kit.pad(signal, { stick: 'none' });
     kit.onHide(signal, () => state === 'playing' && pause());
 
     let state = 'menu'; // menu | playing | paused | over
@@ -95,8 +97,8 @@ WorkGames.registerGame('_template', {
       if (state !== 'playing') return;
       elapsed += dt;
       const speed = 420;
-      const dx = keys.isDown('ArrowRight', 'KeyD') - keys.isDown('ArrowLeft', 'KeyA');
-      const dy = keys.isDown('ArrowDown', 'KeyS') - keys.isDown('ArrowUp', 'KeyW');
+      const dx = keys.isDown('ArrowRight', 'KeyD') - keys.isDown('ArrowLeft', 'KeyA') + pad.x;
+      const dy = keys.isDown('ArrowDown', 'KeyS') - keys.isDown('ArrowUp', 'KeyW') + pad.y;
       player.x = Math.min(WORLD.width - 20, Math.max(20, player.x + dx * speed * dt));
       player.y = Math.min(WORLD.height - 20, Math.max(20, player.y + dy * speed * dt));
       if (Math.hypot(player.x - dot.x, player.y - dot.y) < 30) {

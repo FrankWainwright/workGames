@@ -1183,6 +1183,7 @@ WorkGames.registerGame('apex-circuit', {
         storage.set('prefs', prefs);
       }
     });
+    const pad = kit.pad(signal, { stick: 'none', a: 'Space', y: 'KeyC', back: 'KeyR' });
     kit.onHide(signal, () => (state === 'racing' || state === 'countdown') && pause());
 
     // ================================================================ audio (optional)
@@ -1299,12 +1300,12 @@ WorkGames.registerGame('apex-circuit', {
 
       // Engine, brakes, drag.
       if (controls.throttle && fwd > -0.5) {
-        fwd += ACCEL * Math.max(0, 1 - (fwd / TOP_SPEED) ** 2) * dt;
+        fwd += ACCEL * controls.throttle * Math.max(0, 1 - (fwd / TOP_SPEED) ** 2) * dt;
       } else if (controls.brake) {
-        if (fwd > 0.5) fwd = Math.max(0, fwd - BRAKE * dt);
-        else fwd = Math.max(-11, fwd - 6 * dt);
+        if (fwd > 0.5) fwd = Math.max(0, fwd - BRAKE * controls.brake * dt);
+        else fwd = Math.max(-11, fwd - 6 * controls.brake * dt);
       } else if (controls.throttle && fwd <= -0.5) {
-        fwd = Math.min(0, fwd + BRAKE * dt);
+        fwd = Math.min(0, fwd + BRAKE * controls.throttle * dt);
       }
       const coast = 0.8 + 0.00035 * fwd * fwd;
       if (!controls.throttle || fwd < 0) fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), coast * dt);
@@ -1939,9 +1940,10 @@ WorkGames.registerGame('apex-circuit', {
     let lastFwd = 0;
     kit.loop(signal, (dt) => {
       const controls = {
-        throttle: keys.isDown('ArrowUp', 'KeyW'),
-        brake: keys.isDown('ArrowDown', 'KeyS'),
-        steer: (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0),
+        // The triggers are pedals: half a trigger is half the gas.
+        throttle: keys.isDown('ArrowUp', 'KeyW') ? 1 : pad.rt,
+        brake: keys.isDown('ArrowDown', 'KeyS') ? 1 : pad.lt,
+        steer: (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0) || pad.x * Math.sqrt(Math.abs(pad.x)),
         handbrake: keys.isDown('Space'),
       };
 
@@ -1949,7 +1951,7 @@ WorkGames.registerGame('apex-circuit', {
         countdown += dt;
         const lit = Math.min(3, Math.floor(countdown / 0.9));
         setLights('is-red', lit);
-        throttle = controls.throttle ? 1 : 0;
+        throttle = controls.throttle;
         if (countdown >= 3.6) {
           setLights('is-green');
           state = 'racing';

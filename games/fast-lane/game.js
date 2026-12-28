@@ -585,10 +585,11 @@ WorkGames.registerGame('fast-lane', {
     const helpEl = h('div', { class: 'fl-help' }, '← → steer · ↓ or Space brake · C camera · M sound · Esc pause');
     // What you can do besides steer, at the bottom left: each with its key, and a button for a finger or
     // the mouse. Behind them, what is running.
+    const TOOL_KEYS = { nitro: ['↑', 'A'], flash: ['F', 'RB'], horn: ['H', 'LB'], smoke: ['Q', 'X'], drink: ['E', 'R3'] }; // on the keyboard, on a controller
     const tools = {};
-    const tool = (id, key, label, on, off) => {
+    const tool = (id, label, on, off) => {
       const btn = h('button', { type: 'button', class: 'fl-tool', tabindex: -1, 'data-tool': id, 'aria-label': label });
-      btn.innerHTML = `<kbd>${key}</kbd>${pics.icon(id)}<i></i>`;
+      btn.innerHTML = `<kbd>${TOOL_KEYS[id][0]}</kbd>${pics.icon(id)}<i></i>`;
       // Steering listens for the same touch, and a button that takes the focus would swallow Space.
       btn.addEventListener('pointerdown', (event) => (event.preventDefault(), event.stopPropagation(), on()), { signal });
       if (off) for (const type of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(type, off, { signal });
@@ -602,11 +603,11 @@ WorkGames.registerGame('fast-lane', {
     const toolsEl = h(
       'div',
       { class: 'fl-tools' },
-      tool('nitro', '↑', 'Nitro', () => act('boost')),
-      tool('flash', 'F', 'Flash the headlights', () => act('flash')),
-      tool('horn', 'H', 'Horn', () => (touch.horn = state === 'running'), () => (touch.horn = false)),
-      tool('smoke', 'Q', 'Smoke', () => act('smoke')),
-      tool('drink', 'E', 'Drink', () => act('drink')),
+      tool('nitro', 'Nitro', () => act('boost')),
+      tool('flash', 'Flash the headlights', () => act('flash')),
+      tool('horn', 'Horn', () => (touch.horn = state === 'running'), () => (touch.horn = false)),
+      tool('smoke', 'Smoke', () => act('smoke')),
+      tool('drink', 'Drink', () => act('drink')),
       badge('armour', 'Armour'),
       badge('double', 'Double points'),
     );
@@ -1482,6 +1483,7 @@ WorkGames.registerGame('fast-lane', {
       else if (what === 'smoke') smoke();
       else if (what === 'drink') drink();
     }
+    const pad = kit.pad(signal, { stick: 'none', a: 'ArrowUp', rt: 'ArrowUp', b: 'Space', x: 'KeyQ', y: 'KeyC', lb: 'KeyH', rb: 'KeyF', rs: 'KeyE', back: 'KeyM' });
     kit.onHide(signal, () => state === 'running' && pause());
 
     // ================================================================ simulation
@@ -1519,8 +1521,8 @@ WorkGames.registerGame('fast-lane', {
       } else {
         if (keys.isDown('ArrowLeft', 'KeyA')) input -= 1;
         if (keys.isDown('ArrowRight', 'KeyD')) input += 1;
-        input = clamp(input + touch.steer, -1, 1);
-        brake = keys.isDown('ArrowDown', 'KeyS', 'Space') || touch.brake;
+        input = clamp(input + touch.steer + pad.x, -1, 1);
+        brake = keys.isDown('ArrowDown', 'KeyS', 'Space') || touch.brake || pad.lt > 0.3;
       }
       r.brake = brake;
       stepExtras(dt);
@@ -1917,7 +1919,7 @@ WorkGames.registerGame('fast-lane', {
           said = 'Double points!';
         } else if (r[k.kind] < def.most) {
           r[k.kind]++;
-          said = k.kind === 'nitro' ? 'Nitro! Press ↑' : 'Armour on!';
+          said = k.kind === 'nitro' ? `Nitro! Press ${TOOL_KEYS.nitro[pad.on ? 1 : 0]}` : 'Armour on!';
         } else said = `${def.name} +${award(def.spare)}`;
         pop(said, 'good');
         audio.pickup(k.kind);
@@ -2484,8 +2486,13 @@ WorkGames.registerGame('fast-lane', {
       el.style.setProperty('--left', left.toFixed(2));
       el.lastChild.textContent = text;
     }
+    let padNames = false; // are the buttons marked for a controller?
     function showTools() {
       const r = run;
+      if (padNames !== !!pad.on) {
+        padNames = !!pad.on;
+        for (const [id, names] of Object.entries(TOOL_KEYS)) tools[id].querySelector('kbd').textContent = names[padNames ? 1 : 0];
+      }
       const helmet = !!ride.twoHands;
       setTool('nitro', { on: r.boostT > 0, off: !r.nitro && r.boostT <= 0, text: r.nitro ? `×${r.nitro}` : '', left: r.boostT / BOOST.time });
       setTool('flash', { on: clock - r.flashAt < 0.5 });

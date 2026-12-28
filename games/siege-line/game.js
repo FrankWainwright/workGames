@@ -670,6 +670,7 @@ WorkGames.registerGame('siege-line', {
       else if (event.code === 'Home') camX = 0;
       else if (event.code === 'End') camX = W - VIEW_W;
     });
+    kit.pad(signal, { stick: 'pointer', right: 'arrows', b: 'KeyD', y: 'Space', lb: 'KeyR', rb: 'KeyA', back: 'KeyF' });
     kit.onHide(signal, () => state === 'playing' && pause());
 
     function jumpToFront() {

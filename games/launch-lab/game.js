@@ -290,7 +290,7 @@ WorkGames.registerGame('launch-lab', {
         state = 'power';
         powerT = 0;
       } else if (state === 'power') fire();
-      else if (state === 'flying') sling(aimPt);
+      else if (state === 'flying') sling(pad.on ? null : aimPt); // a controller points nowhere, like the keys alone
     }
 
     function fire() {
@@ -989,6 +989,7 @@ WorkGames.registerGame('launch-lab', {
       // Space / Enter: set the angle, then the power; in flight, sling a boost at the pointer.
       if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat && !overlay.visible) primary();
     });
+    const pad = kit.pad(signal, { ways: 8, a: 'Space', x: 'Space', rt: 'ShiftLeft', rb: 'ShiftLeft' });
     view.canvas.addEventListener('pointermove', (event) => (aimPt = view.toWorld(event.clientX, event.clientY)), { signal });
     view.canvas.addEventListener(
       'pointerdown',

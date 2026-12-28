@@ -791,6 +791,11 @@ WorkGames.registerGame('trundlers', {
       else if (k === 'Equal' || k === 'NumpadAdd') changeRate(1);
       else if (k === 'Minus' || k === 'NumpadSubtract') changeRate(-1);
     });
+    const nextSkill = (by) => () => {
+      const at = SKILLS.findIndex((s) => s.id === selected);
+      selectSkill(SKILLS[at < 0 ? 0 : (at + by + SKILLS.length) % SKILLS.length].id);
+    };
+    kit.pad(signal, { stick: 'pointer', right: 'arrows', x: 'KeyP', y: 'KeyF', lb: nextSkill(-1), rb: nextSkill(1), lt: 'Minus', rt: 'Equal' });
     kit.onHide(signal, () => state === 'playing' && ((state = 'paused'), renderBar()));
 
     function pauseMenu() {

@@ -441,8 +441,22 @@
 }
 
 @media (max-width: 1040px) {
+  /* Beside the buttons; over them where the speed is on the right, or there is no room. */
   .fl-help {
-    bottom: 100px; /* over the speed, too */
+    right: 10px;
+    left: auto;
+    transform: none;
+  }
+
+  .fl[data-view="roof"] .fl-help,
+  .fl[data-view="top"] .fl-help {
+    bottom: 100px;
+  }
+}
+
+@media (max-width: 800px) {
+  .fl-help {
+    bottom: 100px;
   }
 }
 

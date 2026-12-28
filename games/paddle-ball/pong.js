@@ -50,6 +50,8 @@ WorkGames.paddleBall.pong = function pong(root, { signal, storage, exit, looks }
       else if (state === 'paused') resume();
     }
   });
+  // Two controllers play each other; one plays against whoever has the arrow keys.
+  const pad = kit.pad(signal, { stick: 'none' });
   kit.onHide(signal, () => (state === 'play' || state === 'serve') && pause());
 
   // Mouse / touch moves the left paddle when playing the computer.
@@ -197,7 +199,11 @@ WorkGames.paddleBall.pong = function pong(root, { signal, storage, exit, looks }
   function movePaddles(dt) {
     const up0 = keys.isDown('KeyW') || (prefs.mode === 'cpu' && keys.isDown('ArrowUp'));
     const down0 = keys.isDown('KeyS') || (prefs.mode === 'cpu' && keys.isDown('ArrowDown'));
-    if (up0 || down0) {
+    const stick0 = prefs.mode === '2p' ? pad.seat(0).y : pad.y;
+    if (stick0 && !up0 && !down0) {
+      mouseY = null;
+      paddles[0] += stick0 * PADDLE_SPEED * dt;
+    } else if (up0 || down0) {
       mouseY = null;
       paddles[0] += ((down0 ? 1 : 0) - (up0 ? 1 : 0)) * PADDLE_SPEED * dt;
     } else if (mouseY != null) {
@@ -208,7 +214,7 @@ WorkGames.paddleBall.pong = function pong(root, { signal, storage, exit, looks }
     if (prefs.mode === '2p') {
       const up1 = keys.isDown('ArrowUp');
       const down1 = keys.isDown('ArrowDown');
-      paddles[1] = clampPaddle(paddles[1] + ((down1 ? 1 : 0) - (up1 ? 1 : 0)) * PADDLE_SPEED * dt);
+      paddles[1] = clampPaddle(paddles[1] + ((down1 ? 1 : 0) - (up1 ? 1 : 0) || pad.seat(1).y) * PADDLE_SPEED * dt);
     } else {
       // Computer: re-aim every so often with some error, drift to centre when the ball leaves.
       const level = LEVELS[prefs.level];

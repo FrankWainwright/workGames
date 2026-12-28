@@ -18,14 +18,14 @@ npm install --no-save playwright
 npx playwright install chromium
 node dev/tests/run-all.cjs --changed    # what this branch can affect (use this before a PR)
 node dev/tests/run-all.cjs --changed --list   # just say which tests that is, and why
-node dev/tests/run-all.cjs              # everything (about 20 minutes)
+node dev/tests/run-all.cjs              # everything (about 25 minutes)
 node dev/tests/run-all.cjs atom lab     # only files with "atom" or "lab" in the name
 node dev/tests/t-atom-works-puzzles.cjs # one test
 ```
 
 `--changed` compares the branch with `origin/main`, counting uncommitted and new files too:
 
-- **A game's files** run that game's tests plus the menu smoke tests (`t-all-games`, `t-home`, `t-skins`, `t-template`).
+- **A game's files** run that game's tests plus the menu smoke tests (`t-all-games`, `t-home`, `t-skins`, `t-template`) and, for that game only, the controller tests.
 - **A game with two looks** runs `t-looks` as well.
 - **A test file** runs that test.
 - **`games/registry.js` or a cover** runs the smoke tests.
@@ -50,6 +50,10 @@ Screenshots go to `dev/tests/shots/`, which git also ignores. A failing test sav
 | `boomtown-bot.cjs` | Scripted players for Boomtown (random, careless, sensible, expert). Run it by itself to see how often each one wins; `t-ace-high-rules.cjs` uses it to check the balance |
 | `t-ace-high*.cjs` | Boomtown (once called Ace High): the rules and balance in Node, a run played through the page, and the flight and every screen at five window sizes |
 | `t-all-games.cjs`, `t-home.cjs`, `t-template.cjs` | The menu, and every game mounting and unmounting cleanly |
+| `pad.cjs` | A game controller made of nothing, for the tests: `plug(page)`, then `tap('a')`, `stick(1, 0)` and so on; and `lost(page)`, the buttons of a panel that the ring can't get to |
+| `t-pad.cjs` | The controller in the menu (all five styles), back to keys and mouse, pulled out in the middle of a game, two at once, a worn stick, and the questions for one that the browser doesn't know. `node dev/tests/t-pad.cjs worn` runs one part |
+| `t-pad-games.cjs` | Every game with nothing but a controller: reach every button of its panels, start it, play about, pause it, leave. `node dev/tests/t-pad-games.cjs snake -v` runs one and prints its panels |
+| `t-pad-controls.cjs` | What the sticks and buttons do in the games: does the jet turn harder with a harder push, does A take the chess piece. `node dev/tests/t-pad-controls.cjs contrail` runs one |
 | `t-skins.cjs` | The menu styles: the Style picker, every game reachable and playable in each style, search, each style's own controls, phone width |
 | `t-atom-works-*.cjs` | The Shipyards (once called Atom Works): every puzzle solved in the sim, the editor UI, repeat and wait, ghosts and the palette, solution slots, GIF export, hull shapes, the ship log, zooming and old saves |
 | `t-looks.cjs` | Every game with two looks (`kit.looks`): the default, switching, remembering, nothing left behind on leaving, and the same seeded round played in both. `node dev/tests/t-looks.cjs snake` runs one game |
@@ -101,6 +105,7 @@ Screenshots go to `dev/tests/shots/`, which git also ignores. A failing test sav
 | `t-full-slew-rules.cjs` | Full Slew's rules in Node: the circuits join up and keep clear of themselves both ways round, taps stay tidy and held turns slew, no trick (weaving, leaning on the rail) beats driving, Mach 1 only with the boost, every leap at five speeds, the same drive at 60 and 144 frames a second, no car better than the others, slams, the flying lap and its grid, cups and what they open, the ghost, changing keys, the character of every rival and whether the advice against them works, and races at every level. Words pick checks and circuits: `… races beats rime`, `… rivals`. `node dev/tests/full-slew-driver.cjs [races] [circuit] [skill]` prints laps, crashes and places for a poor, fair and good driver on the keys |
 | `t-full-slew.cjs` | Full Slew in the browser: every page of the menus in two sizes of window, with keys and a simulated gamepad; a cup from the last place on the grid to the prize, left halfway and carried on; a Grand Prix with its flying lap; Practice with the ghost; a single race; the names and warnings of the rivals; pausing, changing keys and driving with them, sound, saves, and a save from before there were cups |
 | `t-full-slew-places.cjs` | Full Slew's eight circuits and eight cars on screen: no scenery in the road either way round, no car through the rail, every camera, Low graphics. Names of circuits run only those |
+| `t-fast-lane-extras.cjs` | Fast Lane's rides, pickups, nitro, armour, stilt lorries, lights, horn, smoke, drink and turning speed. The rules are measured in both looks and have to agree to the last number; then what a drink and a smoke do to the picture, in real time |
 | `t-last-light.cjs` | Last Light in the browser: the menu and settings, a run in each world, upgrades, winning, losing, the Climb, phone, no WebGL |
 | `t-paddle-ball*.cjs` | Paddle Ball: the tennis rules, the serve and the balance of each level in Node, then both games (Classic and Centre Court) through their keys and menus |
 | `t-last-light-sim.cjs` | Last Light's rules in Node: maps can be crossed, every weapon works, each world can be won, circling loses |

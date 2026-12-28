@@ -24,6 +24,7 @@
 //   map(canvas), leave()   a map of its own instead of the ring's; tidying up when another place is shown
 //   press(code)      takes every key itself, but for the camera and the pause
 //   hands, pointer(kind, x, y)   nobody rides: the mouse does the work ('move', 'down', 'up'; -1 to 1 across the picture)
+//   pad              what a controller's buttons do, where the usual keys are not enough (see kit.pad)
 //   after()          where the camera goes for the sheet at the end, if not to the usual place
 // When it is over it calls G.over(result, panel). A ride is either practice, or belongs to a job of the yard or a class of
 // a show (G.job), which then says what comes of it and which button follows.
@@ -287,7 +288,8 @@ WorkGames.registerGame('hock-and-hoof', {
 
     // ================================================================ readouts
     const touchy = () => touch && (play && play.hands ? true : !touch.el.hidden);
-    const key = (k) => h('kbd', {}, k);
+    /** A key as the hints show it, or with a controller in hand the button that does the same. */
+    const key = (k) => h('kbd', {}, (WorkGames.pad.active && buttonFor(k)) || k);
     let said = '';
     function say(id, ...parts) {
       if (id === said) return;
@@ -762,6 +764,21 @@ WorkGames.registerGame('hock-and-hoof', {
       else if (play.key) play.key(c);
       return undefined;
     });
+    // The same keys on a controller. On a horse the stick is the reins; for work by hand it is the hand.
+    const RIDE = { stick: 'none', dpad: 'arrows', a: 'ArrowUp', b: 'ArrowDown', rt: 'KeyE', lt: 'KeyQ', x: 'Space', y: 'KeyC', rb: 'Enter', back: 'KeyM' };
+    const TUNE = { ...RIDE, stick: 'arrows' }; // every push is a press on the beat
+    const FOOT = { ways: 8, a: 'Space', x: 'Space', y: 'KeyC' };
+    const HAND = { stick: 'pointer', x: 'Space', y: 'Enter' };
+    const padMap = () => (!play ? HAND : play.pad || (play.press ? TUNE : !play.hands ? RIDE : play.space ? FOOT : HAND));
+    const pad = kit.pad(signal, padMap);
+    const CODES = { '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight', '⌫': 'Backspace', '↵': 'Enter' };
+    const BUTTONS = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', back: 'Back' };
+    function buttonFor(k) {
+      const code = CODES[k] || (/^\d$/.test(k) ? `Digit${k}` : /^[A-Z]$/.test(k) ? `Key${k}` : k);
+      const by = padMap();
+      const name = Object.keys(BUTTONS).find((n) => by[n] === code);
+      return name ? BUTTONS[name] : /^Arrow/.test(code) ? `Stick ${k}` : '';
+    }
     kit.onHide(signal, () => !debug && pause());
 
     // the mouse, or one finger, for the plays that are done by hand
@@ -829,7 +846,7 @@ WorkGames.registerGame('hock-and-hoof', {
         rode += dt;
         const left = keys.isDown('ArrowLeft', 'KeyA');
         const right = keys.isDown('ArrowRight', 'KeyD');
-        const pull = (left ? 1 : 0) - (right ? 1 : 0) || (touch ? touch.steer : 0);
+        const pull = (left ? 1 : 0) - (right ? 1 : 0) || (touch ? touch.steer : 0) || (play.press ? 0 : -pad.x);
         const stride = keys.isDown('KeyE') ? 1 : keys.isDown('KeyQ') || (!play.space && !play.press && keys.isDown('Space')) ? -1 : touch ? touch.stride : 0;
         const walk = (keys.isDown('ArrowUp', 'KeyW') ? 1 : 0) - (keys.isDown('ArrowDown', 'KeyS') ? 1 : 0);
         play.step(dt, { steer: pull, stride, walk, space: keys.isDown('Space') || !!(touch && touch.looking) });

@@ -104,6 +104,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'pointer', x: 'Digit1', b: 'Digit2', y: 'Digit4', back: 'Digit3' },
       spot: (at) => skin.where(view.three, side, at),
       paused: 'It can stand there half done. It has had worse.',
       get s() { return s; },

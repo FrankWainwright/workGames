@@ -632,6 +632,7 @@ WorkGames.registerGame('rally', {
         tell(id === 'built' ? 'The road as it was built' : SURFACES[id].name);
       }
     });
+    kit.pad(signal, { own: true }); // hands() reads the controller while driving
     kit.onHide(signal, pause);
     function nextCamera() {
       const all = ['chase', 'far', 'bonnet', 'cockpit'];
@@ -657,8 +658,7 @@ WorkGames.registerGame('rally', {
       raw.brake = keys.isDown('ArrowDown', 'KeyS') ? 1 : 0;
       raw.handbrake = keys.isDown('Space') ? 1 : 0;
       raw.analog = false;
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      const pad = [...pads].find((p) => p && p.connected && p.mapping === 'standard');
+      const pad = WorkGames.pad.first();
       if (!pad) return;
       const down = pad.buttons.map((b) => b.pressed);
       const hit = (i) => down[i] && !was[i];
@@ -682,8 +682,9 @@ WorkGames.registerGame('rally', {
       if (hit(2)) next('brakes');
       if (hit(1)) next('grip');
       if (hit(8) && mode === 'drive') backOnRoad();
+      const stops = hit(9);
       was = down;
-      if (hit(9)) pause();
+      if (stops) pause();
     }
 
     // ================================================================ pace notes
