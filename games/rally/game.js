@@ -85,6 +85,7 @@ WorkGames.registerGame('rally', {
     }
     view.calm = calm;
     view.camera = prefs.camera;
+    view.units = prefs.units;
     view.weather = prefs.weather;
     const sound = Rally.makeSound();
 
@@ -101,7 +102,7 @@ WorkGames.registerGame('rally', {
     let picture = 'plain';
     let skin = null;
     async function loadSkin() {
-      const files = ['shaders', 'looks', 'livery', 'wood', 'spray', 'real', 'art-car', 'art-ground', 'art-plants'];
+      const files = ['shaders', 'looks', 'livery', 'wood', 'spray', 'dials', 'cabin', 'real', 'art-car', 'art-cabin', 'art-ground', 'art-plants'];
       await Promise.all([...files.map((name) => kit.script(`${HERE}real/${name}.js`)), document.fonts.load('700 40px "Archivo Narrow"')]);
       if (signal.aborted) return;
       const next = Rally.makeReal(THREE, view);
@@ -377,10 +378,10 @@ WorkGames.registerGame('rally', {
           pick('wheel', 'Wheel speed (J)', Object.entries(WHEELS).map(([id, w]) => [id, w.name]), wheel),
           pick('feet', 'Pedal help', help, (v) => (driver.feet = v)),
           pick('gears', 'Gears', [['auto', 'Automatic'], ['manual', 'Manual (Q and E)']], (v) => (driver.gears = v)),
-          pick('camera', 'Camera (C)', [['chase', 'Behind'], ['far', 'Further back'], ['bonnet', 'Bonnet']], (v) => {
+          pick('camera', 'Camera (C)', [['chase', 'Behind'], ['far', 'Further back'], ['bonnet', 'Bonnet'], ['cockpit', 'Cockpit']], (v) => {
             view.camera = v;
             view.cut = true;
-            view.frame(0, car);
+            still();
           }),
           {
             id: 'picture', label: 'Picture', value: picture, choices: Object.entries(PICTURES).map(([value, label]) => ({ value, label })),
@@ -396,7 +397,7 @@ WorkGames.registerGame('rally', {
             skin.livery(v);
             view.frame(0, car);
           })]),
-          pick('units', 'Speed', ['km/h', 'mph'], (v) => (unitEl.textContent = v)),
+          pick('units', 'Speed', ['km/h', 'mph'], (v) => (unitEl.textContent = view.units = v)),
           pick('sound', 'Sound (M)', [['off', 'Off'], ['on', 'On']], hear),
         ],
         buttons: [{ label: 'Done', primary: true, onClick: back }],
@@ -633,9 +634,10 @@ WorkGames.registerGame('rally', {
     });
     kit.onHide(signal, pause);
     function nextCamera() {
-      const all = ['chase', 'far', 'bonnet'];
-      view.camera = prefs.camera = all[(all.indexOf(view.camera) + 1) % 3];
+      const all = ['chase', 'far', 'bonnet', 'cockpit'];
+      view.camera = prefs.camera = all[(all.indexOf(view.camera) + 1) % all.length];
       view.cut = true;
+      turned = true; // the inside of the car has shaders of its own
       keep();
     }
     function nextWeather() {
@@ -819,6 +821,7 @@ WorkGames.registerGame('rally', {
         if (e.type === 'land' || e.type === 'hit') view.shake = Math.max(view.shake, Math.min(1.4, e.force * (e.type === 'hit' ? 1.6 : 0.7)));
         if (e.type !== 'shift' && e.type !== 'limiter') tape.note(e.type, Math.round(e.force * 100) / 100);
       }
+      sound.inside = view.camera === 'cockpit';
       sound.frame(car, dt, wet());
       car.events.length = 0;
       if (turned) still(dt, spare);
@@ -872,6 +875,8 @@ WorkGames.registerGame('rally', {
       gearEl.textContent = car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : String(car.gear);
       revEl.style.transform = `scaleX(${clamp((car.rpm - 900) / 6500)})`;
       cluster.classList.toggle('is-high', car.rpm > 6500);
+      // The cockpit of the real picture has dials of its own. The plain one has none.
+      cluster.classList.toggle('is-dials', view.camera === 'cockpit' && picture !== 'plain');
       hud.set('time', clock(run.time));
       const w = car.wheels.find((q) => q.down);
       const s = w && w.g.surface;

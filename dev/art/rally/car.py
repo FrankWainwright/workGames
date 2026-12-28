@@ -1,62 +1,10 @@
 # The car: a made-up square hatchback of about 1990, built for gravel. Real sizes: 4.0 m long, 2.56 m between the axles.
 # Here x is forwards, y is to the left and z is up; written out as x forwards, y up, z to the right, like the game.
 # Writes car.json: { body, glass, wheel }, each with positions, slopes, part numbers and how open each point is to the sky.
-from kit import *
-import bmesh, json, base64
-from mathutils import Vector, Matrix
-from mathutils.bvhtree import BVHTree
-A = np.array
+from parts import *
 # 0 paint, 1 glass, 2 black plastic, 3 headlamp, 4 tail lamp, 5 tyre, 6 rim, 7 bright metal, 8 cabin, 9 mudflap, 10 rubber seal, 11 red, 12 grille, 13 crew, 14 lens of the pod
 PAINT, GLASS, BLACK, LAMP, TAIL, TYRE, RIM, METAL, CABIN, FLAP, SEAL, RED, GRILLE, CREW, POD = range(15)
-fresh()
-mats = []
-for i in range(15): mats.append(bpy.data.materials.new(f'p{i}'))
 AXLES = (1.16, -1.40); R = 0.32
-OBJ = {'body': [], 'glass': [], 'wheel': []}
-
-def made(name, bm, part, into='body', smooth=38):
-    me = bpy.data.meshes.new(name); bm.normal_update(); bm.to_mesh(me); bm.free()
-    for m in mats: me.materials.append(m)
-    if part is not None:
-        for p in me.polygons: p.material_index = part
-    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
-    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.set_sharp_from_angle(angle=math.radians(smooth))
-    OBJ[into].append(o); return o
-
-def box(size, at, part, bevel=0.0, seg=2, rot=(0, 0, 0), into='body', taper=None, mirror=False):
-    for s in ((1, -1) if mirror else (1,)):
-        bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
-        for v in bm.verts:
-            v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
-            if taper: taper(v.co)
-        if bevel: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=seg, profile=0.5, affect='EDGES', clamp_overlap=True)
-        m = Matrix.Translation((at[0], at[1] * s, at[2])) @ Matrix.Rotation(rot[2] * s, 4, 'Z') @ Matrix.Rotation(rot[1], 4, 'Y') @ Matrix.Rotation(rot[0] * s, 4, 'X')
-        bm.transform(m); made('box', bm, part, into)
-
-def turned(profile, part, m=Matrix(), n=24, into='body', parts=None):
-    """profile: (radius, along) pairs, turned round the x axis"""
-    bm = bmesh.new(); rows = []
-    for r, a in profile:
-        rows.append([bm.verts.new((a, r * math.cos(t), r * math.sin(t))) for t in np.linspace(0, 2 * math.pi, n, endpoint=False)] if r > 1e-6 else [bm.verts.new((a, 0, 0))])
-    for i in range(len(rows) - 1):
-        p, q = rows[i], rows[i + 1]
-        for k in range(n):
-            a, b = p[k % len(p)], p[(k + 1) % len(p)]; c, d = q[(k + 1) % len(q)], q[k % len(q)]
-            f = [x for j, x in enumerate((a, b, c, d)) if x not in (a, b, c, d)[:j]]
-            if len(f) > 2:
-                f = bm.faces.new(f); f.material_index = parts[i] if parts else part
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.transform(m); return made('turned', bm, None if parts else part, into, 30)
-
-def pipe(points, r, part, n=8, into='body', mirror=False):
-    for s in ((1, -1) if mirror else (1,)):
-        P = [Vector((p[0], p[1] * s, p[2])) for p in points]; bm = bmesh.new(); rows = []
-        for i, p in enumerate(P):
-            t = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized(); a = t.cross(Vector((0.21, 0.37, 0.9))).normalized(); b = t.cross(a)
-            rows.append([bm.verts.new(p + r * (math.cos(u) * a + math.sin(u) * b)) for u in np.linspace(0, 2 * math.pi, n, endpoint=False)])
-        for i in range(len(rows) - 1):
-            for k in range(n): bm.faces.new((rows[i][k], rows[i][(k + 1) % n], rows[i + 1][(k + 1) % n], rows[i + 1][k]))
-        for w in (rows[0][::-1], rows[-1]): bm.faces.new(w)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); made('pipe', bm, part, into, 60)
 
 # ---------------------------------------------------------------- the lower body: one skin, drawn through sections
 def pchip(xs, ys):
@@ -99,14 +47,6 @@ for i in range(len(rows) - 1):
     for k in range(n): bm.faces.new((rows[i][k], rows[i][(k + 1) % n], rows[i + 1][(k + 1) % n], rows[i + 1][k]))
 bm.faces.new(rows[0]); bm.faces.new(rows[-1][::-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 tub = made('tub', bm, PAINT, 'body', 40)
-
-def cut(target, bm, part):
-    me = bpy.data.meshes.new('cut'); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
-    for m in mats: me.materials.append(m)
-    for p in me.polygons: p.material_index = part
-    c = bpy.data.objects.new('cut', me); bpy.context.scene.collection.objects.link(c)
-    m = target.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = c; m.solver = 'EXACT'
-    bpy.context.view_layer.objects.active = target; bpy.ops.object.modifier_apply(modifier='b'); bpy.data.objects.remove(c)
 
 for ax in AXLES: # the wells
     for s in (1, -1):
@@ -281,45 +221,9 @@ for i in range(30): # blocks of the tread
         bm.transform(Matrix.Rotation(-a, 4, 'Y') @ Matrix.Translation((0, y, 0.3165 - (0.006 if j in (0, 3) else 0))) @ Matrix.Rotation(0.18 * (1 if j % 2 else -1), 4, 'Z')); made('block', bm, TYRE, 'wheel', 30)
 
 # ---------------------------------------------------------------- how open each point is to the sky, then out
-def gather(objs, weighted=True):
-    """corner by corner: place, slope, part"""
-    P, N, M = [], [], []
-    for o in objs:
-        me = o.data
-        if weighted and len(me.polygons) > 12:
-            bpy.context.view_layer.objects.active = o; m = o.modifiers.new('w', 'WEIGHTED_NORMAL'); m.keep_sharp = True; m.weight = 60; bpy.ops.object.modifier_apply(modifier='w'); me = o.data
-        me.calc_loop_triangles(); L = len(me.loop_triangles)
-        if not L: continue
-        co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
-        lv = np.empty(L * 3, np.int32); me.loop_triangles.foreach_get('vertices', lv); ll = np.empty(L * 3, np.int32); me.loop_triangles.foreach_get('loops', ll)
-        nn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', nn); mi = np.empty(L, np.int32); me.loop_triangles.foreach_get('material_index', mi)
-        P.append(co[lv]); N.append(nn.reshape(-1, 3)[ll]); M.append(np.repeat(mi, 3))
-    return np.concatenate(P), np.concatenate(N), np.concatenate(M)
 G = {k: gather(v) for k, v in OBJ.items()}
-def bvh(parts): v = np.concatenate(parts); return BVHTree.FromPolygons(v.tolist(), np.arange(len(v)).reshape(-1, 3).tolist())
 wheels = [G['wheel'][0] * [1, s, 1] + [ax, s * 0.80, R] for ax in AXLES for s in (1, -1)]
 floor_ = A([[-5, -5, 0], [5, -5, 0], [5, 5, 0], [-5, -5, 0], [5, 5, 0], [-5, 5, 0]], float)
-sky = rng.normal(size=(56, 3)); sky /= np.linalg.norm(sky, axis=1, keepdims=True)
-def openness(P, N, tree, reach):
-    key, first, back = np.unique(np.round(np.c_[P * 2000, N * 6]).astype(np.int64), axis=0, return_index=True, return_inverse=True); out = np.empty(len(first))
-    for q, i in enumerate(first):
-        p, nn = Vector(P[i]), N[i]; got = tot = 0.0
-        for d in sky:
-            c = d @ nn
-            if c < 0: d, c = -d, -c
-            if c < 0.06: continue
-            w = c * (0.55 + 0.45 * d[2]) ; tot += w; h = tree.ray_cast(p + Vector(nn) * 0.004, Vector(d), reach)
-            if h[0] is None: got += w
-            else: got += w * min(1, (h[3] / reach) ** 1.0) * 0.5
-        out[q] = got / max(tot, 1e-6)
-    return out[back.ravel()]
-def pack(P, N, M, O):
-    q = np.c_[np.round(P[:, [0, 2, 1]] * [1, 1, -1] * 8000), np.round(N[:, [0, 2, 1]] * [1, 1, -1] * 127), M, np.round(O * 255)].astype(np.int32)
-    u, back = np.unique(q, axis=0, return_inverse=True); e = lambda a, t: base64.b64encode(a.astype(t).tobytes()).decode()
-    idx = back.reshape(-1, 3); idx = idx[(idx[:, 0] != idx[:, 1]) & (idx[:, 1] != idx[:, 2]) & (idx[:, 0] != idx[:, 2])]
-    # y to the left becomes z to the right: a mirror and a swap of axes, so the triangles keep their way round
-    print(len(u), 'points', len(idx), 'triangles', flush=True); assert len(u) < 65536
-    return dict(n=len(u), p=e(u[:, :3], '<i2'), s=e(u[:, 3:6], 'i1'), m=e(u[:, 6], 'u1'), o=e(u[:, 7], 'u1'), i=e(idx, '<u2'))
 tree = bvh([G['body'][0], *wheels, floor_]); own = bvh([G['wheel'][0]]); out = {}
 out['body'] = pack(*G['body'], openness(G['body'][0], G['body'][1], tree, 0.9)); out['glass'] = pack(*G['glass'], np.ones(len(G['glass'][0]))); out['wheel'] = pack(*G['wheel'], openness(G['wheel'][0], G['wheel'][1], own, 0.25))
 json.dump(out, open(os.path.join(OUT, 'car.json'), 'w')); print('car.json', os.path.getsize(os.path.join(OUT, 'car.json')) // 1024, 'KB')

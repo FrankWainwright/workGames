@@ -8,7 +8,8 @@
 //   view.show(stage);               // build the land, the road and the trees
 //   view.paint();                   // colour the ground again, after stage.override has changed
 //   view.frame(dt, car, ahead);     // ahead: seconds the picture is further than the last physics step
-//   view.camera = 'chase' | 'far' | 'bonnet';
+//   view.camera = 'chase' | 'far' | 'bonnet' | 'cockpit';
+//   view.units = 'km/h';            // for the display in the cockpit of the real picture
 //   view.weather = 'rain';          // one of Rally.WEATHER; call paint() when the ground has to change with it
 //
 // The ground is drawn from stage.shapeAt and stage.surfaceAt, the same functions the wheels ask.
@@ -470,6 +471,7 @@
       skin = next;
       if (skin) skin.wear(true);
       for (const o of blocks) o.visible = !skin;
+      seat();
       shadow.visible = marks.mesh.visible = dust.mesh.visible = !skin;
       air();
       if (stage) show(stage);
@@ -481,6 +483,7 @@
     const wheels = [];
     const lamps = [];
     const blocks = []; // what is only seen in the plain picture
+    const hidden = []; // and of that, what the driver sits inside of
     {
       const body = plain('#f2f1ec');
       const accent = plain('#e8743b');
@@ -500,6 +503,7 @@
       cabin.scale.set(1.18, 1, 0.92);
       cabin.position.set(-0.38, y + 1.05, 0);
       add(cabin);
+      hidden.push(cabin);
       add(block(1.45, 0.07, 1.2, accent, -0.4, y + 1.36, 0)); // roof
       add(block(0.34, 0.05, 1.5, dark, -1.86, y + 1.36, 0), block(0.3, 0.45, 0.05, dark, -1.78, y + 1.14, 0.62), block(0.3, 0.45, 0.05, dark, -1.78, y + 1.14, -0.62));
       add(block(0.34, 0.1, 0.34, dark, -0.1, y + 1.44, 0)); // roof vent
@@ -522,6 +526,52 @@
         shell.add(hub);
       }
       scene.add(shell);
+    }
+
+    // The inside, for the camera in the driver's head: a few boxes more. The real picture has a better one (real/cabin.js).
+    const room = new THREE.Group();
+    const helm = new THREE.Group();
+    {
+      const y = -Rally.SPEC.cg;
+      const felt = plain('#26282b');
+      const metal = plain('#9a9c9a');
+      const black = plain('#16181a');
+      const glove = plain('#a8391f');
+      const bar = (from, to, r, colour) => {
+        const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
+        const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8), colour);
+        o.position.copy(a).lerp(b, 0.5);
+        o.position.y += y;
+        o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+        return o;
+      };
+      room.add(block(0.42, 0.3, 1.5, felt, 0.58, y + 0.79, 0), block(0.26, 0.1, 0.36, felt, 0.42, y + 0.98, -0.345)); // dashboard, hood
+      room.add(block(1.7, 0.02, 1.5, black, 0.05, y + 0.79, 0)); // the dark below
+      room.add(block(0.3, 0.02, 1.24, metal, -0.05, y + 1.34, 0), block(0.02, 0.06, 0.25, black, 0.15, y + 1.26, 0)); // roof, mirror
+      for (const s of [-1, 1]) {
+        room.add(bar([0.7, 0.9, s * 0.71], [0.08, 1.31, s * 0.6], 0.03, metal), bar([0.08, 1.31, s * 0.6], [-0.8, 1.32, s * 0.56], 0.025, metal)); // pillar, roof side
+        room.add(block(1.4, 0.5, 0.05, felt, 0, y + 0.64, s * 0.75));
+      }
+      room.add(bar([0.08, 1.31, -0.6], [0.08, 1.31, 0.6], 0.022, metal));
+      const spin = new THREE.Group();
+      spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.166, 0.016, 8, 28), black), block(0.31, 0.03, 0.01, metal, 0, 0, 0), block(0.03, 0.16, 0.01, metal, 0, -0.08, 0));
+      spin.add(block(0.025, 0.012, 0.04, plain('#e0a800'), 0, 0.166, 0));
+      for (const s of [-1, 1]) spin.add(block(0.06, 0.09, 0.08, glove, s * 0.18, 0, 0.02));
+      helm.add(spin);
+      helm.spin = spin;
+      helm.position.set(0.085, y + 0.885, -0.345);
+      helm.rotation.order = 'YXZ';
+      helm.rotation.set(-0.42, -Math.PI / 2, 0); // its face to the driver, leaning away at the top
+      room.add(helm);
+      shell.add(room);
+      room.visible = false;
+    }
+    /** Which of the two insides is seen, if any. */
+    function seat() {
+      const inside = me.camera === 'cockpit';
+      if (skin) skin.inside = inside;
+      room.visible = inside && !skin;
+      for (const o of hidden) o.visible = !skin && !inside;
     }
 
     // Shadow: a dark patch laid on the ground under the car. It shows how high a jump is.
@@ -727,7 +777,7 @@
 
     // ---------------------------------------------------------------- cameras
     const me = {
-      camera: 'chase', scene, eye, renderer, show, paint, frame, resize, detail, calm: false, cut: true, shake: 0, scale: 1, shell, wear, spins: wheels.map((w) => w.spin),
+      camera: 'chase', units: 'km/h', scene, eye, renderer, show, paint, frame, resize, detail, calm: false, cut: true, shake: 0, scale: 1, shell, wear, spins: wheels.map((w) => w.spin),
       get weather() {
         return weather;
       },
@@ -743,7 +793,8 @@
         return stage;
       },
     };
-    const cam = { yaw: 0, y: 0, pitch: 0, back: 0, q: new THREE.Quaternion(), fov: 62 };
+    const cam = { yaw: 0, y: 0, pitch: 0, back: 0, q: new THREE.Quaternion(), fov: 62, head: new THREE.Vector3(), aside: 0 };
+    const EYES = [-0.42, 1.12 - Rally.SPEC.cg, -0.345]; // the driver's, on the left
     const pose = new THREE.Quaternion();
     const turn = new THREE.Quaternion();
     const UP = new THREE.Vector3(0, 1, 0);
@@ -761,6 +812,8 @@
         cam.pitch = 0;
         cam.back = 0;
         cam.q.copy(pose);
+        cam.head.set(0, 0, 0);
+        cam.aside = 0;
       }
       cam.yaw += wrapAngle(yaw - cam.yaw) * ease(car.forward < -1 ? 2 : 6.5, dt);
       cam.y += (y - cam.y) * ease(11, dt);
@@ -778,6 +831,19 @@
         turn.setFromAxisAngle(UP, -Math.PI / 2 - car.slide * 0.18 * moving);
         eye.quaternion.copy(cam.q).multiply(turn);
         fov = 66 + pace * 0.18;
+      } else if (me.camera === 'cockpit') {
+        // The head sits in the car but does not nod with every bump, so the road stays easier to read than the dashboard. It
+        // leans with the push of the car, and the eyes go a little to where the car is going.
+        cam.q.slerp(pose, ease(20, dt));
+        const k = me.calm ? 0 : 1;
+        look.set(clamp(-car.gLong, -1.2, 1.2) * 0.022, clamp(1 - car.gUp, -1.5, 1) * 0.014, clamp(-car.gLat, -1.4, 1.4) * 0.024).multiplyScalar(k);
+        cam.head.lerp(look, ease(9, dt));
+        const aside = clamp(car.turning * 0.13 - car.slide * 0.34 * moving, -0.3, 0.3) * (me.calm ? 0.5 : 1);
+        cam.aside += (aside - cam.aside) * ease(5, dt);
+        look.set(EYES[0] + cam.head.x, EYES[1] + cam.head.y + jy * 0.25, EYES[2] + cam.head.z + jx * 0.15).applyQuaternion(pose);
+        eye.position.set(x + look.x, y + look.y, z + look.z);
+        eye.quaternion.copy(cam.q).multiply(turn.setFromAxisAngle(UP, -Math.PI / 2 + cam.aside)).multiply(turn.setFromAxisAngle(look.set(1, 0, 0), -0.05));
+        fov = 58 + pace * 0.06;
       } else {
         const far = me.camera === 'far';
         const dist = (far ? 8.6 : 6) + cam.back * 0.45;
@@ -826,6 +892,8 @@
       for (const lamp of lamps) lamp.material.color.set(car.brake > 0.1 ? '#ff3b2f' : '#5a1512');
       if (dt > 0) knock(car, x, y, z);
       const { cut } = me;
+      seat();
+      if (room.visible) helm.spin.rotation.z = car.steer * 7.85;
       film(dt, car, x, y, z);
       me.cut = false;
       detail(eye.position.x, eye.position.z);
