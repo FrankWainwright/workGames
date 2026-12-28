@@ -669,6 +669,16 @@ Asked for as something inspired by Super Hexagon: fast, all reaction, flat, with
 - [ ] Listening to it. The tunes and noises were measured (loudness, clipping, that they build up), not heard
 - [ ] The frame rate on a real graphics chip
 
+## Space dwarves (no name yet)
+
+A game about dwarves in space suits, after two drawings the owner sent: DW7 (front view, white paper, horned helmet, power hammer) and DWVII (magenta cave, cab helmet, axe-gun on hoses, pick on the back). What kind of game it is has not been decided.
+
+- [x] Five looks for the dwarf, as base models to turn, walk and swing: `dev/mockups/dwarf-looks.html` (double-click it). Marker, Magenta deep, Hard vacuum, Blister pack and Forge iron. All five share one skeleton of 18 bones, so a movement made for one works for all. The models come from `dev/models/dwarves/` (needs Blender's Python module; how to run it is at the top of `build.py`).
+- [ ] The owner picks a look, or a mix. Suggested: the Marker dwarf in the Magenta deep caves. Tried, and the white suit stands out well.
+- [ ] Find out who drew the two pictures. If it was not the owner, the suit needs a design of its own before it goes in a game, and so do the names DW7 and DWVII.
+- [ ] Decide what the game is and where the camera stands. That sets how much detail the dwarf can have.
+- [ ] A lighter model of the chosen look. These have 76,000 to 143,000 triangles each, which is fine for one dwarf up close and far too many for a crew.
+
 ## New games
 
 - [x] Lemmings-style: Trundlers
