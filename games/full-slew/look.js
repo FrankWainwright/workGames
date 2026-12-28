@@ -2,6 +2,7 @@
 //
 //   const view = FullSlew.makeView({ THREE, L, canvas, calm });
 //   view.enter(track, cars, liveries);       // builds the place (places.js) and the cars (craft.js)
+//   view.haunt(livery); view.ghost(pose);    // a see-through car, and where it is: { s, x, h, nose, dir } or null
 //   view.frame(dt, race, { car, camera });   // camera: chase | low | nose | orbit | show
 //   view.hear(name, data, car);              // the events of race.js
 //   view.size(width, height, ratio); view.quality('high' | 'low'); view.dispose();
@@ -45,7 +46,7 @@
     const vec = (a) => new THREE.Vector3(a[0], a[1], a[2]);
     const onRoad = (...a) => world.onRoad(...a);
     /** The big pictures of the sky: smaller ones on Low. */
-    const wear = () => paint.wear(FS.THEMES[track.id], skies.paint(FS.THEMES[track.id], high ? 1024 : 512));
+    const wear = () => paint.wear(FS.themeOf(track.id), skies.paint(FS.themeOf(track.id), high ? 1024 : 512));
 
     // ================================================================ the cars
     const shared = {
@@ -176,23 +177,28 @@
     }
 
     const flat = {};
-    function place(r, dt) {
-      const { car } = r;
+    /** Where a car stands in the world. swing: 1 if it turns about a point near its nose, 0 about its middle. */
+    function stand(car, swing, at) {
       const p = track.at(car.s, flat);
       const [sn, cn] = [Math.sin(car.nose), Math.cos(car.nose)];
       const f = new THREE.Vector3(p.f[0] * cn + p.r[0] * sn, p.f[1] * cn + p.r[1] * sn, p.f[2] * cn + p.r[2] * sn).normalize();
       const u = vec(p.u).normalize();
       const left = new THREE.Vector3().crossVectors(u, f).normalize();
-      r.at.set(p.x + p.r[0] * car.x + p.u[0] * car.h, p.y + p.r[1] * car.x + p.u[1] * car.h, p.z + p.r[2] * car.x + p.u[2] * car.h);
-      // In the air it turns about its middle.
-      r.swing += ((car.air ? 0 : 1) - r.swing) * (1 - Math.exp(-dt * 7));
-      const arm = PIVOT * r.swing;
+      at.set(p.x + p.r[0] * car.x + p.u[0] * car.h, p.y + p.r[1] * car.x + p.u[1] * car.h, p.z + p.r[2] * car.x + p.u[2] * car.h);
+      const arm = PIVOT * swing;
       let over = (Math.sin(car.dir) - sn) * arm;
       // Beside a rail there is no room for a tail to swing: the whole car moves over.
       const room = track.half - 0.3 - ENDS[2] * Math.abs(cn);
       const [head, end] = [car.x + over + sn * ENDS[0], car.x + over - sn * ENDS[1]];
       over -= Math.max(0, Math.max(head, end) - room) + Math.min(0, Math.min(head, end) + room);
-      r.at.addScaledVector(vec(p.r), over).addScaledVector(vec(p.f), (Math.cos(car.dir) - cn) * arm);
+      at.addScaledVector(vec(p.r), over).addScaledVector(vec(p.f), (Math.cos(car.dir) - cn) * arm);
+      return { p, f, u, left };
+    }
+    function place(r, dt) {
+      const { car } = r;
+      // In the air it turns about its middle.
+      r.swing += ((car.air ? 0 : 1) - r.swing) * (1 - Math.exp(-dt * 7));
+      const { p, f, u, left } = stand(car, r.swing, r.at);
       r.group.matrix.makeBasis(left, u, f).setPosition(r.at);
       r.group.matrixWorldNeedsUpdate = true;
       r.group.visible = r.shadow.visible = r.pool.visible = car.down <= 0;
@@ -232,6 +238,29 @@
       r.pool.matrix.makeBasis(left, u, f).setPosition(under.addScaledVector(u, 0.03)).scale(new THREE.Vector3(5.6, 1, 7.6));
       r.pool.matrixWorldNeedsUpdate = true;
       r.spill.uniforms.uPower.value = p.gap ? 0 : (0.34 + r.heat * 0.6) / (1 + Math.max(0, car.h) * 0.7);
+    }
+
+    // ================================================================ the ghost
+    let spirit = null; // { mesh, at }
+    function haunt(livery) {
+      if (spirit) {
+        scene.remove(spirit.mesh);
+        paint.drop(spirit.mesh.material);
+        spirit = null;
+      }
+      if (!livery) return;
+      const mesh = new THREE.Mesh(garaged(livery).body, paint.ghost(livery.glow));
+      Object.assign(mesh, { matrixAutoUpdate: false, frustumCulled: false, visible: false });
+      scene.add(mesh);
+      spirit = { mesh, at: new THREE.Vector3() };
+    }
+    function ghost(pose) {
+      if (!spirit) return;
+      spirit.mesh.visible = !!pose;
+      if (!pose) return;
+      const { f, u, left } = stand(pose, pose.h > 0.3 ? 0 : 1, spirit.at);
+      spirit.mesh.matrix.makeBasis(left, u, f).setPosition(spirit.at.addScaledVector(u, HANG));
+      spirit.mesh.matrixWorldNeedsUpdate = true;
     }
 
     // ================================================================ sparks, streaks, the sound barrier
@@ -592,6 +621,8 @@
         eye.shake = flashes.power = 0;
         for (const q of streaks.list) q.s = -1e9;
       },
+      haunt,
+      ghost,
       frame(dt, race, shot) {
         const { car } = shot;
         time += dt;
@@ -639,6 +670,11 @@
         } else if (name === 'bump') {
           spray(r, 6, 0, '#ffffff');
           if (mine) eye.shake = Math.max(eye.shake, 0.6);
+        } else if (name === 'hit') shock(r, theme.warn, 14);
+        else if (name === 'struck') {
+          spray(r, mine ? 34 : 18, -Math.sign(car.dir), '#fff0c8', 40);
+          r.flash = 1;
+          if (mine) eye.shake = Math.max(eye.shake, 1.3);
         } else if (name === 'mach' && data) {
           shock(r, '#ffffff', mine ? 70 : 30);
           if (mine) {
@@ -667,6 +703,7 @@
         resize();
       },
       dispose() {
+        haunt(null);
         rigs.forEach(undress);
         if (world) {
           scene.remove(world.group);

@@ -186,12 +186,12 @@ WorkGames.games = [
     title: 'Full Slew',
     cover: 'games/full-slew/cover.webp',
     description:
-      'Race at around the speed of sound, mostly sideways. The cars hang over the road instead of rolling on it, so they can point one way and go another: hold a turn and the back steps out, which gets you round and fills the boost. Spend it to break Mach 1. Three circuits with loops, corkscrews and gaps to fly over (a city at dusk, a moon base, and a road coiled round a black hole), four cars, seven rivals or the clock. An early build.',
+      'Race at around the speed of sound, mostly sideways. The cars hang over the road instead of rolling on it, so they can point one way and go another: hold a turn and the back steps out, which gets you round and fills the boost. Spend it to break Mach 1. Eight circuits with loops, corkscrews and gaps to fly over, from a city at dusk to a volcano, the sea floor and a road coiled round a black hole, each driven either way. Eight cars that are good at different things. Win cups to open more of both, qualify for a Grand Prix, or chase the ghost of your best lap. An early build.',
     genre: 'arcade',
     tags: ['Racing', 'Drifting', '3D', 'Early build'],
     players: '1 Player',
-    playtime: '2–3 min a race',
-    controls: '← → or A D steer (hold a turn to slew), X or J boost, ↓ brake, Space spin in the air, C camera, M sound, R start again, Esc pause. Or a gamepad',
+    playtime: '2–3 min a race, 6–8 min a cup',
+    controls: '← → or A D steer (hold a turn to slew), X or J boost, ↓ brake, Space spin in the air, C camera, M sound, R start again (Just race and Practice), Esc pause. Or a gamepad',
     isNew: true,
   },
   {

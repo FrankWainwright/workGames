@@ -1,4 +1,4 @@
-// Full Slew: the three places. Builds the road and everything round it, once, when a circuit is opened.
+// Full Slew: the places. Builds the road and everything round it, once, when a circuit is opened.
 //
 //   const place = FullSlew.makePlace({ THREE, L, paint, M, track, theme });
 //   scene.add(place.group);
@@ -7,13 +7,23 @@
 //
 // Nothing here may reach into the road (tested): `room` and `clear` say how much there is. What you are meant to drive
 // through has `userData.open`. The dice are its own (L.rng), so a place is the same every time.
+//
+// Meridian Bay, Farside and Infall are at the end of this file. Every other place has a file of its own, place-<id>.js,
+// that puts itself in FullSlew.PLACES:
+//   { theme,                      its colours, like those in paint.js
+//     sky,                        GLSL, like those in sky.js
+//     post(theme, M), gate(theme, M),        what stands along the rails, and what the road goes through (meshes)
+//     build(tools) }              the scenery; `tools` is everything under "tools" below
 (() => {
   'use strict';
   const FS = (globalThis.FullSlew = globalThis.FullSlew || {});
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const ease = (t) => t * t * (3 - 2 * t);
 
+  FS.PLACES = FS.PLACES || {};
+
   function makePlace({ THREE, L, paint, M, track, theme }) {
+    const home = FS.PLACES[theme.kind];
     const S = L.shapes;
     const { STUFF, wearing } = FS;
     const group = new THREE.Group();
@@ -147,6 +157,27 @@
       return Math.abs(track.bend(a, b)) < most;
     }
 
+    /** Is another part of the road near s? */
+    const busy = (s, far = 85) => samples.some((q, i) => {
+      const p = track.at(s, here);
+      return Math.abs(((i * 8 * track.step - s + track.length * 1.5) % track.length) - track.length / 2) > 260 && Math.hypot(q[0] - p.x, q[1] - p.y, q[2] - p.z) < far;
+    });
+    /** Quiet stretches for a tunnel or a wall: a list of [start, metres], in whole units and at least three of them. */
+    function runs({ unit = 30, most = 330, bend = 0.0028, rest = [180, 420] } = {}) {
+      const out = [];
+      for (let s = 230; s < track.length - 200; ) {
+        let long = 0;
+        while (long < most && quiet(s + long, s + long + unit, bend) && !busy(s + long)) long += unit;
+        if (long < unit * 3) {
+          s += 40;
+          continue;
+        }
+        out.push([s, long]);
+        s += long + roll.range(...rest);
+      }
+      return out;
+    }
+
     // ================================================================ what every place has, in its own shape
     function furniture() {
       const gates = [];
@@ -166,10 +197,10 @@
           posts[1].push(onRoad(s, -track.half - 1, 2, [-1, 1, 1]));
         }
       }
-      const post = M.post(theme.kind, theme);
+      const post = home ? home.post(theme, M) : M.post(theme.kind, theme);
       many(post, posts[0], solid);
       many(post, posts[1], solid);
-      const gate = { bay: M.portal, farside: M.truss, infall: M.rib }[theme.kind](theme);
+      const gate = home ? home.gate(theme, M) : { bay: M.portal, farside: M.truss, infall: M.rib }[theme.kind](theme);
       many(gate, gates, solid);
       if (theme.kind === 'bay') {
         const film = keep(paint.light('film', theme.rail));
@@ -304,11 +335,13 @@
       });
     }
 
-    // ================================================================ Farside
-    function farside() {
-      // The ground follows the road, some way below it, and rises into hills away from it.
+    /**
+     * Ground that follows the road, some way below it, and rises into hills away from it. o: { colour, pad: how far it
+     * goes on, deep: how far below the road, clear: and how far at least, rise: how high the hills are, more(x, z, h, far):
+     * anything on top of that }. Returns { height(x, z), mesh (for paint.solid({ rock })), at: where it goes, lowest, plain }.
+     */
+    function land({ colour = '#6f6b6a', pad = 1700, deep = 46, clear: least = 24, rise = 250, sink = 120, more } = {}) {
       const noise = L.noise(track.id);
-      const pad = 1700;
       const [w, d] = [x1 - x0 + pad * 2, z1 - z0 + pad * 2];
       const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
       const n = 128;
@@ -332,8 +365,8 @@
             all += v;
           }
           far[i] = near;
-          top[i] = low - 24;
-          H[i] = sum / all - 46;
+          top[i] = low - least;
+          H[i] = sum / all - deep;
         }
       }
       // Smooth the lie of the land, then put the rocks on it.
@@ -343,11 +376,12 @@
           const [u, v] = [(k / n) * (w / 420), (j / n) * (d / 420)];
           const away = ease(clamp((far[i] - 40) / 420));
           const crest = noise.ridge(u, v, { octaves: 4 });
-          H[i] += (crest - 0.42) * (34 + 250 * away) + (noise.fbm(u * 5, v * 5, { octaves: 3 }) - 0.5) * 34 + away * 40;
+          H[i] += (crest - 0.42) * (34 + rise * away) + (noise.fbm(u * 5, v * 5, { octaves: 3 }) - 0.5) * 34 + away * 40;
+          if (more) H[i] = more(cx + (k / n - 0.5) * w, cz + (j / n - 0.5) * d, H[i], far[i], noise);
           H[i] = Math.min(H[i], top[i]);
           // Down to the plain at the rim of the map.
           const rim = Math.min(k, n - k, j, n - j) / 12;
-          H[i] = H[i] * ease(clamp(rim)) + (lowest - 120) * (1 - ease(clamp(rim)));
+          H[i] = H[i] * ease(clamp(rim)) + (lowest - sink) * (1 - ease(clamp(rim)));
         }
       }
       const ground = (x, z) => {
@@ -357,9 +391,15 @@
         const at = (q, r) => H[r * (n + 1) + q];
         return (at(k, j) * (1 - s) + at(k + 1, j) * s) * (1 - t) + (at(k, j + 1) * (1 - s) + at(k + 1, j + 1) * s) * t;
       };
+      const mesh = wearing(S.plane(w, d, { segments: n, height: (x, z) => ground(x + cx, z + cz), colour }).crease(38), STUFF.paint);
+      return { height: ground, mesh, at: [cx, 0, cz], lowest, wide: [w, d] };
+    }
+
+    // ================================================================ Farside
+    function farside() {
+      const { height: ground, mesh, at: [cx, , cz], lowest } = land();
       const rocky = keep(paint.solid({ rock: 1 }));
-      const land = S.plane(w, d, { segments: n, height: (x, z) => ground(x + cx, z + cz), colour: '#6f6b6a' }).crease(38);
-      const soil = new THREE.Mesh(geo(wearing(land, STUFF.paint)), rocky);
+      const soil = new THREE.Mesh(geo(mesh), rocky);
       soil.position.set(cx, 0, cz);
       soil.frustumCulled = false;
       group.add(soil);
@@ -403,10 +443,6 @@
 
       // Runs of cage, and runs between great walls with strings of lamps across.
       const [cages, left, right, strings] = [[], [], [], []];
-      const busy = (s) => samples.some((q, i) => {
-        const p = track.at(s, here);
-        return Math.abs(((i * 8 * track.step - s + track.length * 1.5) % track.length) - track.length / 2) > 260 && Math.hypot(q[0] - p.x, q[1] - p.y, q[2] - p.z) < 85;
-      });
       for (let s = 230; s < track.length - 200; ) {
         const caged = L.hash(Math.floor(s / 300), 3, 7) % 2;
         const unit = caged ? 40 : 30;
@@ -524,7 +560,12 @@
 
     roadMesh();
     furniture();
-    ({ bay, farside, infall })[theme.kind]();
+    if (home) {
+      home.build({
+        THREE, L, S, M, paint, track, theme, group, steps, roll, solid, STUFF, wearing, clamp, ease,
+        geo, vec, keep, onRoad, stand, many, lit, sheet, samples, room, clear, quiet, busy, runs, land, traffic, around: [x0, x1, z0, z1],
+      });
+    } else ({ bay, farside, infall })[theme.kind]();
 
     return {
       group,

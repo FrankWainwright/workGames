@@ -1,6 +1,6 @@
 // Full Slew: how a car drives. No page code, so it also runs in Node. Load track.js first.
 //
-//   const car = FullSlew.makeCar({ s: 0, x: 4 });
+//   const car = FullSlew.makeCar({ s: 0, x: 4, craft: 'halcyon' });
 //   FullSlew.step(car, track, { steer, spin, boost, throttle, brake }, 1 / 120, tell);
 //
 // A car lives on the road, not in the world: `s` metres along it (never wrapped, so laps are s / length), `x` metres right
@@ -14,6 +14,9 @@
 // which charges the boost. A key held into a bend asks for what the bend needs and `turn` on top, so holding it follows
 // the road and closes in on the inside; letting go lets the car run wide.
 // In the air nothing pushes. With `spin` held the nose turns freely, and whole turns charge the boost on landing.
+//
+// SPEC is the car that all of them are made from. `CARS` says how each one differs, in marks out of ten, and `specOf` turns
+// the marks into numbers. Every car gives something up for what it is good at, and they are all about as fast round a lap.
 //
 // `tell(name, data)` hears what happens: slew, slewEnd, boost, dry, pad, scrape, slam, air, land, fall, back, mach.
 // No luck in here: the same keys give the same drive.
@@ -57,24 +60,60 @@
     slam: 48, // sideways speed into a rail that counts as a crash; less is a scrape
     halfWide: 2.2,
     halfLong: 2.9,
+    weight: 1, // who moves when two cars touch
   };
+
+  // Marks out of ten; 5 is SPEC as it stands. What each mark does is in `specOf`.
+  const MARKS = { top: 'Top speed', pull: 'Acceleration', turn: 'Handling', boost: 'Boost', weight: 'Weight' };
+  const CARS = {
+    razorbill: { top: 5, pull: 6, turn: 7, boost: 5, weight: 4 },
+    halcyon: { top: 6, pull: 8, turn: 5, boost: 5, weight: 5 },
+    castor: { top: 5, pull: 4, turn: 3, boost: 9, weight: 5 },
+    lamprey: { top: 7, pull: 3, turn: 4, boost: 5, weight: 8 },
+    mobula: { top: 5, pull: 4, turn: 10, boost: 5, weight: 3 },
+    auroch: { top: 5, pull: 9, turn: 4, boost: 6, weight: 10 },
+    narwhal: { top: 10, pull: 2, turn: 3, boost: 4, weight: 4 },
+    torc: { top: 4, pull: 7, turn: 6, boost: 7, weight: 2 },
+  };
+  /** The numbers of one car. */
+  function specOf(craft) {
+    const marks = CARS[craft];
+    if (!marks) return SPEC;
+    const k = {};
+    for (const name of Object.keys(MARKS)) k[name] = (marks[name] - 5) / 5;
+    return {
+      ...SPEC,
+      top: SPEC.top * (1 + 0.045 * k.top),
+      boostTop: SPEC.boostTop * (1 + 0.03 * k.top + 0.015 * k.boost),
+      thrust: SPEC.thrust * (1 + 0.34 * k.pull),
+      brake: SPEC.brake * (1 + 0.2 * k.pull),
+      most: SPEC.most * (1 + 0.15 * k.turn),
+      turn: SPEC.turn * (1 + 0.15 * k.turn),
+      out: SPEC.out * (1 + 0.2 * k.turn),
+      home: SPEC.home * (1 + 0.2 * k.turn),
+      boostThrust: SPEC.boostThrust * (1 + 0.2 * k.boost),
+      burn: SPEC.burn * (1 - 0.16 * k.boost),
+      charge: SPEC.charge * (1 + 0.15 * k.boost),
+      weight: SPEC.weight * (1 + 0.5 * k.weight),
+    };
+  }
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   /** How hard the car turns at an angle, and the angle for a turn that hard. */
-  function pullAt(slip) {
+  function pullAt(slip, S) {
     const a = Math.abs(slip);
-    if (a <= SPEC.tidy) return (slip / SPEC.tidy) * SPEC.tidyTurn;
-    const u = Math.min(1, (a - SPEC.tidy) / (SPEC.wide - SPEC.tidy));
-    return Math.sign(slip) * (SPEC.tidyTurn + (SPEC.most - SPEC.tidyTurn) * u * (SPEC.loose + (1 - SPEC.loose) * u));
+    if (a <= S.tidy) return (slip / S.tidy) * S.tidyTurn;
+    const u = Math.min(1, (a - S.tidy) / (S.wide - S.tidy));
+    return Math.sign(slip) * (S.tidyTurn + (S.most - S.tidyTurn) * u * (S.loose + (1 - S.loose) * u));
   }
-  function angleFor(pull) {
+  function angleFor(pull, S) {
     const p = Math.abs(pull);
-    if (p <= SPEC.tidyTurn) return (pull / SPEC.tidyTurn) * SPEC.tidy;
-    const [q, l] = [Math.min(1, (p - SPEC.tidyTurn) / (SPEC.most - SPEC.tidyTurn)), SPEC.loose];
+    if (p <= S.tidyTurn) return (pull / S.tidyTurn) * S.tidy;
+    const [q, l] = [Math.min(1, (p - S.tidyTurn) / (S.most - S.tidyTurn)), S.loose];
     const u = (2 * q) / (l + Math.sqrt(l * l + 4 * (1 - l) * q));
-    return Math.sign(pull) * (SPEC.tidy + (SPEC.wide - SPEC.tidy) * u);
+    return Math.sign(pull) * (S.tidy + (S.wide - S.tidy) * u);
   }
 
   function makeCar(o = {}) {
@@ -105,13 +144,16 @@
       stun: 0,
       supersonic: false,
       best: 0, // fastest so far
+      swing: 0, // how fast its nose turns against the way it goes, radians a second: what a slam lives off
+      craft: o.craft || '',
+      spec: specOf(o.craft),
     };
   }
 
   const road = {};
 
   function step(car, track, input, dt, tell = () => {}) {
-    const S = SPEC;
+    const S = car.spec;
     if (car.down > 0) {
       car.down -= dt;
       if (car.down <= 0) comeBack(car, track, tell);
@@ -126,6 +168,7 @@
 
     // ------------------------------------------------------------ turning
     if (car.air) {
+      car.swing = 0;
       const turn = car.steer * (input.spin ? 9.5 : 2.2);
       car.nose += turn * dt;
       car.spun += turn * dt;
@@ -137,15 +180,17 @@
       const ask = car.steer * S.turn + (car.steer * need > 0 ? Math.abs(car.steer) * S.into * need : 0);
       // Slow cars stand less far out for the same turn.
       const pace = clamp(v / 130, 0.3, 1);
-      const goal = angleFor(ask) * pace * (car.stun > 0 ? 0.4 : 1);
+      const goal = angleFor(ask, S) * pace * (car.stun > 0 ? 0.4 : 1);
       const opening = goal * slip >= 0 && Math.abs(goal) > Math.abs(slip);
       let rate = S.home;
       if (Math.abs(slip) < S.tidy) rate = 14;
       else if (opening) rate = S.out;
       else if (goal * slip >= 0 && need * slip > 0 && Math.abs(need) > S.tidyTurn * 0.5) rate = S.hang;
+      const was = slip;
       slip += (goal - slip) * (1 - Math.exp(-rate * dt));
+      car.swing = (slip - was) / dt;
       car.bite = Math.min(1, car.bite + dt * 3.5);
-      car.dir += ((pullAt(slip / pace) * car.bite) / Math.max(v, 60)) * dt;
+      car.dir += ((pullAt(slip / pace, S) * car.bite) / Math.max(v, 60)) * dt;
       car.nose = car.dir + slip;
     }
     slewing(car, dt, tell);
@@ -318,5 +363,5 @@
     tell('back');
   }
 
-  Object.assign(FS, { SPEC, MACH, makeCar, step });
+  Object.assign(FS, { SPEC, MACH, MARKS, CARS, specOf, makeCar, step });
 })();

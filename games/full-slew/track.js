@@ -4,6 +4,7 @@
 //   const track = FullSlew.makeTrack(FullSlew.CIRCUITS.carousel);
 //   const p = track.at(s);          // the road at s metres: position, forward f, up u, right r, bends, width
 //   track.spot(s, x, h);            // the point x metres right of the middle and h metres above the road
+//   FullSlew.makeTrack(circuit, true)     // the same road driven the other way; track.key says which of the two it is
 //
 // A circuit is a list of pieces, driven in order. Angles are degrees, lengths metres, right is positive:
 //   { go: 600 }                                 straight on
@@ -107,10 +108,124 @@
         { home: true },
       ],
     },
+    hadal: {
+      id: 'hadal',
+      name: 'Hadal',
+      about: 'The bottom of an ocean, lit by what lives there. A 200 m plunge, then a long way back up.',
+      start: [0, 620, 0],
+      pieces: [
+        { go: 460, pads: [[0.75, 0]] },
+        { turn: -85, radius: 470, bank: 38, climb: -90 },
+        { hill: -200, over: 880 },
+        { go: 210, pads: [[0.5, 0]] },
+        { loop: 128, shift: -60 },
+        { go: 210 },
+        { turn: -180, radius: 310, bank: 36, climb: 40 },
+        { go: 220, pads: [[0.5, 0]] },
+        { leap: 0.17 },
+        { go: 140 },
+        { turn: 80, radius: 400, bank: 32, climb: 50 },
+        { roll: 1, over: 640, pads: [[0.05, 0]] },
+        { turn: -160, radius: 390, bank: 36, climb: 60 },
+        { home: true },
+      ],
+    },
+    thunderhead: {
+      id: 'thunderhead',
+      name: 'Thunderhead',
+      about: 'A lightning farm above a storm. The fastest of them: huge bends, two leaps, a double corkscrew.',
+      start: [0, 560, 0],
+      pieces: [
+        { go: 680, pads: [[0.3, -6], [0.75, 6]] },
+        { turn: -200, radius: 590, bank: 50, climb: 40 },
+        { go: 320, pads: [[0.55, 0]] },
+        { leap: 0.18 },
+        { go: 160 },
+        { turn: 45, radius: 500, bank: 34 },
+        { go: 280, pads: [[0.6, 0]] },
+        { leap: 0.16 },
+        { go: 180 },
+        { turn: -175, radius: 450, bank: 48, climb: -80 },
+        { roll: -2, over: 1200, pads: [[0.03, 0]] },
+        { turn: -75, radius: 480, bank: 40 },
+        { home: true },
+      ],
+    },
+    crucible: {
+      id: 'crucible',
+      name: 'Crucible',
+      about: 'A foundry in the mouth of a volcano. Bends that are never as tight as the last one, two corkscrews, two leaps over the melt.',
+      start: [0, 420, 0],
+      pieces: [
+        { go: 460, pads: [[0.7, 0]] },
+        { turn: -115, radius: 390, bank: 32, climb: -40 },
+        { turn: -90, radius: 290, bank: 34 },
+        { roll: -1, over: 600, pads: [[0.05, 0]] },
+        { turn: -155, radius: 330, bank: 38, climb: -70 },
+        { go: 200, pads: [[0.5, 0]] },
+        { leap: 0.15 },
+        { go: 130 },
+        { turn: 85, radius: 290, bank: 36 },
+        { hill: 100, over: 620 },
+        { turn: 125, radius: 400, bank: 32 },
+        { roll: 1, over: 580 },
+        { go: 170 },
+        { leap: 0.15 },
+        { go: 130 },
+        { turn: 140, radius: 300, bank: 36, climb: 60 },
+        { home: true },
+      ],
+    },
+    rime: {
+      id: 'rime',
+      name: 'Rime',
+      about: 'A frozen sea under the northern lights. Seven sweeps, left and right: the one for going sideways.',
+      start: [0, 300, 0],
+      pieces: [
+        { go: 440, pads: [[0.75, 0]] },
+        { turn: -145, radius: 330, bank: 30, climb: 30 },
+        { turn: 85, radius: 270, bank: 36, climb: -30 },
+        { turn: -150, radius: 430, bank: 30, climb: -30 },
+        { go: 230, pads: [[0.5, 0]] },
+        { leap: 0.17 },
+        { go: 160 },
+        { turn: 55, radius: 300, bank: 38, climb: -40 },
+        { turn: -135, radius: 400, bank: 38, climb: 40 },
+        { hill: 60, over: 560 },
+        { turn: 55, radius: 360, bank: 30, climb: -30 },
+        { turn: -135, radius: 260, bank: 38, climb: 40 },
+        { home: true },
+      ],
+    },
+    gloamwood: {
+      id: 'gloamwood',
+      name: 'Gloamwood',
+      about: 'A forest of glowing fungus as tall as towers. Up, down, two loops, a corkscrew: a roller coaster.',
+      start: [0, 280, 0],
+      pieces: [
+        { go: 480, pads: [[0.75, 0]] },
+        { hill: 110, over: 620 },
+        { turn: -65, radius: 320, bank: 32 },
+        { hill: -120, over: 600, pads: [[0.95, 0]] },
+        { go: 160 },
+        { loop: 96, shift: 56 },
+        { go: 260, pads: [[0.5, 0]] },
+        { loop: 118, shift: -58 },
+        { go: 170 },
+        { turn: -180, radius: 290, bank: 36 },
+        { hill: 60, over: 520 },
+        { leap: 0.16 },
+        { go: 140 },
+        { turn: 95, radius: 280, bank: 34, climb: -40 },
+        { roll: 1, over: 640, pads: [[0.05, 0]] },
+        { turn: -105, radius: 320, bank: 32 },
+        { home: true },
+      ],
+    },
   };
 
   /** How each kind of piece turns: its length and, for t from 0 to 1, [heading rate, pitch, bank, sideways rate]. */
-  function shape(p) {
+  function shape(p, back) {
     if (p.go) return { L: p.go, f: () => [0, 0, 0, 0] };
     if (p.turn) {
       const r = 0.26;
@@ -145,7 +260,8 @@
       const L = arc + 2 * LEAP.ramp;
       return {
         L,
-        gap: [(LEAP.ramp + arc * 0.06) / L, (LEAP.ramp + arc * 0.9) / L],
+        // The landing begins a little before the arc comes down to it, whichever way it is driven.
+        gap: [(LEAP.ramp + arc * (back ? 0.1 : 0.06)) / L, (LEAP.ramp + arc * (back ? 0.94 : 0.9)) / L],
         f(t) {
           const d = t * L;
           const pitch = d < LEAP.ramp ? p.leap * ease(d / LEAP.ramp) : d > L - LEAP.ramp ? -p.leap * ease((L - d) / LEAP.ramp) : p.leap * (1 - (2 * (d - LEAP.ramp)) / arc);
@@ -156,7 +272,7 @@
     throw new Error(`Full Slew: no such piece ${JSON.stringify(p)}`);
   }
 
-  function makeTrack(circuit) {
+  function makeTrack(circuit, back = false) {
     // ------------------------------------------------------------ 1. walk the pieces
     const raw = []; // [x, y, z, up x, up y, up z, gap, piece]
     const marks = []; // pads, in raw samples
@@ -172,7 +288,7 @@
       if (piece.home) {
         goHome(raw, circuit.start, heading, index);
       } else {
-        const { L, f, gap, turn } = shape(piece);
+        const { L, f, gap, turn } = shape(piece, back);
         const n = Math.round(L / STEP);
         const ds = L / n;
         const from = heading;
@@ -190,6 +306,13 @@
       }
       for (const [t, px] of piece.pads || []) marks.push({ i: first + t * (raw.length - 1 - first), x: px });
     });
+
+    if (back) {
+      raw.reverse();
+      for (const m of marks) Object.assign(m, { i: raw.length - 1 - m.i, x: -m.x });
+      // Each stretch between two samples belongs to the piece of its far end.
+      for (let i = raw.length - 1; i > 0; i--) raw[i][7] = raw[i - 1][7];
+    }
 
     // ------------------------------------------------------------ 2. even steps, then the frame at each
     const along = [0];
@@ -294,7 +417,7 @@
       return s + on * step;
     }
 
-    return { circuit, id: circuit.id, name: circuit.name, length, step, N, half: HALF, pads, at, spot, bend, afterGap, P, F, U, R, kr, ku, gap, piece };
+    return { circuit, id: circuit.id, back, key: circuit.id + (back ? ':back' : ''), name: circuit.name, length, step, N, half: HALF, pads, at, spot, bend, afterGap, P, F, U, R, kr, ku, gap, piece };
   }
 
   /** From where the road ends to the start, in one smooth curve that leans into its own bends. */

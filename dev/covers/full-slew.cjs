@@ -21,10 +21,12 @@ const SHOT = { circuit: 'carousel', craft: 'castor', from: 330, car: { v: 262, s
   await page.goto(`file://${ROOT}/index.html?debug#/play/full-slew`);
   await page.waitForFunction(() => window.__fullSlew, null, { timeout: 60000 });
   await page.addStyleTag({ content: '.kit-overlay, .kit-hud, .fs-hud, .fs-call, .kit-toast, .player__bar { display: none !important; }' });
+  await page.waitForFunction(() => window.__fullSlew.mode === 'menu' && window.__fullSlew.race, null, { timeout: 60000 });
+  await page.evaluate(() => window.__fullSlew.begin('race'));
+  await page.waitForFunction(() => window.__fullSlew.mode === 'drive', null, { timeout: 60000 });
   await page.evaluate((shot) => {
     const f = window.__fullSlew;
     f.loop.stop();
-    f.start();
     const { race, track, view, FS } = f;
     const hands = { eye: 0.85, nerve: 0.95, thrift: 0.5, lane: 0 };
     while (race.cars[0].s < shot.from) race.step(1 / 60, FS.pilot(race.cars[0], track, hands));

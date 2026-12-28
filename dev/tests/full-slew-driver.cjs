@@ -8,7 +8,7 @@
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 require(path.join(ROOT, 'games/_shared/library/core.js'));
-for (const f of ['track', 'car', 'race']) require(path.join(ROOT, `games/full-slew/${f}.js`));
+for (const f of ['track', 'car', 'race', 'cups']) require(path.join(ROOT, `games/full-slew/${f}.js`));
 const FS = globalThis.FullSlew;
 
 const SKILLS = {
@@ -38,9 +38,9 @@ function hands(skill, seed = 1) {
 }
 
 /** One race by scripted hands. Returns what happened to the player. */
-function race({ circuit = 'carousel', skill = 'fair', level = 'normal', seed = 1, laps = 3, rivals = 7 } = {}) {
-  const track = FS.makeTrack(FS.CIRCUITS[circuit]);
-  const r = FS.makeRace({ track, laps, rivals, level, seed });
+function race({ circuit = 'carousel', back = false, skill = 'fair', level = 'normal', seed = 1, laps = 3, rivals = 7, craft = 'razorbill', ...more } = {}) {
+  const track = FS.makeTrack(FS.CIRCUITS[circuit], back);
+  const r = FS.makeRace({ track, laps, rivals, level, seed, craft, ...more });
   const me = r.cars[0];
   const press = hands(skill, seed);
   const seen = {};
