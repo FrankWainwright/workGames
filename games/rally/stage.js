@@ -12,6 +12,20 @@
 // A road is written as a list of pieces: go(80) is 80 m straight, left(90, 38) turns 90 degrees on a 38 m radius. Any
 // piece can climb ({ up: 4 }) or hold a crest ({ crest: 0.9 }), and on('gravel', { half: 2.8 }) changes what follows.
 // go(70, { rough: 'potholes' }) builds something from ROUGH into the road, whatever the surface.
+//
+// A road is not flat from side to side either. These go on a piece, or into on() for everything that follows:
+//   crown   metres that the middle stands above the edges, so that rain runs off. A country lane has 0.1 to 0.2. Below 0
+//           it is a dish: worn hollow, and higher at both edges, so there is something to lean on in every bend
+//   tracks  metres deep of the two grooves that wheels have worn, strip: grass between them
+//   wall    metres high of the earth banks a lane lies between; the fields are up there
+//   hill    how steeply the land falls from left to right: 0.4 is a road cut into a hillside, and below 0 the left is lower
+//   berm    metres high of the ridge of loose stuff that cars have thrown to the outside of the bends
+//   camber  how the road leans in bends, in metres up for each metre across. Above 0 it helps, below 0 the bend is off camber.
+//           On a piece it is that lean, whole; in on() tight bends get all of it and gentle ones less
+// and only on a piece:
+//   tilt    a straight that leans: above 0 its right side is higher
+//   dip     metres deep: the opposite of a crest
+//   wave    metres high of long waves in the road, one every 45 m or so (every: 30 for others)
 // Corners, climbs and changes of surface are eased into each other. Heights and surfaces are worked out from the same
 // functions for the wheels and for the drawing, so what you see is what you drive on.
 (() => {
@@ -165,6 +179,9 @@
   const on = (surface, o = {}) => ({ set: { surface, ...o } });
 
   const DEFAULTS = { surface: 'hardpack', half: 3.2, verge: 'grass', edge: 'ditch', trees: 0, patch: null, patchy: 0 };
+  // From side to side, as roads were before any of it could be said: a little camber, and a crown nobody can feel.
+  const PLAIN = { crown: 0.03, camber: 0.045, tracks: 0, wall: 0, hill: 0, berm: 0, strip: 0 };
+  const SHAPES = Object.keys(PLAIN);
   // What lies beside the road when the player changes the surface of the whole road.
   const BESIDE = { snow: 'drift', ice: 'drift' };
 
@@ -309,6 +326,138 @@
         go(120),
       ],
     },
+    // Three country roads. None of them is flat from side to side for long.
+    lane: {
+      id: 'lane',
+      name: 'Hollow lane',
+      about: 'Narrow, between earth banks: crowned tarmac, a farm track with grass down the middle, then a worn hollow way',
+      seed: 37,
+      hills: 16,
+      road: [
+        on('tarmac', { half: 2.8, edge: 'flat', trees: 0.2, crown: 0.13, camber: 0.08, wall: 0.8 }),
+        go(90),
+        right(35, 80),
+        go(80, { wave: 0.7 }),
+        left(55, 48, { camber: 0.12 }),
+        go(60, { dip: 1.3 }),
+        right(70, 38, { camber: -0.06 }),
+        go(50, { up: 3 }),
+        go(42, { crest: 1.1 }),
+        left(40, 90),
+        go(70, { tilt: -0.06, up: 2 }),
+        // The farm track
+        on('hardpack', { half: 2.6, wall: 1.3, tracks: 0.05, strip: 1, crown: 0.1, camber: 0.07, trees: 0.3 }),
+        right(62, 42, { camber: 0.11 }),
+        go(110, { wave: 0.9, every: 37 }),
+        left(85, 26, { camber: 0.13 }),
+        go(60, { dip: 1.6 }),
+        right(40, 70, { camber: -0.07 }),
+        left(48, 60, { camber: 0.11 }),
+        go(80, { up: 4, tilt: 0.07 }),
+        go(38, { crest: 1.2 }),
+        right(95, 25, { camber: 0.11 }),
+        go(75),
+        // The hollow way: a dish with loose gravel in it
+        on('gravel', { half: 2.9, strip: 0, tracks: 0.04, crown: -0.18, wall: 1.7, camber: 0.1, trees: 0.45 }),
+        left(30, 110),
+        go(90, { wave: 0.6 }),
+        right(66, 50, { camber: 0.14 }),
+        left(58, 44, { camber: 0.14 }),
+        go(60, { up: -3, dip: 1.1 }),
+        left(76, 32, { camber: -0.05 }),
+        go(70),
+        right(120, 23, { camber: 0.13 }),
+        go(110, { up: -4, wave: 0.8, every: 37 }),
+        left(45, 80),
+        on('tarmac', { half: 2.9, crown: 0.13, tracks: 0, wall: 0.6, camber: 0.08, trees: 0.2 }),
+        go(70),
+        right(48, 65, { camber: 0.11 }),
+        go(130),
+      ],
+    },
+    shelf: {
+      id: 'shelf',
+      name: 'Hill shelf',
+      about: 'Cut into a hillside, up by banked hairpins and down again fast. One side is always a drop',
+      seed: 52,
+      hills: 22,
+      road: [
+        on('hardpack', { half: 3.1, edge: 'ditch', trees: 0.25, crown: 0.09, camber: 0.09, hill: 0.3, berm: 0.3 }),
+        go(110, { up: 4 }),
+        left(40, 90, { up: 3 }),
+        right(52, 60, { up: 3, camber: 0.12 }),
+        go(60, { up: 4, tilt: -0.06 }), // it leans to the drop
+        right(34, 120, { up: 3 }),
+        left(75, 38, { up: 3, camber: -0.05 }),
+        go(80, { up: 6 }),
+        go(40, { crest: 1.1, up: 1 }),
+        on('gravel', { half: 3.2, hill: 0.4, berm: 0.45, camber: 0.12, trees: 0.35 }),
+        left(130, 15, { up: 3, camber: 0.15 }),
+        on('gravel', { hill: -0.4 }), // the other way now, so the drop is on the left
+        go(90, { up: 8, wave: 0.5 }),
+        left(15, 80, { up: 3 }),
+        go(40, { up: 4, tilt: 0.07 }),
+        right(165, 16, { up: 3, camber: 0.15 }),
+        on('gravel', { hill: 0.4 }),
+        go(120, { up: 7 }),
+        left(50, 55, { up: 3, camber: -0.06 }),
+        go(50, { up: 2 }),
+        right(35, 70, { up: 2 }),
+        go(50, { crest: 1.2 }),
+        // Over the top, and down
+        on('hardpack', { half: 3.3, hill: 0.26, berm: 0.3, camber: 0.1, trees: 0.5 }),
+        right(40, 85, { camber: 0.12 }),
+        go(90, { up: -2 }),
+        left(70, 60, { up: -4, camber: 0.14 }),
+        go(70, { up: -6, dip: 1 }),
+        right(80, 48, { up: -5, camber: 0.14 }),
+        go(110, { up: -8, wave: 0.8 }),
+        left(38, 110, { up: -3 }),
+        right(60, 34, { up: -4, camber: 0.1 }),
+        go(60, { up: -4, tilt: -0.06 }),
+        left(64, 52, { up: -3, camber: -0.06 }),
+        go(140, { up: -5 }),
+      ],
+    },
+    timber: {
+      id: 'timber',
+      name: 'Timber road',
+      about: 'Wide and fast through the forest: a dish worn by lorries, with bends banked like a bowl, waves and two jumps',
+      seed: 68,
+      hills: 14,
+      road: [
+        on('hardpack', { half: 3.7, edge: 'ditch', trees: 0.6, crown: -0.2, camber: 0.12, berm: 0.35 }),
+        go(120),
+        left(48, 95, { camber: 0.13 }),
+        go(130, { wave: 1, every: 43 }),
+        right(76, 62, { camber: 0.16 }),
+        left(62, 62, { camber: 0.16 }),
+        go(46, { crest: 1.3 }),
+        go(70),
+        right(90, 34, { camber: 0.15 }),
+        go(90, { up: 3, tilt: 0.06 }),
+        left(34, 150),
+        go(80, { dip: 1.8 }),
+        right(44, 90, { camber: -0.05 }),
+        go(60, { up: 3 }),
+        on('gravel', { half: 3.5, crown: -0.22, tracks: 0.04 }),
+        left(105, 40, { camber: 0.17 }),
+        go(100, { wave: 0.9, every: 33 }),
+        left(40, 80, { camber: 0.14 }),
+        right(82, 46, { camber: 0.17 }),
+        go(60, { up: -3 }),
+        go(44, { crest: 1.2 }),
+        go(60, { up: -3 }),
+        left(70, 52, { camber: -0.05 }),
+        right(55, 70, { camber: 0.15 }),
+        on('hardpack', { half: 3.7, crown: -0.18, tracks: 0 }),
+        go(150, { up: -4, wave: 1, every: 50 }),
+        right(96, 44, { camber: 0.17 }),
+        go(70, { tilt: -0.05 }),
+        left(58, 85, { camber: 0.14 }),
+        go(170),
+      ],
+    },
   };
 
   // ---------------------------------------------------------------- laying it out
@@ -339,7 +488,10 @@
     let style = { ...DEFAULTS };
     for (const p of def.road) {
       if (p.set) style = { ...style, ...p.set };
-      else pieces.push({ ...p, len: p.len + (p.flex ? extra[p.flex - 1] : 0), style });
+      else {
+        const own = Object.fromEntries([...SHAPES, 'half'].filter((q) => q !== 'camber' && q in p).map((q) => [q, p[q]]));
+        pieces.push({ ...p, len: p.len + (p.flex ? extra[p.flex - 1] : 0), style: Object.keys(own).length ? { ...style, ...own } : style });
+      }
     }
     const total = pieces.reduce((sum, p) => sum + p.len, 0);
     const n = Math.round(total / STEP) + (def.closed ? 0 : 1);
@@ -347,6 +499,7 @@
     const grade = new Float64Array(n);
     const crest = new Float64Array(n);
     const styles = new Array(n);
+    const lean = new Float64Array(n).fill(NaN); // where a piece says how the road leans
     let s0 = 0;
     let p = 0;
     for (let i = 0; i < n; i++) {
@@ -357,6 +510,10 @@
       grade[i] = (piece.up || 0) / piece.len;
       styles[i] = piece.style;
       if (piece.crest) crest[i] = piece.crest * 0.5 * (1 - Math.cos((2 * Math.PI * (s - s0)) / piece.len));
+      if (piece.dip) crest[i] -= piece.dip * 0.5 * (1 - Math.cos((2 * Math.PI * (s - s0)) / piece.len));
+      if (piece.wave) crest[i] += piece.wave * 0.5 * (1 - Math.cos((2 * Math.PI * Math.max(1, Math.round(piece.len / (piece.every || 45))) * (s - s0)) / piece.len));
+      if (piece.camber != null) lean[i] = piece.camber * Math.sign(piece.turn);
+      else if (piece.tilt != null) lean[i] = piece.tilt;
     }
     // Cutting a corner into whole metres loses a little of it: put that back, so that a closed road closes.
     const want = pieces.reduce((sum, q) => sum + q.turn, 0);
@@ -381,7 +538,7 @@
       y += Gr[i] * STEP;
       t += K[i] * STEP;
     }
-    return { n, px, py, pz, th, K, styles, crest, end: { x, y, z, t }, pieces };
+    return { n, px, py, pz, th, K, styles, crest, lean, end: { x, y, z, t }, pieces };
   }
 
   function makeStage(def) {
@@ -409,7 +566,7 @@
         pz[i] -= (end.z * i) / n;
       }
     }
-    const { n, px, py, pz, K, styles, crest } = road;
+    const { n, px, py, pz, K, styles, crest, lean } = road;
     const closed = !!def.closed;
     const wrap = closed ? (i) => ((i % n) + n) % n : (i) => clamp(i, 0, n - 1);
     const tx = new Float64Array(n);
@@ -424,7 +581,12 @@
       slope[i] = (py[b] - py[a]) / 2;
     }
     const half = smoothed(Float64Array.from(styles, (s) => s.half), 8, closed);
-    const bank = smoothed(Float64Array.from(K, (k) => 0.045 * Math.tanh(k * 45)), 10, closed);
+    // What the road is like from side to side. Roads that say nothing about it keep the plain sum, to the last digit.
+    const shaped = road.pieces.some((p) => p.camber != null || p.tilt != null || SHAPES.some((q) => q in p.style));
+    const across = Object.fromEntries(SHAPES.map((q) => [q, shaped ? smoothed(Float64Array.from(styles, (s) => s[q] ?? PLAIN[q]), 14, closed) : null]));
+    const bank = smoothed(Float64Array.from(K, (k, i) => (Number.isNaN(lean[i]) ? (styles[i].camber ?? PLAIN.camber) * Math.tanh(k * 45) : lean[i])), 10, closed);
+    // The ridge outside a bend: on the right (above 0) or the left of the road.
+    const ridge = shaped ? smoothed(Float64Array.from(K, (k, i) => (styles[i].berm || 0) * Math.sign(k) * smooth(1 / 130, 1 / 55, Math.abs(k))), 14, closed) : null;
     const patchy = smoothed(Float64Array.from(styles, (s) => s.patchy || 0), 8, closed);
     // How much of each kind of roadside there is, eased from one to the next.
     const ditch = smoothed(Float64Array.from(styles, (s) => (s.edge === 'ditch' ? 1 : 0)), 10, closed);
@@ -582,7 +744,9 @@
               if (d2 > radius * radius) continue;
               const g = r * gw + c;
               const w = scale / ((d2 + 6) * (d2 + 6));
-              sum[g] += w * (py[i] - crest[i]);
+              let y = py[i] - crest[i];
+              if (shaped) y += across.wall[i] - across.hill[i] * 24 * Math.tanh((dz * tx[i] - dx * tz[i]) / 24);
+              sum[g] += w * y;
               all[g] += w;
               const d = Math.sqrt(d2);
               if (d < away[g]) {
@@ -673,7 +837,14 @@
       const last = mixAt(room[d > 0 ? 1 : 0], s) - hw;
       if (e >= last) return landAt(x, z);
       const c = clamp(d, -hw - 1, hw + 1);
-      let y = roadY(s) + mixAt(bank, s) * c - 0.03 * (Math.min(1, Math.abs(d) / hw) ** 2);
+      let y = roadY(s) + mixAt(bank, s) * c - (shaped ? mixAt(across.crown, s) : 0.03) * (Math.min(1, Math.abs(d) / hw) ** 2);
+      if (shaped) {
+        const worn = mixAt(across.tracks, s);
+        if (worn > 0) y -= worn * Math.exp(-(((Math.abs(d) - 0.82) / 0.34) ** 2));
+        const r = mixAt(ridge, s);
+        if (r * d > 0) y += Math.abs(r) * Math.exp(-(((e - 0.75) / 0.7) ** 2));
+        if (e > 0.2) y += mixAt(across.wall, s) * smooth(0.2, 2.3, e);
+      }
       if (e > 0) {
         const a = mixAt(ditch, s);
         const b = mixAt(heap, s);
@@ -689,7 +860,7 @@
       id: def.id, name: def.name, def, closed, n, length: closed ? n : n - 1,
       px, py, pz, tx, tz, k: K, half, room, styles, pads,
       minX, minZ, maxX, maxZ, gw, gh, grid: GRID, land, away, owner,
-      sections, within,
+      sections, within, bank, shaped,
       override: null,
       weather: 'clear',
       trees: [], notes: [],
@@ -740,6 +911,10 @@
       }
       const { s, d, over } = project(i, x, z, spot);
       const hw = mixAt(half, s);
+      if (shaped && styles[i].strip && !BESIDE[stage.override] && Math.abs(d) < 0.6) {
+        const mown = styles[i].strip * smooth(0.6, 0.25, Math.abs(d) + noise(x / 1.3, z / 1.3) * 0.12);
+        if (mown > 0) return blend(out, stage.override ? SURFACES[stage.override] : mix[i] > 0.5 ? to[i] : from[i], beside(i), mown);
+      }
       const ragged = noise(x / 1.6, z / 1.6) * 0.22;
       const verge = smooth(-0.25, 0.3, Math.max(over > 0 ? over - 1 : -9, Math.abs(d) - hw) + ragged);
       const o = stage.override;
@@ -885,20 +1060,25 @@
         const { a, b, t } = madeOf(i, px[i], pz[i]);
         const mu = Math.min(laidMu(a), t > 0 ? laidMu(b) : Infinity);
         if (cornerAt[i] >= 0) {
-          const side = mu * Math.min(car.holds(mu, 0), car.holds(mu, 1)) * (far < late ? WARN.inside : WARN.corner) * 9.81;
+          const side = leaning(mu * Math.min(car.holds(mu, 0), car.holds(mu, 1)) * (far < late ? WARN.inside : WARN.corner), i) * car.spec.gravity;
           const most = side / Math.max(Math.abs(K[i]), 1e-4) + room;
           if (most < pace.speed) {
             pace.speed = most;
             pace.note = stage.notes[cornerAt[i]];
           }
         }
-        if (far >= late) room += 2 * 9.81 * Math.max(0.02, mu * car.brakes.bite * WARN.brake + (py[wrap(i + 1)] - py[i]) * (closed || i < n - 1));
+        if (far >= late) room += 2 * car.spec.gravity * Math.max(0.02, mu * car.brakes.bite * car.spec.bite * WARN.brake + (py[wrap(i + 1)] - py[i]) * (closed || i < n - 1));
       }
       pace.speed = Math.sqrt(pace.speed);
       return pace;
     }
+    /** The push to the side (in g) that a corner can give at metre i, when the tyres alone would give `grip`. */
+    const leaning = (grip, i) => {
+      const lean = shaped ? bank[i] * Math.sign(K[i]) : 0;
+      return (grip + lean) / Math.max(0.5, 1 - grip * lean);
+    };
     const laidMu = (q) => (WEATHER[stage.weather].wet && SURFACES[IN_RAIN[q.id]] ? SURFACES[IN_RAIN[q.id]] : q).mu;
-    return Object.assign(stage, { ground, locate, at, obstacles, nearest, shapeAt, fineAt, surfaceAt, madeOf, landAt, crest, paceAt });
+    return Object.assign(stage, { ground, locate, at, obstacles, nearest, shapeAt, fineAt, surfaceAt, madeOf, landAt, crest, paceAt, leaning });
   }
 
   // ---------------------------------------------------------------- pace notes
@@ -929,10 +1109,14 @@
       const radius = 1 / tight;
       if (angle < 9) continue;
       const grade = (GRADES.find(([r]) => radius < r) || [0, 6])[1];
-      list.push({ type: 'corner', s, end: i - quiet, dir: sign, grade, radius, angle, hairpin: grade === 1 && angle > 140, long: (i - quiet - s) > 85 });
+      let at = s;
+      for (let j = s; j < i; j++) if (Math.abs(k[j]) > Math.abs(k[at])) at = j;
+      const lean = stage.shaped ? stage.bank[Math.round((at + s + i - quiet) / 3)] * sign : 0; // near its middle
+      list.push({ type: 'corner', s, end: i - quiet, dir: sign, grade, radius, angle, hairpin: grade === 1 && angle > 140, long: (i - quiet - s) > 85, lean: lean < -0.03 ? -1 : lean > 0.09 ? 1 : 0 });
     }
     for (const q of stage.sections) list.push({ type: 'rough', s: q.from, end: q.to, name: q.name });
     for (let j = 1; j < n - 1; j++) if (crest[j] > 0.3 && crest[j] >= crest[j - 1] && crest[j] > crest[j + 1]) list.push({ type: 'crest', s: j, end: j + 6, jump: crest[j] >= 0.95 });
+    for (let j = 1; j < n - 1; j++) if (crest[j] < -0.7 && crest[j] <= crest[j - 1] && crest[j] < crest[j + 1]) list.push({ type: 'dip', s: j - 12, end: j + 6 });
     list.sort((a, b) => a.s - b.s);
     return closed ? list : list.filter((q) => q.s < n - 20);
   }

@@ -651,8 +651,8 @@ function done() {
   // One of these laps can be good or bad luck, so it is the average that counts.
   say(`${wild.laps} laps with steering help on some: off the road ${(wild.off / wild.laps).toFixed(1)} s a lap`);
   assert(wild.off / wild.laps < 20, 'the car is too hard to keep on the road with real grip');
-  say(`${start.laps} laps the way the game starts, with more grip: off the road ${(start.off / start.laps).toFixed(1)} s a lap`);
-  assert(start.off / start.laps < 4, 'the car is too hard to keep on the road the way the game starts');
+  say(`${start.laps} laps with full help, strong brakes and more grip: off the road ${(start.off / start.laps).toFixed(1)} s a lap`);
+  assert(start.off / start.laps < 4, 'the car is too hard to keep on the road with all the help there is');
   say(`${heeded.laps} laps braking only when the pace note is red: off the road ${(heeded.off / heeded.laps).toFixed(1)} s a lap`);
   assert(heeded.off / heeded.laps < 6, 'the pace notes turn red too late');
   say(`all of it driven on keys, ${jobs.length} runs`);

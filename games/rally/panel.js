@@ -2,11 +2,12 @@
 // number that decides how the car feels. "Copy settings" gives only what was changed, as text, so that numbers found by
 // driving can go back into surfaces.js, car.js and driver.js.
 //
-//   const panel = Rally.makePanel(root, { car, record, signal, storage, onChange });   // record: see contact.js
+//   const panel = Rally.makePanel(root, { car, feel, record, signal, storage, onChange });   // record: see contact.js
+//   panel.wear('real');   // another preset (feel.js): its numbers become the normal ones, and what was changed goes with it
 //   panel.open = true;  panel.frame(driver);  panel.tuned   // true: something differs from the defaults
 (() => {
   const Rally = (globalThis.Rally = globalThis.Rally || {});
-  const { SURFACES, SPEC, HANDS, shape } = Rally;
+  const { SURFACES, HANDS, shape } = Rally;
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const round = (v) => +v.toPrecision(4);
 
@@ -24,7 +25,13 @@
   ];
   const CAR = [
     ['tyreSpring', 'Tyre stiffness', 110000, 320000, 2500, 'N/m. Lower tyre pressure makes it softer, and it stays on the ground better'],
-    ['power', 'Power', 0.5, 1.6, 0.02, '1 is about 285 hp'],
+    ['power', 'Power', 0.5, 3, 0.02, '1 is about 285 hp'],
+    ['drag', 'Air drag', 0.2, 1.5, 0.02, 'Less is more top speed'],
+    ['gravity', 'Gravity', 7, 20, 0.1, 'm/s². More presses the tyres down: more grip, harder braking, shorter jumps'],
+    ['yaw', 'Swing weight', 900, 3200, 25, 'How unwilling it is to start or stop turning'],
+    ['tail', 'Tail out', 0, 1.2, 0.05, 'How far a held key asks the back to come out, in radians. No real car does that by itself'],
+    ['keep', 'Tail helper', 0, 25, 0.5, 'How firmly it is taken there, and back when you let go. 0 is off'],
+    ['stand', 'Stays flat', 0, 0.8, 0.02, 'Share of the lean that is taken away'],
     ['spring.0', 'Front springs', 15000, 80000, 500, 'N/m at the wheel'],
     ['spring.1', 'Rear springs', 15000, 80000, 500, 'N/m at the wheel'],
     ['bump.0', 'Front bump', 800, 7000, 50, 'Damping as the wheel goes up'],
@@ -33,11 +40,11 @@
     ['rebound.1', 'Rear rebound', 1200, 9000, 50, 'Damping as the wheel comes down'],
     ['bar.0', 'Front anti-roll bar', 0, 40000, 500, 'Stiffer: less turn-in'],
     ['bar.1', 'Rear anti-roll bar', 0, 40000, 500, 'Stiffer: the tail comes round sooner'],
-    ['hold', 'Cornering grip', 0.6, 1.8, 0.05, 'Grip across the tyres, on top of the grip setting (H). Never more than about 1.3 g, or the car falls over'],
+    ['hold', 'Cornering grip', 0.6, 1.8, 0.05, 'Grip across the tyres, on top of what the handling gives. Never more than the car can take, or the car falls over'],
     ['bias', 'Brakes at the front', 0.4, 0.85, 0.01, 'Share of the braking. Lower: the tail comes round under braking'],
-    ['bite', 'Brake grip', 0.6, 2, 0.05, 'Grip under braking, on top of the brake setting (B). This is what makes the car stop harder'],
+    ['bite', 'Brake grip', 0.6, 2, 0.05, 'Grip under braking, on top of what the handling gives. This is what makes the car stop harder'],
     ['brakes', 'Brake power', 2000, 16000, 100, 'Nm. More than the tyres can hold only locks the wheels'],
-    ['handbrake', 'Handbrake', 1000, 6000, 100, 'Nm'],
+    ['handbrake', 'Handbrake', 1000, 9000, 100, 'Nm'],
     ['lsd.rear.1', 'Rear diff on power', 0, 0.9, 0.02, ''],
     ['lsd.rear.2', 'Rear diff off power', 0, 0.9, 0.02, 'Higher: steadier when you lift'],
     ['centre', 'Front-to-rear lock', 0, 3000, 50, 'Nm'],
@@ -62,18 +69,25 @@
 
   const CORNERS = ['Front left', 'Front right', 'Rear left', 'Rear right'];
 
-  function makePanel(root, { car, record, signal, storage, onChange = () => {} }) {
+  function makePanel(root, { car, feel, record, signal, storage, onChange = () => {} }) {
     const { h } = WorkGames;
-    // What the numbers were before anybody touched them. Kept on Rally, because the game can be opened twice.
-    const stock = (Rally.stock ||= {
-      surfaces: Object.fromEntries(Object.entries(SURFACES).map(([id, s]) => [id, Object.fromEntries(TYRE.map(([k]) => [k, s[k]]))])),
-      car: Object.fromEntries(CAR.map(([k]) => [k, dig(SPEC, k)])),
-      driver: Object.fromEntries(DRIVER.map(([k]) => [k, HANDS[k]])),
-    });
-    let tune = storage.get('tune', null) || {};
-    // The car reads its own copy of the numbers, so that the defaults stay what they are.
-    for (const key of ['spring', 'bump', 'rebound', 'bar']) car.spec[key] = [...SPEC[key]];
-    car.spec.lsd = { front: [...SPEC.lsd.front], rear: [...SPEC.lsd.rear] };
+    // Every preset has its own. Real is the car as it was built, so what was changed before there were presets is there.
+    const home = () => (feel === 'real' ? 'tune' : `tune:${feel}`);
+    let tune = {};
+    let stock = null; // the numbers of the preset, before anybody touched them
+    function wear(id) {
+      feel = id;
+      const all = Rally.wear(id, car);
+      stock = {
+        surfaces: all.surfaces,
+        car: Object.fromEntries(CAR.map(([k]) => [k, dig(all.spec, k)])),
+        driver: Object.fromEntries(DRIVER.map(([k]) => [k, all.hands[k]])),
+      };
+      tune = storage.get(home(), null) || {};
+      apply();
+      if (shown) fillAll();
+      return all;
+    }
 
     function apply() {
       for (const [id, s] of Object.entries(SURFACES)) shape(Object.assign(s, stock.surfaces[id], (tune.surfaces || {})[id]));
@@ -84,12 +98,12 @@
     const tuned = () => Object.values(tune).some((part) => Object.keys(part).length);
     function put(part, id, k, v) {
       const base = part === 'surfaces' ? stock.surfaces[id][k] : stock[part][k];
-      const home = (tune[part] ||= {});
-      const own = part === 'surfaces' ? (home[id] ||= {}) : home;
+      const drawer = (tune[part] ||= {});
+      const own = part === 'surfaces' ? (drawer[id] ||= {}) : drawer;
       if (Math.abs(v - base) < 1e-9) delete own[k];
       else own[k] = v;
-      if (part === 'surfaces' && !Object.keys(own).length) delete home[id];
-      storage.set('tune', tune);
+      if (part === 'surfaces' && !Object.keys(own).length) delete drawer[id];
+      storage.set(home(), tune);
       apply();
       onChange();
     }
@@ -183,11 +197,11 @@
     }
     function reset() {
       tune = {};
-      storage.set('tune', tune);
+      storage.set(home(), tune);
       apply();
       fillAll();
       copied.hidden = true;
-      say('Everything is back to normal.');
+      say(`Everything is back to ${Rally.FEELS[feel].name}.`);
       onChange();
     }
 
@@ -302,13 +316,14 @@
       }
     }
 
-    apply();
+    wear(feel);
     shown = 'hardpack';
     fillAll();
     const panel = {
       el,
       surface: shown, // whose sliders to show
       frame,
+      wear,
       get tuned() {
         return tuned();
       },

@@ -226,6 +226,7 @@
         else if (q.i >= 0) {
           half = stage.half[q.i];
           away = Math.max(Math.abs(q.d), q.over > 0 ? half + q.over - 1 : 0);
+          if (stage.shaped && stage.styles[q.i].strip && away < 0.3) away = half + 0.8; // grass down the middle
           if (stage.within[q.i] >= 0 && away < half + 1) fine = stage.fineAt(q.i, x, z);
         } else {
           const g = gridAt(x, z);

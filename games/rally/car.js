@@ -20,12 +20,12 @@
 // The sizes and weights are those of a Rally2 car: 1,390 kg with its crew, 2.56 m wheelbase, 1.6 litre turbo, 420 Nm.
 (() => {
   const Rally = (globalThis.Rally = globalThis.Rally || {});
-  const G = 9.81;
   const DT = 1 / 1000;
   const RPM = 30 / Math.PI;
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 
   const SPEC = {
+    gravity: 9.81, // m/s². More of it presses the tyres down, so everything holds harder, and jumps are over sooner
     mass: 1390,
     corner: 34, // kg that moves with each wheel
     roll: 520, // moments of inertia, kg m²
@@ -69,6 +69,12 @@
     drag: 0.78, // Cd × area
     lift: [0.32, 0.5], // downforce coefficient × area, front and rear
     power: 1, // share of the torque below
+    turbo: 1, // how late the turbo answers
+    // Four that no real car has: the arcade end of the handling presets (feel.js) uses them, and here they are off.
+    stand: 0, // share of the lean that is taken away. A car that leans less can also hold more before it falls over
+    tail: 0, // radians that the back comes out while the steering is held over: input.lean says how far, -1 to 1
+    keep: 0, // how firmly it is taken there, and back again before a slide becomes a spin (1/s²)
+    level: 0, // levels the car in the air, so that it lands on its wheels (1/s²)
     idle: 1100,
     limit: 7400,
   };
@@ -137,18 +143,19 @@
   function makeCar(ground, spec = {}) {
     const S = { ...SPEC, ...spec };
     const bumpy = !!ground.short;
-    const sprung = S.mass - 4 * S.corner;
     const base = S.front + S.rear;
     const side = S.track / 2;
-    // Spring squeeze at rest, so that the car sits at its design height on level ground.
     const share = [S.rear / base / 2, S.front / base / 2];
-    const restLoad = share.map((k) => k * S.mass * G);
-    const rest = [0, 0];
+    let sprung = 0;
+    const restLoad = [0, 0];
+    const rest = [0, 0]; // spring squeeze at rest, so that the car sits at its design height on level ground
     const hang = [0, 0]; // hub height when hanging
-    /** Call this after changing the springs: the car keeps its height. */
+    /** Call this after changing the springs, the weight or gravity: the car keeps its height. */
     function retune() {
+      sprung = S.mass - 4 * S.corner;
       for (let a = 0; a < 2; a++) {
-        rest[a] = (share[a] * sprung * G - S.preload) / S.spring[a];
+        restLoad[a] = share[a] * S.mass * S.gravity;
+        rest[a] = (share[a] * sprung * S.gravity - S.preload) / S.spring[a];
         hang[a] = S.wheel - restLoad[a] / S.tyreSpring - S.cg - rest[a];
       }
     }
@@ -179,6 +186,7 @@
       throttle: 0,
       brake: 0,
       handbrake: 0,
+      lean: 0, // how far over the driver wants the car, for SPEC.tail
       cut: 0, // seconds left of the rev limiter's cut
       pull: 0, // how hard the driver is pulling away: works the clutch
       hold: false, // waiting on a start line: clutch down
@@ -302,7 +310,7 @@
       const want = clamp(throttle * 1.15) * breath;
       const floor = 0.4 * breath * clamp((rpm - 2600) / 1200);
       const to = Math.max(want, floor);
-      car.boost += ((to - car.boost) * dt) / (to > car.boost ? 0.28 - 0.12 * breath : 0.3);
+      car.boost += ((to - car.boost) * dt) / (to > car.boost ? (0.28 - 0.12 * breath) * S.turbo : 0.3);
       const friction = 24 + 0.0072 * rpm + 28 * (1 - throttle);
       let torque = -friction + throttle * (S.power * torqueAt(rpm) * (0.42 + 0.58 * car.boost) + friction);
       if (rpm < S.idle) torque += (S.idle - rpm) * 0.5;
@@ -375,6 +383,7 @@
     }
 
     // ---------------------------------------------------------------- tyre
+    let usual = 3400; // N on one wheel of a car that stands still
     let bite = 1; // how much harder the tyres hold along the road just now
     /** Forces of one tyre along and across the wheel, into w.fx and w.fy. */
     function tyre(w, s, dt) {
@@ -398,7 +407,7 @@
       const rho = Math.hypot(w.rhoX, sy / s.ky / under);
       w.rho = rho;
       w.rub = rub;
-      const mu = s.mu * clamp(1 - s.load * (load / 3400 - 1), 0.6, 1.2);
+      const mu = s.mu * clamp(1 - s.load * (load / usual - 1), 0.6, 1.2);
       const F = mu * load * Rally.curve(s, wound) * (rho > 1 ? Rally.curve(s, rho) : 1);
       let dx = wound > 1e-6 ? w.ux / wound : 0;
       let dy = wound > 1e-6 ? w.uy / wound : 0;
@@ -506,7 +515,9 @@
       const brake = (car.brake = clamp(input.brake || 0));
       const handbrake = (car.handbrake = clamp(input.handbrake || 0));
       const steer = (car.steer = clamp(input.steer || 0, -S.lock, S.lock));
+      car.lean = input.lean || 0;
       drive(dt, throttle, brake, handbrake);
+      usual = 3400 * (S.gravity / 9.81);
       bite = 1 + (S.bite * car.brakes.bite - 1) * clamp(brake * 12); // whole even when pedal help has nearly let go
       F[0] = F[1] = F[2] = T[0] = T[1] = T[2] = E[0] = E[1] = E[2] = 0;
       let lift = 0; // along the struts: carried by the sprung part
@@ -591,7 +602,8 @@
             const sX = lx * w.fy - u[0] * sideUp;
             const sY = ly * w.fy - u[1] * sideUp;
             const sZ = lz * w.fy - u[2] * sideUp;
-            push(F, sX, sY, sZ, cx, cy, cz);
+            const high = S.stand * S.cg;
+            push(F, sX, sY, sZ, cx + u[0] * high, cy + u[1] * high, cz + u[2] * high);
             push(F, fx - u[0] * up - sX, fy - u[1] * up - sY, fz - u[2] * up - sZ, rx, ry, rz);
           }
         }
@@ -643,6 +655,7 @@
 
       air(E);
       bodywork(E, touching);
+      if (S.keep || S.level) nanny(touching);
       if (car.ticks++ % 20 === 0) near = car.obstacles ? car.obstacles(car.x, car.z) : [];
 
       // The body. Along the struts only the sprung mass is moved, across them the whole car.
@@ -685,7 +698,7 @@
       }
 
       car.vx += ax * dt;
-      car.vy += (ay - G) * dt;
+      car.vy += (ay - S.gravity) * dt;
       car.vz += az * dt;
       car.wx += ex * dt;
       car.wy += ey * dt;
@@ -713,10 +726,10 @@
       car.slide = car.speed > 1 ? Math.atan2(across, Math.abs(fwd)) : 0;
       car.turning = car.wx * u[0] + car.wy * u[1] + car.wz * u[2];
       const e = dt * 12;
-      car.lift = (ax * u[0] + ay * u[1] + az * u[2]) / G;
-      car.gLong += ((ax * f[0] + ay * f[1] + az * f[2]) / G - car.gLong) * e;
-      car.gLat += ((ax * r[0] + ay * r[1] + az * r[2]) / G - car.gLat) * e;
-      car.gUp += ((ax * u[0] + ay * u[1] + az * u[2]) / G - car.gUp) * e;
+      car.lift = (ax * u[0] + ay * u[1] + az * u[2]) / S.gravity;
+      car.gLong += ((ax * f[0] + ay * f[1] + az * f[2]) / S.gravity - car.gLong) * e;
+      car.gLat += ((ax * r[0] + ay * r[1] + az * r[2]) / S.gravity - car.gLat) * e;
+      car.gUp += ((ax * u[0] + ay * u[1] + az * u[2]) / S.gravity - car.gUp) * e;
       if (touching) {
         if (car.air > 0.18) car.events.push({ type: 'land', force: clamp(-car.vy / 5, 0.1, 1.5) });
         car.air = 0;
@@ -736,6 +749,32 @@
         const down = -0.5 * 1.2 * fwd * fwd * S.lift[a];
         const at = a ? -S.rear : S.front;
         push(out, u[0] * down, u[1] * down, u[2] * down, f[0] * at, f[1] * at, f[2] * at);
+      }
+    }
+
+    /** The two unseen hands of the arcade presets: one holds the tail in a slide, one sees to it that the car lands on its wheels. */
+    function nanny(touching) {
+      const { u, r } = car;
+      if (S.keep && touching) {
+        const pace = clamp((car.speed - 4) / 6);
+        // Fast bends take less of it than hairpins.
+        const want = S.tail * clamp(car.lean, -1, 1) * (1 - 0.5 * clamp((car.speed - 20) / 35));
+        const swing = car.turning + (car.gLat * S.gravity) / Math.max(car.speed, 5); // how fast the slide grows
+        let push = S.keep * (want - car.slide) - 1.3 * Math.sqrt(S.keep) * swing;
+        // It can do no more than tyres could, and it does not argue with the handbrake.
+        const most = 0.35 * S.keep * clamp(W[2].g.surface.mu / 0.6, 0.3, 1);
+        push = clamp(push, -most, most) * pace * (touching / 4);
+        if (car.handbrake > 0.1 && push * car.slide < 0) push = 0;
+        for (let a = 0; a < 3; a++) T[a] += u[a] * push * S.yaw;
+      }
+      if (S.level && !touching) {
+        // Towards wheels down, whichever way it is tipped, and no faster than it can stop again.
+        const rate = 2 * Math.sqrt(S.level);
+        const lean = car.wx * car.f[0] + car.wy * car.f[1] + car.wz * car.f[2];
+        const nod = car.wx * r[0] + car.wy * r[1] + car.wz * r[2];
+        const roll = (S.level * r[1] - rate * lean) * S.roll;
+        const pitch = (S.level * -(car.f[1] + 0.06) - rate * nod) * S.pitch;
+        for (let a = 0; a < 3; a++) T[a] += car.f[a] * roll + r[a] * pitch;
       }
     }
 

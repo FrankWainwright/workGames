@@ -5,6 +5,7 @@
 //   contact.js   how well each tyre stays on the ground         the same
 //   stage.js     roads, land, trees, pace notes                 the same
 //   driver.js    keys or a gamepad → wheel, pedals, gears       the same
+//   feel.js      the handling presets, from arcade to real: every number of the five above     the same
 //   draw.js      the picture: land, road and cameras, and the plain look
 //   real/        the real look, put over it: weather, light, trees, the car. Only loaded when it is wanted
 //   sound.js     engine, tyres, stones
@@ -17,23 +18,28 @@ WorkGames.registerGame('rally', {
     const { h } = WorkGames;
     const HERE = 'games/rally/';
     await Promise.all([kit.css(`${HERE}font.css`), kit.css(`${HERE}style.css`), kit.script('games/_shared/vendor/three.min.js')]);
-    for (const name of ['surfaces', 'car', 'contact', 'stage', 'driver', 'draw', 'sound', 'panel', 'tape']) await kit.script(`${HERE}${name}.js`);
+    for (const name of ['surfaces', 'car', 'contact', 'stage', 'driver', 'feel', 'draw', 'sound', 'panel', 'tape']) await kit.script(`${HERE}${name}.js`);
     if (signal.aborted) return undefined;
     const THREE = window.THREE;
     const { Rally } = globalThis;
-    const { SURFACES, IN_RAIN, PICK, STAGES, WEATHER, BRAKES, GRIPS, WHEELS, DT } = Rally;
+    const { SURFACES, IN_RAIN, PICK, STAGES, WEATHER, FEELS, WHEELS, DT } = Rally;
     const DEBUG = /[?&]debug\b/.test(location.search);
     const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 
     // ================================================================ choices
     const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const prefs = {
-      road: 'loop', surface: 'hardpack', weather: 'clear', paint: 'works', picture: null, steering: 'full', feet: 'full', wheel: 'normal', brakes: 'strong', grip: 'more', gears: 'auto', camera: 'chase', units: 'km/h', sound: 'off', panel: false,
+      road: 'loop', surface: 'hardpack', weather: 'clear', paint: 'works', picture: null, feel: null, steering: 'full', feet: 'full', wheel: 'normal', gears: 'auto', camera: 'chase', units: 'km/h', sound: 'off', panel: false,
       ...storage.get('prefs', {}),
     };
     if (!STAGES[prefs.road]) prefs.road = 'loop';
-    if (!BRAKES[prefs.brakes]) prefs.brakes = 'strong';
-    if (!GRIPS[prefs.grip]) prefs.grip = 'more';
+    // Before there were presets, brakes and grip were chosen one by one. Whoever comes from there gets a whole preset.
+    delete prefs.brakes;
+    delete prefs.grip;
+    if (!FEELS[prefs.feel]) {
+      const { steering, feet } = Rally.numbersOf('classic');
+      Object.assign(prefs, { feel: 'classic', steering, feet });
+    }
     if (!WHEELS[prefs.wheel]) prefs.wheel = 'normal';
     if (!WEATHER[prefs.weather]) prefs.weather = 'clear';
     if (prefs.surface !== 'built' && !PICK.includes(prefs.surface)) prefs.surface = 'hardpack';
@@ -155,15 +161,13 @@ WorkGames.registerGame('rally', {
     under.short = (x, z, out) => stage.ground.short(x, z, out);
     const car = Rally.makeCar(under);
     car.obstacles = (x, z) => stage.obstacles(x, z);
-    car.brakes = BRAKES[prefs.brakes];
-    car.grip = GRIPS[prefs.grip];
     const driver = Rally.makeDriver(car, { steering: prefs.steering, feet: prefs.feet, gears: prefs.gears, speed: WHEELS[prefs.wheel].by });
     const record = Rally.makeRecorder(car, (i) => (i >= 0 && stage.within[i] >= 0 ? stage.sections[stage.within[i]].id : null));
-    const panel = Rally.makePanel(container, { car, record, signal, storage, onChange: () => (run.counts = false) });
+    const panel = Rally.makePanel(container, { car, feel: prefs.feel, record, signal, storage, onChange: () => (run.counts = false) });
 
     const tape = Rally.makeTape({
       canvas, car, driver,
-      about: () => ({ road: stage.id, override: stage.override, weather: stage.weather, picture, brakes: prefs.brakes, grip: prefs.grip, steering: driver.steering, wheel: prefs.wheel, feet: driver.feet, gears: driver.gears, camera: view.camera, scale: view.scale, tune: JSON.parse(JSON.stringify(panel.tune)) }),
+      about: () => ({ road: stage.id, override: stage.override, weather: stage.weather, picture, feel: prefs.feel, steering: driver.steering, wheel: prefs.wheel, feet: driver.feet, gears: driver.gears, camera: view.camera, scale: view.scale, tune: JSON.parse(JSON.stringify(panel.tune)) }),
       gpu: () => gpu,
     });
 
@@ -174,10 +178,10 @@ WorkGames.registerGame('rally', {
     let away = 0; // seconds stuck, upside down or lost
 
     const clock = (t) => `${Math.floor(t / 60)}:${(t % 60 < 10 ? '0' : '') + (Math.floor((t % 60) * 10) / 10).toFixed(1)}`;
-    // Each kind of brakes and grip has best times of its own. Those from before there was a choice belong to the real ones.
+    // Each preset has best times of its own. Real is the car as it was built, so the oldest times are its times.
     // Rain too: it takes grip away. The other kinds of weather only look different.
     const wet = () => !!WEATHER[stage.weather].wet;
-    const bestKey = () => ['best', stage.id, stage.override || 'built', ...[prefs.brakes, prefs.grip].filter((id) => id !== 'real'), ...(wet() ? ['rain'] : [])].join(':');
+    const bestKey = () => ['best', stage.id, stage.override || 'built', ...(prefs.feel === 'real' ? [] : [prefs.feel]), ...(wet() ? ['rain'] : [])].join(':');
     function showBest() {
       const best = storage.get(bestKey(), null);
       hud.set('best', best == null ? '–' : clock(best));
@@ -224,22 +228,25 @@ WorkGames.registerGame('rally', {
       showBest();
     }
 
-    /** Other 'brakes' or 'grip', also in the middle of a lap; that lap is then not kept. */
-    const SETS = { brakes: BRAKES, grip: GRIPS };
-    function fit(what, id) {
-      if (id === prefs[what]) return;
-      prefs[what] = id;
+    /** Another preset, also in the middle of a lap; that lap is then not kept. It brings its own steering and pedal help. */
+    function fit(id) {
+      if (id === prefs.feel) return;
+      const { steering, feet } = panel.wear(id);
+      Object.assign(prefs, { feel: id, steering, feet });
+      Object.assign(driver, { steering, feet });
       keep();
-      car[what] = SETS[what][id];
+      record.clear();
       run.last = null;
       if (run.time > 0) run.counts = false;
       showBest();
     }
-    function next(what) {
-      const all = Object.keys(SETS[what]);
-      fit(what, all[(all.indexOf(prefs[what]) + 1) % all.length]);
-      const { name, about } = car[what];
-      tell(what === 'grip' ? `Grip: ${name.toLowerCase()}, ${about}` : `${name} brakes: ${about}`, 2600);
+    /** One step towards arcade (-1) or towards real (1). */
+    function step(by) {
+      const all = Object.keys(FEELS);
+      const to = all[all.indexOf(prefs.feel) + by];
+      if (!to) return tell(`${FEELS[prefs.feel].name} is as far as it goes`);
+      fit(to);
+      tell(`${FEELS[to].name}: ${FEELS[to].about[0].toLowerCase()}${FEELS[to].about.slice(1)}`, 3200);
     }
 
     /** How fast the steering wheel turns on the keys. It changes no rules, so times stay what they are. */
@@ -296,10 +303,12 @@ WorkGames.registerGame('rally', {
     // ================================================================ menus
     const KEYS = [
       ['Arrows or W A S D', 'Drive. Hold Down at a standstill to reverse'], ['Space', 'Handbrake'], ['1 to 8', `The road becomes ${PICK.map((id) => SURFACES[id].name.toLowerCase()).join(', ')}`], ['0', 'The road as it was built'],
-      ['B', `Brakes: ${Object.values(BRAKES).map((b) => b.name.toLowerCase()).join(', ')}`], ['H', `Grip in corners: ${Object.values(GRIPS).map((g) => g.name.toLowerCase()).join(', ')}`], ['N', `Weather: ${Object.values(WEATHER).map((w) => w.name.toLowerCase()).join(', ')}`], ['F and G', 'Mark a spot, and come back to it at the same speed'], ['V', 'Record the drive, and stop to save it as a file'], ['X', 'While recording: the car just did something wrong'], ['T', 'Workshop: tyres and sliders'], ['C', 'Camera'], ['R', 'Back on the road'], ['Backspace', 'Start again'], ['Q and E', 'Gears, when manual'], ['M', 'Sound'], ['P or Esc', 'Pause'],
+      ['B and H', `Handling, a step towards arcade or towards real: ${Object.values(FEELS).map((f) => f.name.toLowerCase()).join(', ')}`], ['N', `Weather: ${Object.values(WEATHER).map((w) => w.name.toLowerCase()).join(', ')}`], ['F and G', 'Mark a spot, and come back to it at the same speed'], ['V', 'Record the drive, and stop to save it as a file'], ['X', 'While recording: the car just did something wrong'], ['T', 'Workshop: tyres and sliders'], ['C', 'Camera'], ['R', 'Back on the road'], ['Backspace', 'Start again'], ['Q and E', 'Gears, when manual'], ['M', 'Sound'], ['P or Esc', 'Pause'],
     ];
     const keyTable = () => h('dl', { class: 'rl-keys' }, KEYS.map(([k, what]) => h('div', {}, h('dt', {}, k), h('dd', {}, what))));
 
+    /** What is chosen, in words, on the start screen. */
+    const about = () => `${FEELS[prefs.feel].name}: ${FEELS[prefs.feel].about[0].toLowerCase()}${FEELS[prefs.feel].about.slice(1)}. ${stage.def.about ? `${stage.name}: ${stage.def.about[0].toLowerCase()}${stage.def.about.slice(1)}.` : 'Arrows or WASD to drive, Space for the handbrake. P shows all the keys.'}`;
     function menu() {
       if (tape.on || tape.full) return saveTape(menu);
       mode = 'menu';
@@ -313,7 +322,7 @@ WorkGames.registerGame('rally', {
       overlay.show({
         kicker: 'Early build',
         title: 'In Progress Rally Game',
-        text: 'One car, eight kinds of ground. Arrows or WASD to drive, Space for the handbrake, B for other brakes, H for more or less grip, J for a slower or faster steering wheel, N for the weather, and 1 to 8 change the road while you drive. P shows all the keys.',
+        text: about(),
         options: [
           {
             id: 'road', label: 'Road', value: prefs.road,
@@ -323,6 +332,16 @@ WorkGames.registerGame('rally', {
               prefs.surface = v !== 'loop' ? 'built' : prefs.surface === 'built' ? 'hardpack' : prefs.surface;
               keep();
               menu();
+            },
+          },
+          {
+            id: 'feel', label: 'Handling (B, H)', value: prefs.feel,
+            choices: Object.entries(FEELS).map(([id, f]) => ({ value: id, label: f.name })),
+            onChange(v) {
+              fit(v);
+              toStart();
+              still();
+              overlay.el.querySelector('.kit-text').textContent = about();
             },
           },
           {
@@ -340,16 +359,6 @@ WorkGames.registerGame('rally', {
               lay(v);
               view.frame(0, car);
             },
-          },
-          {
-            id: 'brakes', label: 'Brakes (B)', value: prefs.brakes,
-            choices: Object.entries(BRAKES).map(([id, b]) => ({ value: id, label: b.name })),
-            onChange: (v) => fit('brakes', v),
-          },
-          {
-            id: 'grip', label: 'Grip (H)', value: prefs.grip,
-            choices: Object.entries(GRIPS).map(([id, g]) => ({ value: id, label: g.name })),
-            onChange: (v) => fit('grip', v),
           },
         ],
         buttons: [
@@ -372,7 +381,7 @@ WorkGames.registerGame('rally', {
       const help = [['full', 'Full'], ['some', 'Some'], ['off', 'Off']];
       overlay.show({
         title: 'Settings',
-        text: 'Hold a key to turn the wheel further. Help stops it where the tyres grip best. Full also catches big slides; on Some you do that, with the other key.',
+        text: 'Hold a key to turn the wheel further. Help stops it where the tyres grip best. Full also catches big slides; on Some you do that, with the other key. Another handling brings its own help.',
         options: [
           pick('steering', 'Steering help', help, (v) => (driver.steering = v)),
           pick('wheel', 'Wheel speed (J)', Object.entries(WHEELS).map(([id, w]) => [id, w.name]), wheel),
@@ -529,7 +538,7 @@ WorkGames.registerGame('rally', {
       overlay.show({
         kicker: isNew ? 'Best time' : 'Finish',
         title: clock(run.time),
-        text: counts ? null : panel.tuned ? 'The workshop settings are not the normal ones, so this time is not kept.' : 'This run is not kept: it left out part of the road, or the surface, the brakes or the grip changed on the way.',
+        text: counts ? null : panel.tuned ? 'The workshop settings are not the normal ones, so this time is not kept.' : 'This run is not kept: it left out part of the road, or the surface, the weather or the handling changed on the way.',
         content: stage.sections.length ? contactTable() : null,
         stats: best == null ? [] : [['Best', clock(best)]],
         buttons: tape.full ? [{ label: 'Save the recording', primary: true, onClick: () => saveTape(menu) }] : [{ label: 'Again', primary: true, onClick: () => start() }, { label: 'Change road', onClick: menu }],
@@ -568,7 +577,7 @@ WorkGames.registerGame('rally', {
       const copy = h('button', {
         class: 'rl-btn', type: 'button',
         async onclick() {
-          text.value = [`Rally, ${stage.name}, ${stage.override || 'as built'}, ${stage.weather}`, ...lines, `brakes: ${prefs.brakes}`, `grip: ${prefs.grip}`, `settings: ${panel.settings}`].join('\n');
+          text.value = [`Rally, ${stage.name}, ${stage.override || 'as built'}, ${stage.weather}`, ...lines, `handling: ${prefs.feel}`, `settings: ${panel.settings}`].join('\n');
           try {
             await navigator.clipboard.writeText(text.value);
             copy.textContent = 'Copied';
@@ -601,8 +610,8 @@ WorkGames.registerGame('rally', {
       if (/^Key[A-Z]$|^Digit|^Backspace$|^Escape$/.test(c) && !/^Key[WASD]$/.test(c)) tape.note('key', c); // the rest is in every frame
       if (c === 'Escape' || c === 'KeyP') return pause();
       if (c === 'KeyC') nextCamera();
-      else if (c === 'KeyB') next('brakes');
-      else if (c === 'KeyH') next('grip');
+      else if (c === 'KeyB') step(-1);
+      else if (c === 'KeyH') step(1);
       else if (c === 'KeyJ') {
         const all = Object.keys(WHEELS);
         wheel(all[(all.indexOf(prefs.wheel) + 1) % all.length]);
@@ -679,8 +688,8 @@ WorkGames.registerGame('rally', {
       if (hit(5)) gear(1);
       if (hit(4)) gear(-1);
       if (hit(3)) nextCamera();
-      if (hit(2)) next('brakes');
-      if (hit(1)) next('grip');
+      if (hit(2)) step(-1);
+      if (hit(1)) step(1);
       if (hit(8) && mode === 'drive') backOnRoad();
       const stops = hit(9);
       was = down;
@@ -695,6 +704,7 @@ WorkGames.registerGame('rally', {
       svg.setAttribute('viewBox', '0 0 48 48');
       const path = document.createElementNS(SVG, 'path');
       if (note.type === 'crest') path.setAttribute('d', 'M6 34 Q24 6 42 34');
+      else if (note.type === 'dip') path.setAttribute('d', 'M6 16 Q24 44 42 16');
       else if (note.type === 'rough') path.setAttribute('d', 'M5 28 Q9 14 14 28 T24 28 T34 28 T43 28');
       else {
         const turn = (note.hairpin ? 175 : [0, 118, 92, 72, 52, 34, 20][note.grade]) * (Math.PI / 180);
@@ -714,7 +724,7 @@ WorkGames.registerGame('rally', {
       svg.append(path);
       return svg;
     }
-    const called = (n) => (n.type === 'rough' ? n.name : n.type === 'crest' ? (n.jump ? 'Jump' : 'Crest') : n.hairpin ? 'Hairpin' : `${n.dir > 0 ? 'Left' : 'Right'} ${n.grade}${n.long ? ' long' : ''}`);
+    const called = (n) => (n.type === 'rough' ? n.name : n.type === 'dip' ? 'Dip' : n.type === 'crest' ? (n.jump ? 'Jump' : 'Crest') : n.hairpin ? 'Hairpin' : `${n.dir > 0 ? 'Left' : 'Right'} ${n.grade}${n.long ? ' long' : ''}${n.lean < 0 ? ', off camber' : ''}`);
     let noted = '';
     const warning = Rally.makeWarning();
     function notes(fresh) {
@@ -912,7 +922,7 @@ WorkGames.registerGame('rally', {
 
     if (DEBUG) {
       window.__rally = {
-        car, driver, view, panel, record, run, raw, sound, prefs, tape, start, menu, frame, lay, turn, setPicture, put, readouts, loop,
+        car, driver, view, panel, record, run, raw, sound, prefs, tape, start, menu, frame, lay, fit, turn, setPicture, put, readouts, loop,
         pilot: null, // () => ({ steer, throttle, brake, handbrake }): tests drive with this
         get stage() {
           return stage;
