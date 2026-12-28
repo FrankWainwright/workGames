@@ -8,7 +8,7 @@
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 require(path.join(ROOT, 'games/_shared/library/core.js'));
-for (const f of ['track', 'car', 'race', 'cups', 'keys']) require(path.join(ROOT, `games/full-slew/${f}.js`));
+for (const f of ['track', 'car', 'rivals', 'race', 'cups', 'keys']) require(path.join(ROOT, `games/full-slew/${f}.js`));
 const FS = globalThis.FullSlew;
 
 const SKILLS = {

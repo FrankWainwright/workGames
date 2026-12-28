@@ -100,10 +100,19 @@ run('full-slew', async (page, { shot }) => {
   await page.evaluate(() => window.__fullSlew.loop.start());
   const focused = () => page.evaluate(() => document.activeElement.dataset.id || document.activeElement.textContent);
   assert.strictEqual(await focused(), 'cup');
-  for (const id of ['race', 'practice', 'prix', 'settings']) {
+  for (const id of ['race', 'practice', 'prix', 'rivals']) {
     await page.keyboard.press('ArrowDown');
     assert.strictEqual(await focused(), id, 'the arrow keys go down the list');
   }
+  await page.keyboard.press('Enter');
+  assert.strictEqual((await state(page)).screen, 'rivals');
+  assert.strictEqual(await page.locator('.fs-who tbody tr').count(), 7);
+  await fits('the rivals');
+  await shot('rivals');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-id="rivals"]').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.strictEqual(await focused(), 'settings');
   await page.keyboard.press('Enter');
   assert.strictEqual((await state(page)).screen, 'settings');
   await fits('settings');
@@ -168,6 +177,7 @@ run('full-slew', async (page, { shot }) => {
   await shot('results');
   await button(page, 'Standings');
   await fits('standings');
+  assert.match(await page.locator('.kit-panel').innerText(), /Zuri Tarn (is \d+ points? (behind|ahead of) you|has as many points as you)/, 'who follows you');
   await shot('standings');
   // Leaving in the middle keeps the cup, also when the page is closed.
   await button(page, 'Leave');
@@ -458,6 +468,39 @@ run('full-slew', async (page, { shot }) => {
   await settle(page, 'drive');
   at = await state(page);
   assert.deepStrictEqual([at.key, at.cars, at.laps, at.run.stage], ['gloamwood', 8, 3, 'race']);
+
+  // ---- names over the cars in front, a mark for the one that comes from behind, and a line on the radio
+  const signs = () => page.evaluate(() => ({
+    marks: [...document.querySelectorAll('.fs-mark-of')].filter((m) => !m.hidden).map((m) => {
+      const r = m.getBoundingClientRect();
+      return { name: m.querySelector('b').textContent, kind: m.className.replace('fs-mark-of', '').trim(), x: (r.left + r.right) / 2 / innerWidth, y: (r.top + r.bottom) / 2 / innerHeight };
+    }),
+    radio: document.querySelector('.fs-radio').classList.contains('is-in') ? document.querySelector('.fs-radio').textContent : '',
+    log: window.__fullSlew.radio.log.map((l) => l.join(' ')),
+  }));
+  await hold(page, null, 5.2);
+  let seen = await signs();
+  assert(seen.marks.length && seen.marks.filter((m) => !m.kind.includes('is-behind')).length <= 3, `names: ${JSON.stringify(seen.marks)}`);
+  for (const m of seen.marks) assert(m.x > -0.05 && m.x < 1.05 && m.y > 0 && m.y < 1, `a name off the picture: ${JSON.stringify(m)}`);
+  assert(seen.log.includes('2 start'), `the radio: ${seen.log}`);
+  await shot('names');
+  // The Hammer a little behind you, and nobody else about.
+  await page.evaluate(() => {
+    const f = window.__fullSlew;
+    const [me] = f.race.cars;
+    f.race.time = 20;
+    Object.assign(me, { s: f.track.length + 60, x: 0, v: 250, dir: 0, nose: 0, energy: 0, air: false, h: 0, down: 0 });
+    f.race.cars.forEach((c, i) => i && Object.assign(c, { s: me.s - 900 - i * 50, air: false, h: 0, down: 0 }));
+    Object.assign(f.race.cars[7], { s: me.s - 26, x: 5, v: 252, dir: 0, nose: 0, energy: 0.5, stun: 0 });
+    Object.assign(f.race.minds[7], { wait: 0, hunt: null, mood: '', on: 0 });
+  });
+  await hold(page, null, 0.1);
+  seen = await signs();
+  const bram = seen.marks.find((m) => m.name === 'Bram Tull');
+  assert(bram && /is-after-you/.test(bram.kind) && /is-behind/.test(bram.kind) && bram.x > 0.5 && bram.y > 0.7, `the warning: ${JSON.stringify(seen.marks)}`);
+  assert(seen.log.includes('7 hunt') && /^Bram Tull/.test(seen.radio), `the radio: ${seen.log}, now "${seen.radio}"`);
+  await sleep(250);
+  await shot('hunted');
   await page.evaluate(() => (navigator.getGamepads = () => []));
   await hold(page, null, 6);
   await page.keyboard.press('KeyR');

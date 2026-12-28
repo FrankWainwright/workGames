@@ -1,7 +1,7 @@
 // Full Slew: every page of the menus. It shows what is saved and what is on the track, and asks the shell for the rest.
 //
 //   const menu = FullSlew.makeMenu(G);          // G: see the end of game.js
-//   menu.home(); menu.cups(); menu.tracks('prix'); menu.garage('prix'); menu.settings(); menu.paused();
+//   menu.home(); menu.cups(); menu.tracks('prix'); menu.garage('prix'); menu.settings(); menu.rivals(); menu.paused();
 //   menu.grid(rows); menu.results(outcome); menu.standings(); menu.crowned(prize);
 //   menu.move(dx, dy); menu.press(); menu.back();             the arrow keys, Enter and Escape; or a gamepad
 //   FullSlew.chart(track, size)                                the circuit from above: { canvas, fit(x, z) → [px, py] }
@@ -160,6 +160,7 @@
           item('race', KINDS.race.name, KINDS.race.about, () => tracks('race')),
           item('practice', KINDS.practice.name, KINDS.practice.about, () => tracks('practice')),
           item('prix', KINDS.prix.name, KINDS.prix.about, () => tracks('prix')),
+          item('rivals', 'Rivals', 'Who the seven are, what each of them does, and the answer to it.', rivals),
           item('settings', 'Settings', 'Throttle, camera, graphics, sound, music, and the keys.', page),
           item('exit', 'Back to WorkGames', '', G.exit)),
         focus: `.fs-item[data-id="${kept && prefs.last === 'cup' ? 'kept' : prefs.last || 'cup'}"]`,
@@ -167,6 +168,18 @@
       G.backdrop('home');
     }
     const page = () => settingsPage(home);
+
+    /** Who is who. */
+    function rivals() {
+      show('rivals', {
+        title: 'Rivals',
+        content: h('table', { class: 'fs-who' },
+          h('thead', {}, h('tr', {}, ['Driver', 'What they do', 'How to beat them'].map((t) => h('th', { scope: 'col' }, t)))),
+          h('tbody', {}, FS.DRIVERS.map((d, i) => h('tr', { style: `--of: ${G.chip(i + 1)}` }, h('th', { scope: 'row' }, h('b', {}, d.name), h('span', {}, `${d.known}, ${FS.CRAFTS[d.craft].name}`)), h('td', {}, d.how), h('td', {}, d.beat))))),
+        buttons: [{ label: 'Done', primary: true, onClick: home }],
+        goBack: home,
+      });
+    }
     const cupOf = (id) => FS.CUPS.find((c) => c.id === id);
     const remember = (kind) => {
       prefs.last = kind;
@@ -441,7 +454,7 @@
     const titleOf = (run) => (run.kind === 'cup' ? `${cupOf(run.cup.id).name}, race ${run.cup.race + 1} of 3: ${nameOf([run.circuit, run.back])}` : `${KINDS[run.kind].name}: ${nameOf([run.circuit, run.back])}`);
 
     const table = (rows) => h('table', { class: 'fs-table' }, h('tbody', {}, rows.map(({ id, cells }) => h('tr', { class: id ? '' : 'is-you' }, cells.map((c, i) => h('td', {}, i === 1 && h('i', { style: `background: ${G.chip(id)}` }), c))))));
-    const nameIn = (id) => (id ? FS.DRIVERS[id - 1].name : 'You');
+    const nameIn = (id) => (id ? [FS.DRIVERS[id - 1].name, h('small', {}, FS.DRIVERS[id - 1].known)] : 'You');
 
     /** After the flying lap: where everyone starts. rows: [{ id, time }], the fastest first. */
     function grid(rows) {
@@ -480,11 +493,19 @@
         kicker: `${cupOf(cup.id).name}, ${over ? 'final standings' : `after ${cup.race} of 3 races`}`,
         title: over ? 'The podium' : `You are ${nth(order.indexOf(0) + 1)}`,
         content: table(order.map((id, i) => ({ id, cells: [nth(i + 1), nameIn(id), String(cup.points[id])] }))),
-        text: next ? `Next: ${nameOf(next)}` : '',
+        text: next ? `Next: ${nameOf(next)}. ${follows(cup)}` : '',
         buttons: over
           ? [{ label: 'Go on', primary: true, onClick: G.crown }]
           : [{ label: cup.qualify ? 'Next: qualify' : 'Next race', primary: true, onClick: G.nextRace }, { label: 'Leave (the cup is kept)', onClick: G.leave }],
       });
+    }
+
+    /** The one who follows you through the cup, and how close it is. */
+    function follows(cup) {
+      const lead = cup.points[0] - cup.points[FS.SHADOW];
+      const { name } = FS.DRIVERS[FS.SHADOW - 1];
+      const points = `${Math.abs(lead)} point${Math.abs(lead) === 1 ? '' : 's'}`;
+      return lead > 0 ? `${name} is ${points} behind you, and will attack sooner.` : lead < 0 ? `${name} is ${points} ahead of you.` : `${name} has as many points as you.`;
     }
 
     /** prize: what FullSlew.crown gave. */
@@ -542,7 +563,7 @@
     }
 
     return {
-      home, cups, tracks, garage, settings: page, paused, grid, results, standings, crowned, hide, move, press,
+      home, cups, tracks, garage, settings: page, rivals, paused, grid, results, standings, crowned, hide, move, press,
       get visible() {
         return overlay.visible;
       },

@@ -209,6 +209,139 @@
   }
 }
 
+/* ---------- the rivals, while you race (radio.js); --of is the colour of the car ---------- */
+.fs-signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--fs-ice);
+  pointer-events: none;
+}
+
+.fs-mark-of {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0.1em 0.55em 0.16em;
+  border-bottom: 3px solid var(--of);
+  background: rgba(4, 8, 17, 0.62);
+  font-size: 1rem;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.fs-mark-of span {
+  display: block;
+  font-size: 0.86em;
+  opacity: 0.85;
+}
+
+.fs-mark-of.is-behind::after {
+  content: '';
+  position: absolute;
+  bottom: -13px;
+  left: calc(50% - 7px);
+  border: 7px solid transparent;
+  border-top-color: var(--of);
+  border-bottom: 0;
+}
+
+.fs-mark-of.is-attacking {
+  background: var(--fs-amber);
+  color: var(--fs-night);
+}
+
+.fs-mark-of.is-after-you {
+  background: #d3162b;
+  color: #fff;
+  font-size: 1.2rem;
+  animation: fs-warn 0.36s ease-in-out infinite alternate;
+}
+
+@keyframes fs-warn {
+  to {
+    background: #ff5a3c;
+  }
+}
+
+.fs-radio {
+  position: absolute;
+  bottom: calc(min(170px, 26vw) + 40px);
+  left: 28px;
+  max-width: min(300px, 44vw);
+  padding: 0.35em 0.8em 0.45em;
+  border-left: 5px solid var(--of);
+  background: rgba(4, 8, 17, 0.72);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  opacity: 0;
+  transform: translateX(-24px);
+  transition: opacity 0.16s, transform 0.16s;
+}
+
+.fs-radio.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.fs-radio b {
+  display: block;
+  font-size: 0.82em;
+  opacity: 0.85;
+}
+
+/* ---------- who is who ---------- */
+.fs[data-screen='rivals'] .kit-panel {
+  width: min(1080px, 100%);
+}
+
+.fs[data-screen='rivals'] .kit-overlay {
+  background: rgba(4, 8, 17, 0.84);
+}
+
+.fs[data-screen='rivals'] .kit-title {
+  font-size: clamp(2.4rem, 7vh, 4rem);
+}
+
+.fs-who {
+  width: 100%;
+  margin-bottom: 0.9rem;
+  border-collapse: collapse;
+  font-size: 1.1rem;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.fs-who th,
+.fs-who td {
+  padding: 0.36rem 1.4rem 0.36rem 0;
+  border-bottom: 1px solid rgba(150, 215, 255, 0.22);
+  vertical-align: top;
+}
+
+.fs-who thead th {
+  color: var(--fs-amber);
+  font-weight: 500;
+}
+
+.fs-who tbody th {
+  white-space: nowrap;
+  padding-left: 0.8rem;
+  border-left: 5px solid var(--of);
+  font-weight: 500;
+}
+
+.fs-who tbody td {
+  width: 50%;
+}
+
+.fs-who tbody th b {
+  display: block;
+  font-size: 1.12em;
+}
+
 .fs .kit-hud {
   color: var(--fs-ice);
   text-shadow: 0 2px 0 rgba(2, 6, 14, 0.55), 0 0 10px rgba(2, 6, 14, 0.5);
@@ -337,12 +470,13 @@
   outline: none;
 }
 
+.fs-item[data-id='rivals'] b,
 .fs-item[data-id='settings'] b,
 .fs-item[data-id='exit'] b {
   font-size: clamp(1.4rem, 3.6vh, 2rem);
 }
 
-.fs-item[data-id='settings'] {
+.fs-item[data-id='rivals'] {
   margin-top: 0.5rem;
 }
 
@@ -853,7 +987,7 @@
 
 .fs-table {
   width: 100%;
-  max-width: 26rem;
+  max-width: 30rem;
   margin-bottom: 1rem;
   border-collapse: collapse;
   font-size: 1.2rem;
@@ -878,6 +1012,13 @@
   height: 0.62em;
   margin-right: 0.6em;
   transform: skewX(-18deg);
+}
+
+/* What they are known for. */
+.fs-table small {
+  margin-left: 0.5em;
+  font-size: 0.86em;
+  opacity: 0.75;
 }
 
 .fs-table .is-you {
@@ -943,6 +1084,16 @@
     margin-bottom: 0.8rem;
   }
 
+  .fs-who {
+    margin-bottom: 0.6rem;
+    font-size: 1rem;
+  }
+
+  .fs-who th,
+  .fs-who td {
+    padding-block: 0.24rem;
+  }
+
   .fs-table {
     font-size: 1.05rem;
     margin-bottom: 0.6rem;
@@ -950,7 +1101,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fs-call.is-in {
+  .fs-call.is-in,
+  .fs-mark-of.is-after-you {
     animation: none;
   }
 }

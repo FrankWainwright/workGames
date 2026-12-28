@@ -1,4 +1,5 @@
-// Full Slew: a race. No page code, so it also runs in Node. Load the library's core.js, track.js and car.js first.
+// Full Slew: a race. No page code, so it also runs in Node. Load the library's core.js, track.js,
+// car.js and rivals.js first.
 //
 //   const race = FullSlew.makeRace({ track, laps: 3, rivals: 7, level: 'normal', seed: 1, craft: 'halcyon' });
 //   race.step(dt, input);           // input for cars[0], the player; the rivals drive themselves
@@ -11,38 +12,38 @@
 // and the clock starts (`line`). For qualifying, and with `laps: Infinity` for practice.
 // demo: the first car drives itself too: the show behind the menus.
 //
+// chase: how many points the player is ahead of the Shadow in a cup (rivals.js).
+//
 // Rivals obey the same physics as the player and drive the other cars of CARS. They differ in how well they drive (their
-// minds) and a little in their engines. `pilot(car, track, mind)` is the driver they share, and the tests drive with it too.
+// minds), a little in their engines, and in character, which is all in rivals.js. `pilot(car, track, mind)` is the driver
+// they share, and the tests drive with it too.
 //
 // A slewing car hits with its tail (`tails`): whoever stands where it swings is thrown sideways, into the rail if it is near.
 (() => {
   'use strict';
   const FS = (globalThis.FullSlew = globalThis.FullSlew || {});
-  const { SPEC } = FS;
+  const { SPEC, DRIVERS, SPARE } = FS;
   const DT = 1 / 120;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   // power: the engine. eye: how far ahead it reads the road, in seconds. nerve: how much of the hardest turn there is it
   // counts on before it brakes. thrift: how full the tank is before it boosts. band: how much the field waits for a slow player, or chases.
-  // temper: how hard their tails hit the player; a slam nobody meant is no fun to lose a race to.
+  // temper: how hard their tails hit the player. slow: how long they take to change their mind, and rest: before they try
+  // something again, both in seconds; far: metres from which the Hammer comes. See rivals.js.
   const LEVELS = {
-    easy: { name: 'Easy', power: [0.81, 0.9], eye: 0.75, nerve: 0.8, thrift: 0.98, band: 0.06, temper: 0.3 },
-    normal: { name: 'Normal', power: [0.89, 0.985], eye: 0.8, nerve: 0.88, thrift: 0.9, band: 0.05, temper: 0.55 },
-    hard: { name: 'Hard', power: [0.935, 1.015], eye: 0.85, nerve: 0.95, thrift: 0.6, band: 0.03, temper: 0.8 },
+    easy: { name: 'Easy', power: [0.81, 0.9], eye: 0.75, nerve: 0.8, thrift: 0.98, band: 0.06, temper: 0.3, slow: 1.5, rest: 14, far: 6.4 },
+    normal: { name: 'Normal', power: [0.885, 0.982], eye: 0.8, nerve: 0.88, thrift: 0.9, band: 0.05, temper: 0.55, slow: 1.05, rest: 9, far: 7.6 },
+    hard: { name: 'Hard', power: [0.93, 1.011], eye: 0.85, nerve: 0.95, thrift: 0.6, band: 0.03, temper: 0.8, slow: 0.7, rest: 6, far: 9 },
   };
-  // Everybody has a car of their own. Whoever's car the player takes drives the spare one.
-  const DRIVERS = [
-    { name: 'Odette Voss', craft: 'halcyon' }, { name: 'Kip Hale', craft: 'castor' }, { name: 'Zuri Tarn', craft: 'lamprey' }, { name: 'Teodor Fink', craft: 'mobula' },
-    { name: 'Ines Quill', craft: 'auroch' }, { name: 'Juno Park', craft: 'narwhal' }, { name: 'Bram Tull', craft: 'torc' },
-  ];
-  const SPARE = 'razorbill';
   const RUN_UP = 1300; // metres before the line where a flying lap begins
   const YOURS = 330; // and where the player takes over
 
   /**
    * What a driver does now. mind: { eye, nerve, thrift, lane }, and it remembers `burning` between calls. `lag` is for
-   * drivers with slow hands: they read the road that many seconds further on. `line` (0 to 1) is how close to the inside of a bend it aims.
+   * drivers with slow hands: they read the road that many seconds further on. `line` (0 to 1) is how close to the inside of
+   * a bend it aims. `to` is where on the road it would rather be and `force` (0 to 1) how much; `quick` is how
+   * many seconds it takes to get there, 0.75 without.
    */
   function pilot(car, track, mind) {
     const S = car.spec;
@@ -55,8 +56,9 @@
     // Towards the inside of the bend that is coming, and to its own lane on a straight.
     const room = track.half - 5.5;
     const line = clamp(ahead * 5200, -1, 1) * room * (mind.line || 1);
-    const goal = clamp(line + mind.lane * (1 - Math.abs(line) / room), -room, room);
-    const aim = Math.atan2(goal - car.x, v * 0.75);
+    let goal = line + mind.lane * (1 - Math.abs(line) / room);
+    if (mind.force) goal += (mind.to - goal) * mind.force;
+    const aim = Math.atan2(clamp(goal, -room, room) - car.x, v * (mind.quick || 0.75));
     const off = wrap(aim - car.dir);
     const out = { steer: 0, spin: false, boost: false, throttle: 1, brake: 0 };
     if (car.air) {
@@ -86,13 +88,16 @@
     const cars = [FS.makeCar({ craft })];
     const minds = [null];
     // Good drivers have bad days: the order changes a little from race to race.
-    const form = Array.from({ length: rivals }, (_, i) => ({ i: i + 1, k: i + dice.range(-1.7, 1.7) })).sort((a, b) => a.k - b.k);
+    const form = Array.from({ length: rivals }, (_, i) => ({ i: i + 1, k: DRIVERS[i % 7].rank + dice.range(-1, 1) * (DRIVERS[i % 7].steady ? 0.4 : 1.7) })).sort((a, b) => a.k - b.k);
     for (let i = 1; i <= rivals; i++) {
       const driver = DRIVERS[(i - 1) % DRIVERS.length];
       const car = FS.makeCar({ craft: driver.craft === craft ? SPARE : driver.craft });
-      const t = rivals > 1 ? 1 - form.findIndex((f) => f.i === i) / (rivals - 1) : 1;
+      // Whoever drives in a race against you alone is at their best. The Shadow always is: it slows down to your pace.
+      const t = driver.way === 'shadow' ? 1 : rivals > 1 ? 1 - form.findIndex((f) => f.i === i) / (rivals - 1) : 1;
       car.power = car.base = L.power[0] + (L.power[1] - L.power[0]) * clamp(t + dice.range(-0.07, 0.07), 0, 1);
-      minds.push({ eye: L.eye * dice.range(0.92, 1.08), nerve: L.nerve * dice.range(0.94, 1.04), thrift: L.thrift * dice.range(0.8, 1.05), lane: dice.range(-8, 8), burning: false });
+      minds.push({ eye: L.eye * dice.range(0.92, 1.08), nerve: L.nerve * dice.range(0.94, 1.04), saves: driver.way === 'rocket' ? 0.2 : L.thrift * dice.range(0.8, 1.05), lane: dice.range(-8, 8), burning: false, push: 1, mood: '', on: 0 });
+      minds[i].thrift = minds[i].saves;
+      if (driver.way === 'ace') Object.assign(minds[i], { eye: L.eye * 1.05, nerve: L.nerve * 1.03, lane: 0 });
       cars.push(car);
     }
     cars.forEach((car, i) => Object.assign(car, { id: i, name: i ? DRIVERS[(i - 1) % DRIVERS.length].name : 'You', laps: [], lapFrom: 0, done: 0, hitFor: 0, hits: 0 }));
@@ -108,6 +113,7 @@
     const { cars, minds } = lineUp({ track, rivals, level, seed, craft });
     return cars.slice(1).map((car) => {
       fly(car);
+      if (DRIVERS[car.id - 1].way === 'rocket') car.power *= FS.fade(0);
       let from = 0;
       let t = 0;
       while (car.s < track.length && t < 200) {
@@ -122,7 +128,7 @@
     }).sort((a, b) => a.time - b.time);
   }
 
-  function makeRace({ track, laps = 3, rivals = 7, level = 'normal', seed = 1, demo = false, craft = '', grid = null, flying = false }) {
+  function makeRace({ track, laps = 3, rivals = 7, level = 'normal', seed = 1, demo = false, craft = '', grid = null, flying = false, chase = 0 }) {
     const L = LEVELS[level];
     const { cars, minds, form } = lineUp({ track, rivals, level, seed, craft });
     // The front of the grid is at the line.
@@ -130,7 +136,7 @@
     order.forEach((id, place) => Object.assign(cars[id], { s: -14 - place * 13, x: place % 2 ? 6 : -6 }));
     if (flying) fly(cars[0]);
     const race = {
-      track, laps, level, cars, minds, flying, grid: order,
+      track, laps, level, cars, minds, flying, chase, grid: order,
       time: flying ? 0 : -3.2, // the lights go out at 0
       yours: !flying, // whether the player has the wheel
       over: false,
@@ -161,13 +167,15 @@
         let ask = input;
         if (i) {
           const gap = cars[0].s - car.s;
-          car.power = car.base * (1 + L.band * clamp(gap / 420, -1, 1));
+          ask = FS.think(car, race, dt);
+          // The Shadow keeps to you by itself.
+          car.power = car.base * (DRIVERS[i - 1].way === 'shadow' && !cars[0].done ? 1 : 1 + L.band * clamp(gap / 420, -1, 1)) * minds[i].push;
         }
         if (!i && !race.yours && car.s > -YOURS) {
           race.yours = true;
           race.tell('yours', 0, car);
         }
-        if (i || car.done || demo || !race.yours) ask = pilot(car, track, minds[i] || (minds[i] = { eye: 0.8, nerve: 0.9, thrift: 2, lane: 0 }));
+        if (!i && (car.done || demo || !race.yours)) ask = pilot(car, track, minds[0] || (minds[0] = { eye: 0.8, nerve: 0.9, thrift: 2, lane: 0 }));
         // Everyone is fired off the line by the same catapult.
         if (race.time < 1.5 && !flying) car.v += 95 * dt;
         const before = car.s;
@@ -206,6 +214,9 @@
       }
     }
 
+    /** Whether this one is after that one: the Hammer in the middle of a slam. */
+    const meant = (a, b) => !!a.id && minds[a.id].mood === 'swing' && minds[a.id].on === b.id;
+
     /**
      * The tail of a slewing car is a club. Where it stands follows from its angle (as in look.js), how fast it goes
      * sideways from how fast that angle grows. Whoever it hits is thrown the same way.
@@ -223,7 +234,7 @@
           if ((b.x - a.x) * way < 0) continue;
           const closing = (a.v * Math.sin(a.dir) - a.swing * 5.6 * cn - b.v * Math.sin(b.dir)) * way;
           if (closing < 8) continue;
-          const power = clamp(18 + closing * 0.9, 24, 62) * Math.sqrt(a.spec.weight / b.spec.weight) * (a.id && !b.id ? L.temper : 1);
+          const power = clamp(18 + closing * 0.9, 24, 62) * Math.sqrt(a.spec.weight / b.spec.weight) * (a.id && !b.id ? (meant(a, b) ? Math.sqrt(L.temper) : L.temper) : 1);
           shove(b, Math.max(b.v * Math.sin(b.dir) * way, power) * way);
           b.stun = Math.max(b.stun, 0.45 * Math.min(1, power / 40));
           b.boosting = false;
@@ -266,8 +277,15 @@
                 loser.v *= 0.93;
                 loser.stun = Math.max(loser.stun, 0.25);
               }
-              if (closing > 6) race.tell('bump', closing, a);
-              if (closing > 6) race.tell('bump', closing, b);
+              const ram = closing > 12 && (meant(a, b) ? [a, b] : meant(b, a) ? [b, a] : null);
+              if (ram) {
+                ram[0].hits++;
+                race.tell('hit', closing, ram[0]);
+                race.tell('struck', closing, ram[1]);
+              } else if (closing > 6) {
+                race.tell('bump', closing, a);
+                race.tell('bump', closing, b);
+              }
             }
           } else {
             const [back, front, kb, kf] = ds > 0 ? [a, b, wa, wb] : [b, a, wb, wa];
@@ -292,5 +310,5 @@
     return race;
   }
 
-  Object.assign(FS, { LEVELS, DRIVERS, SPARE, DT, pilot, qualify, makeRace });
+  Object.assign(FS, { LEVELS, DT, pilot, qualify, makeRace });
 })();

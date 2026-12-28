@@ -592,11 +592,22 @@
     const flashes = { power: 0 };
     const wind = new THREE.Vector3();
     const ahead = new THREE.Vector3();
+    const spotted = new THREE.Vector3();
 
     return {
       renderer, camera, scene, paint,
       get place() {
         return world;
+      },
+      /** The size of the picture on the page. */
+      get box() {
+        return { width, height };
+      },
+      /** Where on the page a car is, just over its roof: [x, y]; null when it is out of the picture. */
+      where(car) {
+        spotted.set(...track.spot(car.s, car.x, car.h + 2.7)).project(camera);
+        if (spotted.z > 1 || Math.abs(spotted.x) > 1 || Math.abs(spotted.y) > 1) return null;
+        return [(spotted.x * 0.5 + 0.5) * width, (0.5 - spotted.y * 0.5) * height];
       },
       get rigs() {
         return rigs;

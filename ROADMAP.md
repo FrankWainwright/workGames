@@ -627,13 +627,15 @@ Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer:
 - [x] The four extras the owner picked: a ghost of the best lap in Practice, slams (swing the tail into a rival), circuits backwards, and music (a tune for every circuit, made in code, which builds up with speed and boost)
 - [ ] The owner's verdict on the cups: how hard they are, and how soon they open things. Set with scripted hands on the keys (`dev/tests/full-slew-driver.cjs`)
 - [x] Which key boosts: the owner wanted to choose, so every key can be changed (Settings or the pause menu, Change keys). Two keys an action; boost and spin may share one. The usual keys are as they were: X or J boosts, Space spins in the air
+- [x] Rivals with a character of their own, as the owner asked: Ines blocks, Bram comes alongside and slams, Zuri follows you through a whole cup and attacks on the last lap; and lighter ones for the other four (Odette goes round, Kip fades, Teodor turns over the leaps, Juno cracks under pressure). Names over the cars, a warning for whoever comes from behind, lines on the radio, and a page that says how to beat each. With scripted hands the places are about what they were (fair on Normal 2.7 of 8, was 2.5; good on Hard 3.9, as before)
+- [ ] The owner's verdict on the rivals: whether Bram is fun or a nuisance (`rest` and `far` in `LEVELS`), and whether the radio talks too much (`SILENCE` in `radio.js`)
 - [ ] Changing the buttons of a gamepad. They are fixed
 - [ ] The owner's verdict on the new look
 - [ ] How fast it runs on the office PC. It has only run without a graphics chip, where speed says little; there the new look takes three to four times as long to draw as the first one. It lowers its own resolution when it is slow, and Graphics has a Low
 - [x] Hard was uneven, much easier on Infall. On the eight circuits the scripted good driver now finishes between 3rd and 6th of 8 on Hard
 - [ ] The sound and the music by ear. They have only been measured (loudness, gaps, clipping), nobody has listened to them
 - [ ] A real gamepad. Only a simulated one has been tried
-- [ ] The owner's choices for what comes next: rivals with a character of their own, a daily circuit made from a seed, an elimination race, two players on one keyboard, touch controls, and a name
+- [ ] The owner's choices for what comes next: a daily circuit made from a seed, an elimination race, two players on one keyboard, touch controls, and a name
 
 ## New games
 
