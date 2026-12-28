@@ -1,6 +1,6 @@
 // The Chase of Hock and Hoof, in Node: the land and its tracks are sound, everything on it can be found, and a horse can go
 // anywhere on it without being stopped for good, on the tracks or off them.
-//   node dev/tests/t-hock-and-hoof-chase.cjs [land | rides | places]      one part only
+//   node dev/tests/t-hock-and-hoof-chase.cjs [land | rides | places | looking]      one part only
 const assert = require('assert');
 const { roam, H } = require('./hock-roamer.cjs');
 const say = (...a) => console.log('[hock-chase]', ...a);
@@ -138,5 +138,35 @@ if (!only || only === 'places') {
     const r = roam({ from: { x: near.x, z: near.z, h: Math.atan2(-(s.z - near.z), s.x - near.x) }, at: s, pace: 2, secs: 60, follow: false });
     assert(r.ride.shoes.has(s.id), `the shoe at ${s.x.toFixed(0)}, ${s.z.toFixed(0)} could not be reached`);
   }
+}
+if (!only || only === 'looking') {
+  // looking always finds something, wherever she is and whichever way she faces, and never gives away what is far off
+  const { bonesOf, Moves } = require('./hock-rider.cjs');
+  const stand = (x, z, h, known = {}) => {
+    const horse = Moves.create({ bones: bonesOf(), x, z, heading: h, seed: 1, ground: L.ground });
+    const day = L.day(4);
+    return { day, ride: H.roaming(horse, H.rider(horse, { ...H.HORSES[1], ring: { long: 1e4, wide: 1e4 } }), L, day, H.HORSES[1], known) };
+  };
+  for (let i = 0; i < L.points.length; i += 7) {
+    const p = L.points[i];
+    const { day, ride } = stand(p.x, p.z, i);
+    const q = ride.look();
+    assert(q && q.d >= 0, `nothing to look at from ${p.x}, ${p.z}`);
+    const nearer = L.places.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < Math.min(70, q.d) - 0.01);
+    assert(!nearer.length, `${q.id} at ${q.d.toFixed(0)} m, but ${nearer.map((o) => o.name)} is nearer`);
+    if (q.kind === 'shoe') assert(q.d < 55, 'a lost shoe far off');
+    if (q.kind === 'sight') assert(q.first && q.sight.seen && day.sights.includes(q.sight), 'a sight is seen by looking at it');
+  }
+  // at every place: the place itself, unless something is nearer; and looking again moves on, and then comes back
+  for (const p of L.places) {
+    const { ride } = stand(p.x + 9, p.z, 0);
+    const seen = Array.from({ length: 12 }, () => ride.look());
+    assert(seen.some((q) => q.id === p.id), `${p.name} is never looked at: ${seen.map((q) => q.id)}`);
+    const fresh = seen.filter((q) => q.fresh).map((q) => q.id);
+    assert(new Set(fresh).size === fresh.length, `${p.name}: twice before the others: ${fresh}`);
+    assert(seen[11].d <= Math.min(...seen.map((q) => q.d)) + 0.01, `${p.name}: at the end the nearest again`);
+  }
+  const { ride } = stand(L.shoes[4].x + 5, L.shoes[4].z, 0, { shoes: [4] });
+  assert(ride.look().id !== 'shoe4', 'a shoe that has been found is not there to look at');
 }
 say('fine');

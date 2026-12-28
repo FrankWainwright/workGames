@@ -648,6 +648,8 @@
 
   /** The metres of a track that count as ridden together. */
   const PIECE = 16;
+  const GLINT = 55; // metres from which a lost shoe catches the light,
+  const OUTLOOK = 70; // and from which a place is worth stopping to look at
   /**
    * Riding wherever you like. Nothing is asked for and nothing goes wrong. known: the ids of places, the numbers of shoes
    * and the pieces of track ('3:12') found on other days. logs: what there is to jump, if it is not what is always there.
@@ -661,6 +663,7 @@
       time: 0, far: 0, fast: 0, news: [], places: new Set(places), shoes: new Set(shoes), ridden: new Set(ridden), jumped: new Set(), fresh: { places: [], shoes: [], ridden: 0 }, sights: day.sights,
       on: null, // the track underfoot
       place: null, // where she is, if it has a name
+      near: null, // what look() would show: { kind, x, z, d, fresh, … }
       follow, // the horse keeps to a track by itself while nobody steers
       home: false,
       get sight() { return over.sight; },
@@ -860,6 +863,7 @@
       }
       if (Math.hypot(land.start.x - x, land.start.z - z) > 90) left = true;
       if (!me.place || !me.place.home) me.home = false;
+      me.near = interest();
       glint = null;
       for (const s of land.shoes) {
         if (me.shoes.has(s.id)) continue;
@@ -868,7 +872,7 @@
           me.shoes.add(s.id);
           me.fresh.shoes.push(s.id);
           me.news.push({ kind: 'shoe', shoe: s });
-        } else if (d < 55 && (!glint || d < glint.d)) glint = { x: s.x, z: s.z, d };
+        } else if (d < GLINT && (!glint || d < glint.d)) glint = { x: s.x, z: s.z, d };
       }
       for (const q of day.sights) {
         if (q.gone || q.seen || !H.SIGHTS[q.what].shy) continue;
@@ -889,11 +893,19 @@
       const a = Math.abs(near(Math.atan2(-(q.z - z), q.x - x) - heading));
       return a > 1.15 ? 0 : 1 - d / (reach * 1.4) + 0.2 * (1 - a);
     };
+    const looked = new Set();
+    /** What she would look at now: a sight, a lost shoe or a place, whichever is nearest. There is always a place. */
+    const interest = () => {
+      const { at } = horse;
+      const things = H.sightsNear(day.sights, at, me.view);
+      for (const s of land.shoes) if (!me.shoes.has(s.id) && Math.hypot(s.x - at.x, s.z - at.z) < GLINT) things.push({ id: `shoe${s.id}`, kind: 'shoe', x: s.x, z: s.z, reach: GLINT });
+      for (const p of land.places) things.push({ id: p.id, kind: 'place', x: p.x, z: p.z, reach: OUTLOOK, place: p });
+      return H.nearest(at, things, looked);
+    };
     me.look = () => {
-      let best = null;
-      for (const q of day.sights) if (me.view(q) > (best ? me.view(best) : 0)) best = q;
-      if (best) best.seen = true;
-      return best;
+      const q = H.lookAt(interest(), looked);
+      me.near = interest();
+      return q;
     };
     /** 0 to 1, for the yard: going somewhere, and finding things there. */
     me.quality = () => clamp(0.2 + 0.4 * clamp(me.far / 1400) + 0.09 * me.fresh.places.length + 0.06 * me.fresh.shoes.length + 0.05 * me.seen.length + 0.035 * me.jumped.size + 0.1 * clamp(me.fresh.ridden / 50));

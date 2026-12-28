@@ -13,6 +13,12 @@ const open = async (page) => {
       for (let t = 0; t < secs; t += 1 / 60) G.step(1 / 60, false);
     };
     window.look = () => G.view.frame(1 / 60);
+    /** By how many degrees the camera looks past this place, to the left or right. */
+    window.aimed = ({ x, z }) => {
+      const cam = G.view.three;
+      const to = cam.getWorldDirection(cam.position.clone());
+      return Math.abs(G.H.near(Math.atan2(z - cam.position.z, x - cam.position.x) - Math.atan2(to.z, to.x))) * 57.3;
+    };
     /** Ride the test with the keys, as well as a careful person would. */
     window.rideOn = (secs) => {
       const { H } = G;

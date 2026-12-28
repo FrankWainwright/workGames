@@ -5,7 +5,7 @@
 //   trail.ground(x, z)                                      // the height of the ground, exactly as it is drawn
 //   const out = HockAndHoof.outing(horse, rider, trail, me); // horse made with { ground: trail.ground }
 //   rider.step(dt, …); out.before(dt); horse.step(dt); out.after(dt);
-//   out.look()                                              // is there something to see? Returns it, or null
+//   out.look()                                              // the nearest thing to look at: { kind, x, z, d, first, … }
 //
 // A trail is a list of places the path runs through, and what lies along it by metres from the gate (s) and metres to the
 // side (side: left is above 0). Add one to TRAILS and the rest follows. t-hock-and-hoof-trails.cjs checks that it can be ridden,
@@ -464,11 +464,16 @@
       const a = Math.abs(near(Math.atan2(-(q.z - z), q.x - x) - heading));
       return a > 1.15 ? 0 : 1 - d / (reach * 1.4) + 0.2 * (1 - a);
     };
+    const looked = new Set();
+    /** Something to look at: what is to be seen from here, or else the nearest thing to jump or wade. */
     me.look = () => {
-      const [best] = trail.sights.filter((q) => me.view(q) > 0).sort((a, b) => me.view(b) - me.view(a));
-      if (!best) return null;
-      best.seen = true;
-      return best;
+      const things = sightsNear(trail.sights, horse.at, me.view);
+      trail.logs.forEach((f) => things.push({ id: `log${f.i}`, kind: 'log', x: f.x, z: f.z, reach: 0, fence: f }));
+      if (ford) {
+        const p = path.at((ford[0] + ford[1]) / 2);
+        things.push({ id: 'ford', kind: 'ford', x: p.x, z: p.z, reach: 0 });
+      }
+      return lookAt(nearest(horse.at, things, looked), looked);
     };
     /** 0 to 1, for the yard: what was seen, what was jumped, and the brook. */
     me.quality = () => {
@@ -479,7 +484,36 @@
     return me;
   }
 
+  // ================================================================ looking at things
+  const FORGET = 120; // metres: something this far behind is worth looking at again
+  /**
+   * The nearest of these things: [{ id, x, z, reach, … }]. What is within its reach and has not been looked at yet comes
+   * first, so that looking again moves on to the next thing. Adds d, how far it is, and fresh, whether it is one of those.
+   */
+  function nearest(at, things, looked) {
+    let best = null;
+    for (const q of things) {
+      const d = Math.hypot(q.x - at.x, q.z - at.z);
+      if (d > FORGET) looked.delete(q.id);
+      const fresh = d < q.reach && !looked.has(q.id);
+      if (!best || (fresh === best.fresh ? d < best.d : fresh)) best = { ...q, d, fresh };
+    }
+    return best;
+  }
+  /** She looks at it. first: it is something for the notebook, and has not been seen today. */
+  function lookAt(q, looked) {
+    if (!q) return null;
+    if (q.fresh) looked.add(q.id);
+    const first = q.kind === 'sight' && !q.sight.seen;
+    if (first) q.sight.seen = true;
+    return { ...q, first };
+  }
+  /** How far off a thing can be made out. */
+  const reachOf = (q) => (SIGHTS[q.what].far ? 95 : 30);
+  /** The sights there are to look at from here: new ones have to be ahead of her (view), or luck would do for looking. */
+  const sightsNear = (sights, at, view) => sights.map((q, i) => ({ id: `sight${i}`, kind: 'sight', x: q.x, z: q.z, reach: reachOf(q), sight: q })).filter((t) => (t.sight.seen ? !t.sight.gone && Math.hypot(t.x - at.x, t.z - at.z) < t.reach : view(t.sight) > 0));
+
   H.FENCES.log = { name: 'Fallen log', spread: (h) => h * 0.7, light: -9, odd: 0.02, most: 0.7 }; // too heavy to knock down
-  Object.assign(H, { TRAILS, SIGHTS, makeTrail, outing });
+  Object.assign(H, { TRAILS, SIGHTS, makeTrail, outing, nearest, lookAt, sightsNear });
   if (typeof module !== 'undefined' && module.exports) module.exports = H;
 })();

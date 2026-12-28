@@ -139,6 +139,8 @@
 .hh-foot { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; }
 .hh-hint { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 6px; background: rgba(43, 35, 32, 0.86); color: #fdf3dc; font-size: 1.18rem; font-weight: 800; white-space: nowrap; }
 .hh-hint:empty { visibility: hidden; }
+.hh-foot { transition: opacity 0.2s; }
+.is-looking .hh-foot { opacity: 0; } /* the rider is there, in front of what she looks at */
 .hh-hint kbd { border-color: #fdf3dc; background: transparent; color: #fdf3dc; border-bottom-width: 2px; }
 .hh-gaits { display: flex; border: 2px solid var(--hh-ink); border-radius: 7px; background: var(--hh-paper); }
 .hh-gaits span { position: relative; width: 78px; padding: 6px 4px 10px; text-align: center; font-size: 1.05rem; line-height: 1.1; color: var(--hh-soft); border-left: 2px solid var(--hh-ink); }

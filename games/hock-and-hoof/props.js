@@ -5,7 +5,7 @@
 //   props.jump(log, wood, shade)          // adds one to these two heaps (shapes.js)
 //   props.flags(fence, wood, shade), props.finish(place, half its width, wood, shade)   // for a cross-country
 //   props.dark([x, z], [x, z], wide, h)   // a strip of shade that follows the ground
-//   props.about(sights), props.flee(sight, from), props.eye(sight)
+//   props.about(sights), props.flee(sight, from), props.frame(x, z, meshes)
 //   props.hoof(event, heading, speed), props.step(dt)
 //
 // soil: the part that ground is drawn with. facing(q): the place a sight turns its front to.
@@ -819,8 +819,26 @@
       }
     }
 
-    /** A place to look at something, at about the height of its middle. */
-    const eye = (q) => [q.x, Math.max(0, ground(q.x, q.z)) + ({ mill: 6, swing: 2, kite: 3.6, owl: 1.6, scarecrow: 1.4, balloon: 24, buzzard: 1.6, beacon: 3, hut: 1.6, huts: 1.6, seal: 1, sail: 3.4, lighthouse: 8, wreck: 1.2, adder: 0.1, nightjar: 0.3, cattle: 0.9, fallow: 1 }[q.what] || 0.6), q.z];
-    return { make, clump, dark, jump, flags, finish, put, about, flee, hoof, step, eye, MODELS };
+    const box3 = new THREE.Box3();
+    /** Something that stands at x, z, as view.gaze() wants it: how high it is comes from its meshes. */
+    function frame(x, z, meshes = []) {
+      const y = floor(x, z);
+      let [low, high] = [1e9, 0.6];
+      for (const m of meshes) {
+        if (!m) continue;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        m.updateWorldMatrix(true, false);
+        box3.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+        low = Math.min(low, box3.min.y - y);
+        high = Math.max(high, box3.max.y - y);
+      }
+      return { x, y, z, low: low < 1e8 && low > 1.5 ? low : 0, high };
+    }
+    /** The same for one of the sights. */
+    const frameSight = (q) => {
+      const s = shown.find((o) => o.q === q);
+      return frame(q.x, q.z, s ? [s.mesh, s.green] : []);
+    };
+    return { make, clump, dark, jump, flags, finish, put, about, flee, hoof, step, frame, frameSight, MODELS };
   };
 })();
