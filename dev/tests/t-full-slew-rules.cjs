@@ -63,41 +63,42 @@ check('the engine alone stays below the speed of sound; the boost breaks it', ()
   assert(drive(FS.makeCar({ v: 260 }), road(), 2.5, { brake: 1, throttle: 0 }).v < 20, 'the brakes work');
 });
 
-check('slewing turns far tighter than grip, costs little speed and fills the tank', () => {
-  const turned = (keys) => {
+check('a tap stays tidy, a held turn brings the back out by itself, and that fills the tank', () => {
+  const angle = (c) => deg(Math.atan2(Math.sin(c.nose - c.dir), Math.cos(c.nose - c.dir)));
+  /** A key held for so long, and what the car did in the two seconds from then on. */
+  const press = (seconds, kr = 0, steer = 1) => {
     const car = FS.makeCar({ v: 255, energy: 0 });
-    let sum = 0;
-    let last = 0;
-    let most = 0;
-    drive(car, road(), 1.5, keys, DT);
-    last = car.dir;
-    drive(car, road(), 1.5, (c) => {
-      const d = Math.atan2(Math.sin(c.dir - last), Math.cos(c.dir - last));
-      sum += d;
-      last = c.dir;
-      most = Math.max(most, Math.abs(Math.atan2(Math.sin(c.nose - c.dir), Math.cos(c.nose - c.dir))));
-      return keys;
-    });
-    return { rate: sum / 1.5, v: car.v, energy: car.energy, slip: deg(most), side: car.side };
+    let widest = 0;
+    let slewed = 0;
+    const tell = (n) => n === 'slew' && slewed++;
+    drive(car, road(kr), 2, (c, t) => {
+      widest = Math.max(widest, Math.abs(angle(c)));
+      return { steer: t < seconds ? steer : 0 };
+    }, DT, tell);
+    return { car, widest, slewed };
   };
-  const [grip, slew, soft, other] = [{ steer: 1 }, { steer: 1, drift: true }, null, { steer: -1, drift: true }].map((k) => k && turned(k));
-  assert(slew.rate > grip.rate * 2, `grip ${deg(grip.rate).toFixed(0)}, slew ${deg(slew.rate).toFixed(0)} degrees a second`);
-  assert(slew.slip > 50 && slew.slip < 75, `the widest angle is ${slew.slip.toFixed(0)} degrees`);
-  assert(slew.v > 215, `after 3 seconds sideways: ${(slew.v * 3.6).toFixed(0)} km/h`);
-  assert(slew.energy > 0.6, `it filled the tank to ${slew.energy.toFixed(2)}`);
-  assert(Math.abs(other.rate + slew.rate) < 1e-6, 'left and right differ');
-  // Steering in, not steering and steering out hold three different lines.
-  const line = (steer) => {
-    const car = drive(FS.makeCar({ v: 255 }), road(), 0.4, { steer: 1, drift: true });
-    const a = drive(car, road(), 0.7, { steer, drift: true }).dir;
-    return Math.atan2(Math.sin(drive(car, road(), 0.5, { steer, drift: true }).dir - a), Math.cos(car.dir - a)) / 0.5;
-  };
-  const [wide, mid, out] = [1, 0, -1].map(line);
-  assert(wide > mid * 1.25 && mid > out * 2 && out > 0, `lines ${[wide, mid, out].map((v) => deg(v).toFixed(0))}`);
-  // Let go, and the car straightens by itself.
-  const car = drive(FS.makeCar({ v: 255 }), road(), 1, { steer: 1, drift: true });
-  drive(car, road(), 1.2, {});
-  assert(Math.abs(deg(Math.atan2(Math.sin(car.nose - car.dir), Math.cos(car.nose - car.dir)))) < 3 && car.side === 0, 'it does not straighten');
+  const tap = press(0.12);
+  assert(tap.widest < 14 && !tap.slewed && tap.car.x > 5, `a tap: ${tap.widest.toFixed(0)} degrees, ${tap.car.x.toFixed(1)} m over`);
+  // In a bend, the longer it is held the further out the back is; and it is out for as long as the bend lasts.
+  const bend = 1 / 340;
+  const [short, long, whole] = [0.2, 0.45, 2].map((s) => press(s, bend));
+  assert(short.widest + 8 < long.widest && long.widest + 5 < whole.widest, `held for 0.2, 0.45 and 2 s: ${[short, long, whole].map((p) => p.widest.toFixed(0))} degrees`);
+  assert(whole.widest > 45 && whole.widest < 66, `an ordinary bend is taken at ${whole.widest.toFixed(0)} degrees`);
+  assert(whole.slewed === 1 && whole.car.side === 1 && whole.car.v > 235, `after 2 seconds sideways: ${(whole.car.v * 3.6).toFixed(0)} km/h`);
+  assert(whole.car.energy > 0.45, `it filled the tank to ${whole.car.energy.toFixed(2)}`);
+  // Harder bends, wider angles; on a straight it hardly slews.
+  const [straight, gentle, tight] = [0, 1 / 700, 1 / 260].map((kr) => press(2, kr).widest);
+  assert(straight < gentle && gentle + 6 < whole.widest && whole.widest + 3 < tight && tight < 73, `straight, gentle, ordinary, tight: ${[straight, gentle, whole.widest, tight].map((a) => a.toFixed(0))} degrees`);
+  // A held key keeps up with the bend; no key does not.
+  assert(whole.car.dir > -0.1 && press(0, bend).car.dir < -0.5, `the road turns away: held ${deg(whole.car.dir).toFixed(0)}, not held ${deg(press(0, bend).car.dir).toFixed(0)} degrees`);
+  const left = press(2, -bend, -1);
+  assert(Math.abs(left.widest - whole.widest) < 1e-6 && Math.abs(left.car.x + whole.car.x) < 1e-6, 'left and right differ');
+  // Let go, and the car straightens by itself; the other key throws it over to the other side.
+  const car = drive(FS.makeCar({ v: 255 }), road(bend), 1, { steer: 1 });
+  const before = angle(car);
+  assert(angle(drive({ ...car }, road(), 0.9, {})) < 4, 'it does not straighten');
+  const over = drive({ ...car }, road(-bend), 0.7, { steer: -1 });
+  assert(before > 35 && angle(over) < -30, `from ${before.toFixed(0)} to ${angle(over).toFixed(0)} degrees in 0.7 s`);
 });
 
 check('a leap: fast cars clear it, slow ones fall and are put back, whole turns pay', () => {
@@ -116,7 +117,7 @@ check('a leap: fast cars clear it, slow ones fall and are put back, whole turns 
       const { car, seen } = fly(90);
       assert(seen.fall && seen.back && !t.at(car.s).gap && car.s < s + 700, `${t.id}: too slow, and ${JSON.stringify(seen)}`);
       let turned = 0;
-      const spin = fly(262, { steer: 1, drift: true });
+      const spin = fly(262, { steer: 1, spin: true });
       if (spin.seen.land) turned = spin.seen.land.turns;
       assert(turned >= 1, `${t.id}: only ${turned} turns in the air`);
     }
@@ -133,6 +134,43 @@ check('the same drive at 60 and at 144 frames a second', () => {
   const [a, b, c] = [60, 144, 60].map(lap);
   assert.strictEqual(a, c, 'the same race twice');
   assert(Math.abs(a - b) < 1.2, `a lap takes ${a.toFixed(2)} s at 60 Hz and ${b.toFixed(2)} s at 144`);
+});
+
+check('nothing beats driving: not weaving down the straights for boost, not holding on to the rail', () => {
+  const { hands } = require('./full-slew-driver.cjs');
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  for (const t of tracks) {
+    // One lap is partly luck, a second either way: eight drivers each. Everybody boosts alike, or this would compare that.
+    const laps = (make) => mean([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
+      const car = FS.makeCar({ v: 200 });
+      const keys = make(seed);
+      let time = 0;
+      while (car.s < t.length * 2 && time < 220) {
+        FS.step(car, t, { ...keys(car, time), boost: car.energy > 0.4 || (car.boosting && car.energy > 0.02) }, DT);
+        time += DT;
+      }
+      return time / 2;
+    }));
+    const good = laps((seed) => {
+      const h = hands('good', seed);
+      return (c) => h(c, t);
+    });
+    const weave = laps((seed) => {
+      const h = hands('good', seed);
+      return (c, time) => {
+        const k = h(c, t);
+        return Math.abs(t.bend(c.s, c.s + 300)) < 8e-4 && !k.steer ? { ...k, steer: Math.sin(time * 7 + seed) > 0 ? 1 : -1 } : k;
+      };
+    });
+    const lean = laps((seed) => (c) => {
+      const b = t.bend(c.s, c.s + 50 + seed * 5);
+      return { steer: Math.abs(b) > 5e-4 ? Math.sign(b) : 0 };
+    });
+    console.log(`    ${t.id}: driven ${good.toFixed(1)}, weaving ${weave.toFixed(1)}, on the rail ${lean.toFixed(1)} s a lap`);
+    assert(weave > good - 0.6 && lean > good + 1, `${t.id}: a trick is faster than driving`);
+  }
+  const [still, weaving] = [0, 7].map((hz) => drive(FS.makeCar({ v: 262, energy: 0 }), road(), 6, (c, time) => ({ steer: hz ? Math.sign(Math.sin(time * hz)) : 0 })));
+  assert(weaving.s < still.s && weaving.energy < 0.12, `weaving for 6 s: ${(still.s - weaving.s).toFixed(0)} m lost, ${weaving.energy.toFixed(2)} earned`);
 });
 
 check('races: better hands are faster, leaning on the rails is not, and the levels are in order', () => {

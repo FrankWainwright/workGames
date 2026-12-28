@@ -120,7 +120,7 @@ WorkGames.registerGame('full-slew', {
       hud.el.hidden = false;
       hud.set('best', clock(storage.get(`lap:${track.id}`, null)));
       hud.set('lap', `1/${LAPS}`);
-      help.textContent = `← → steer   ·   hold Space in a bend to slew   ·   X boost   ·   ↓ brake${prefs.gas === 'manual' ? '   ·   ↑ throttle' : ''}   ·   C camera`;
+      help.textContent = `← → steer: hold it and the back comes out   ·   X boost   ·   ↓ brake${prefs.gas === 'manual' ? '   ·   ↑ throttle' : ''}   ·   C camera`;
       say('');
       overlay.hide();
     }
@@ -202,7 +202,7 @@ WorkGames.registerGame('full-slew', {
       overlay.show({
         kicker: 'Early build',
         title: 'Full Slew',
-        text: 'Cars that hang over the road, a road that loops, and a speed of sound to break. Hold Space in a bend to go sideways: it turns tighter and fills the boost.',
+        text: 'Cars that hang over the road, a road that loops, and a speed of sound to break. Hold a turn and the back steps out: sideways is how you get round, and it fills the boost.',
         content: about,
         options: [
           choice('circuit', 'Circuit', Object.values(FS.CIRCUITS).map((c) => [c.id, c.name]), () => {
@@ -226,7 +226,7 @@ WorkGames.registerGame('full-slew', {
       sound.hush();
       overlay.show({
         title: 'Paused',
-        text: '← → steer, hold Space in a bend to slew, X (or J) boost, ↓ brake, C camera, M sound, R start again. In the air, hold Space and steer to spin: a full turn fills the boost.',
+        text: '← → steer: tap to move over, hold it and the back comes out. X (or J) boost, ↓ brake, C camera, M sound, R start again. In the air, hold Space and steer to spin: a full turn fills the boost.',
         options: [gas(), cameras(), graphics(), sounds()],
         buttons: [
           { label: 'Go on', primary: true, onClick: resume },
@@ -287,7 +287,7 @@ WorkGames.registerGame('full-slew', {
     function ask() {
       const out = {
         steer: keys.isDown('ArrowRight', 'KeyD') - keys.isDown('ArrowLeft', 'KeyA'),
-        drift: keys.isDown('Space'),
+        spin: keys.isDown('Space'),
         boost: keys.isDown('KeyX', 'KeyJ'),
         brake: keys.isDown('ArrowDown', 'KeyS') ? 1 : 0,
         throttle: prefs.gas === 'auto' || keys.isDown('ArrowUp', 'KeyW') ? 1 : 0,
@@ -298,7 +298,7 @@ WorkGames.registerGame('full-slew', {
         const x = pad.axes[0] || 0;
         const stick = Math.abs(x) < 0.12 ? 0 : (x - Math.sign(x) * 0.12) / 0.88;
         out.steer = Math.max(-1, Math.min(1, out.steer + stick + (b(15) - b(14))));
-        out.drift = out.drift || b(0) > 0.5 || b(5) > 0.5;
+        out.spin = out.spin || b(0) > 0.5 || b(5) > 0.5;
         out.boost = out.boost || b(2) > 0.5 || b(1) > 0.5 || b(4) > 0.5;
         out.brake = Math.max(out.brake, b(6));
         out.throttle = Math.max(out.throttle, b(7));

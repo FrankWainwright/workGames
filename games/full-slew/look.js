@@ -129,6 +129,8 @@
       pos.needsUpdate = fade.needsUpdate = true;
     }
 
+    const PIVOT = 2.2; // a slewing car turns about a point this far ahead of its middle: the nose holds the line, the tail swings
+    const ENDS = [3.2, 3.6, 1.7]; // from the middle to the nose, to the tail, and to the side: these stay inside the rails
     const HANG = 0.12; // how far the whole car hangs above where its lifters would touch the road
     function dress(car, livery) {
       const { body: shape, decals, jets, lifts } = garaged(livery);
@@ -164,7 +166,7 @@
       for (const o of [group, shadow, pool]) o.traverse((q) => Object.assign(q, { frustumCulled: false, renderOrder: o === group ? -3 : 0 })); // the near things first: they hide the rest
       scene.add(group, shadow, pool, tails[0].mesh, tails[1].mesh);
       // The ribbons come from the back lifters: the last two.
-      return { car, livery, group, lean, body, skin, slots, feet, fire, flames, shadow, pool, spill, glow, tails, from: lifts.slice(-2), tilt: 0, burn: 0, flash: 0, heat: 0, at: new THREE.Vector3() };
+      return { car, livery, group, lean, body, skin, slots, feet, fire, flames, shadow, pool, spill, glow, tails, from: lifts.slice(-2), tilt: 0, swing: 1, burn: 0, flash: 0, heat: 0, at: new THREE.Vector3() };
     }
     function undress(r) {
       for (const o of [r.group, r.shadow, r.pool, r.tails[0].mesh, r.tails[1].mesh]) scene.remove(o);
@@ -182,12 +184,21 @@
       const u = vec(p.u).normalize();
       const left = new THREE.Vector3().crossVectors(u, f).normalize();
       r.at.set(p.x + p.r[0] * car.x + p.u[0] * car.h, p.y + p.r[1] * car.x + p.u[1] * car.h, p.z + p.r[2] * car.x + p.u[2] * car.h);
+      // In the air it turns about its middle.
+      r.swing += ((car.air ? 0 : 1) - r.swing) * (1 - Math.exp(-dt * 7));
+      const arm = PIVOT * r.swing;
+      let over = (Math.sin(car.dir) - sn) * arm;
+      // Beside a rail there is no room for a tail to swing: the whole car moves over.
+      const room = track.half - 0.3 - ENDS[2] * Math.abs(cn);
+      const [head, end] = [car.x + over + sn * ENDS[0], car.x + over - sn * ENDS[1]];
+      over -= Math.max(0, Math.max(head, end) - room) + Math.min(0, Math.min(head, end) + room);
+      r.at.addScaledVector(vec(p.r), over).addScaledVector(vec(p.f), (Math.cos(car.dir) - cn) * arm);
       r.group.matrix.makeBasis(left, u, f).setPosition(r.at);
       r.group.matrixWorldNeedsUpdate = true;
       r.group.visible = r.shadow.visible = r.pool.visible = car.down <= 0;
       const slip = wrap(car.nose - car.dir);
       const near = 1 - Math.exp(-dt * 9);
-      r.tilt += (clamp(slip * 0.22 + car.steer * 0.05, -0.3, 0.3) - r.tilt) * near;
+      r.tilt += (clamp(slip * 0.16 + car.steer * 0.05, -0.24, 0.24) - r.tilt) * near;
       r.lean.rotation.z = r.tilt;
       r.lean.rotation.x = car.air ? clamp(-car.vh * 0.004, -0.2, 0.2) : 0;
       // It bobs on its lifters, and trembles at speed.
@@ -204,7 +215,7 @@
       r.skin.uniforms.uFlash.value = r.flash;
       r.skin.uniforms.uBurn.value = r.burn;
       r.skin.uniforms.uUp.value.copy(u);
-      const hot = car.air || car.down > 0 ? 0 : car.side ? clamp(0.45 + Math.abs(slip) * 0.7) : car.boosting ? 0.35 : 0;
+      const hot = car.air || car.down > 0 ? 0 : car.side ? clamp(0.4 + Math.abs(slip) * 0.5) : car.boosting ? 0.35 : 0;
       r.heat += (hot - r.heat) * (1 - Math.exp(-dt * 14));
       r.slots.uniforms.uHot.value = r.heat;
       r.tails.forEach((t, i) => {
@@ -214,7 +225,7 @@
         trail(t, at, [p.r[0] * cd - p.f[0] * sd, p.r[1] * cd - p.f[1] * sd, p.r[2] * cd - p.f[2] * sd], 0.5, r.heat, dt);
       });
       // The shadow stays on the road.
-      const under = new THREE.Vector3(p.x + p.r[0] * car.x + p.u[0] * 0.05, p.y + p.r[1] * car.x + p.u[1] * 0.05, p.z + p.r[2] * car.x + p.u[2] * 0.05);
+      const under = r.at.clone().addScaledVector(u, 0.05 - car.h);
       r.shadow.matrix.makeBasis(left, u, f).setPosition(under).scale(new THREE.Vector3(4.9 + car.h * 0.1, 1, 9.4 + car.h * 0.1));
       r.shadow.matrixWorldNeedsUpdate = true;
       r.shadow.material.uniforms.uDark.value = p.gap ? 0 : 0.72 / (1 + Math.max(0, car.h) * 0.12);
@@ -418,7 +429,7 @@
       }
       camera.up.copy(eye.up);
       camera.lookAt(target);
-      const lean = calm || mode === 'orbit' || mode === 'show' ? 0 : clamp(-wrap(car.nose - car.dir) * 0.1 - car.steer * 0.02, -0.14, 0.14);
+      const lean = calm || mode === 'orbit' || mode === 'show' ? 0 : clamp(-wrap(car.nose - car.dir) * 0.07 - car.steer * 0.02, -0.11, 0.11);
       eye.roll += (lean - eye.roll) * ease(5);
       camera.rotateZ(eye.roll);
       if (!calm) {
