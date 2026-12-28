@@ -70,7 +70,7 @@
     halcyon: { top: 6, pull: 8, turn: 5, boost: 5, weight: 5 },
     castor: { top: 5, pull: 4, turn: 3, boost: 9, weight: 5 },
     lamprey: { top: 7, pull: 3, turn: 4, boost: 5, weight: 8 },
-    mobula: { top: 4, pull: 4, turn: 10, boost: 5, weight: 3 },
+    mobula: { top: 5, pull: 4, turn: 10, boost: 5, weight: 3 },
     auroch: { top: 5, pull: 9, turn: 4, boost: 6, weight: 10 },
     narwhal: { top: 10, pull: 2, turn: 3, boost: 4, weight: 4 },
     torc: { top: 4, pull: 7, turn: 6, boost: 7, weight: 2 },

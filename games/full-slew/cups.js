@@ -92,7 +92,7 @@
     return {
       add({ s, x, h, nose, dir }, t) {
         const now = { t, s: s - from, x, h, nose, dir };
-        const last = was || now;
+        const last = was || { ...now, t: 0, s: 0 }; // the clock starts on the line, a little before the first frame
         for (; rows * EVERY <= t; rows++) {
           const k = t > last.t ? Math.min(1, Math.max(0, (rows * EVERY - last.t) / (t - last.t))) : 1;
           const mix = (a, b) => a + (b - a) * k;
