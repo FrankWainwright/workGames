@@ -564,6 +564,23 @@
           fragmentShader: `varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vO; varying vec2 vUv; varying vec3 vM; ${SKY} ${body}`,
           vertexColors: true, side: BOTH, uniforms, ...o,
         }),
+      /** A car of light that you can see through: only its edges, and thin lines that run over it. */
+      ghost: (colour) =>
+        make({
+          vertexShader: VERT,
+          fragmentShader: `varying vec3 vN; varying vec3 vW; varying vec3 vO; uniform vec3 uColour; uniform float uPower, uTime;
+            void main() {
+              vec3 away = vW - cameraPosition;
+              float far = length(away);
+              float rim = 1.0 - abs(dot(normalize(vN), away / far));
+              float lines = 0.75 + 0.25 * sin(vO.y * 42.0 - uTime * 7.0);
+              float k = (0.07 + rim * rim * 0.75) * lines * uPower * smoothstep(3.0, 11.0, far);
+              gl_FragColor = vec4(mix(uColour, vec3(1.0), 0.35) * k, clamp(k, 0.0, 1.0) * 0.5);
+            }`,
+          uniforms: { uColour: { value: new THREE.Color(colour) }, uPower: { value: 1 } },
+          transparent: true, depthWrite: false, side: BOTH,
+          blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+        }),
       lift: (colour) => make({ vertexShader: VERT, fragmentShader: LIFT_FRAG, uniforms: { uGlowColour: { value: new THREE.Color(colour) }, uHot: num() } }),
       /** kind: a key of LIGHTS. */
       light: (kind, colour, o = {}) =>

@@ -105,12 +105,11 @@
   background: linear-gradient(90deg, var(--fs-cyan), var(--fs-ice) 68%, var(--fs-hot) 92%);
 }
 
-/* The speed of sound: 343 of the 385 m/s on the bar. */
+/* The speed of sound; where it stands depends on the fastest car (game.js). */
 .fs-bar__mach {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 89%;
   width: 3px;
   background: #fff;
 }
@@ -269,12 +268,404 @@
 
 .fs .kit-content {
   max-height: none;
+  overflow: visible; /* the outline of a picked card sticks out */
 }
 
-.fs-about {
-  margin: 0 0 0.9rem;
+/* ---------- the pages of the menu ---------- */
+.fs-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 8, 17, 0.86);
+  color: var(--fs-ice);
+  font: 400 clamp(3rem, 12vh, 6rem) / 1 var(--fs-big);
+}
+
+.fs-items {
+  display: grid;
+  gap: clamp(0.1rem, 1.1vh, 0.7rem);
+  justify-items: start;
+}
+
+.fs-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  padding: 0.25rem 1.2rem 0.3rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--fs-ice);
+  font: 500 1.1rem / 1.25 var(--fs-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fs-item b {
+  font: 400 clamp(1.9rem, 5.4vh, 2.9rem) / 0.95 var(--fs-big);
+  transform: skewX(-8deg);
+  transform-origin: left bottom;
+}
+
+.fs-item span:empty {
+  display: none;
+}
+
+.fs-item::before {
+  content: '';
+  position: absolute;
+  inset: 0.3rem auto 0.3rem 0;
+  width: 5px;
+  background: var(--fs-hot);
+  transform: skewX(-8deg) scaleY(0);
+  transition: transform 0.12s;
+}
+
+.fs-item:hover::before,
+.fs-item:focus-visible::before,
+.fs-item:focus::before {
+  transform: skewX(-8deg) scaleY(1);
+}
+
+.fs-item:hover b,
+.fs-item:focus b {
+  color: var(--fs-hot);
+}
+
+.fs-item:focus {
+  outline: none;
+}
+
+.fs-item[data-id='settings'] b,
+.fs-item[data-id='exit'] b {
+  font-size: clamp(1.4rem, 3.6vh, 2rem);
+}
+
+.fs-item[data-id='settings'] {
+  margin-top: 0.5rem;
+}
+
+.fs-pick {
+  cursor: pointer;
+}
+
+.fs-pick:focus-visible,
+.fs-item:focus-visible {
+  outline: 3px solid var(--fs-amber);
+  outline-offset: 2px;
+}
+
+.fs-item:focus-visible {
+  outline-width: 0;
+}
+
+.fs[data-screen='cups'] .kit-overlay,
+.fs[data-screen='tracks'] .kit-overlay {
+  background: rgba(4, 8, 17, 0.84);
+  justify-items: center;
+  padding-inline: clamp(16px, 4vw, 60px);
+}
+
+.fs[data-screen='cups'] .kit-panel,
+.fs[data-screen='tracks'] .kit-panel {
+  width: min(1240px, 100%);
+}
+
+.fs[data-screen='cups'] .kit-title,
+.fs[data-screen='tracks'] .kit-title,
+.fs[data-screen='settings'] .kit-title {
+  font-size: clamp(2.6rem, 8vh, 4.4rem);
+}
+
+.fs-cups,
+.fs-tracks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.fs-card {
+  position: relative;
+  height: clamp(118px, 22.5vh, 200px);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #0a101d;
+  color: var(--fs-ice);
+  font: 600 1.1rem var(--fs-text);
+  text-align: left;
+}
+
+.fs-card__strips {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 3px;
+}
+
+.fs-card__strip {
+  position: relative;
+  flex: 1;
+  background-position: center;
+  background-size: cover;
+  opacity: 0.72;
+  transition: opacity 0.15s;
+}
+
+.fs-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(4, 8, 17, 0) 45%, rgba(4, 8, 17, 0.88));
+  box-shadow: inset 0 0 0 1px rgba(150, 215, 255, 0.3);
+}
+
+.fs-card[aria-checked='true'] .fs-card__strip,
+.fs-card:hover .fs-card__strip {
+  opacity: 1;
+}
+
+.fs-card[aria-checked='true']::after {
+  box-shadow: inset 0 0 0 4px var(--fs-hot);
+}
+
+.fs-card__map {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  width: 42%;
+  max-width: 84px;
+  height: auto;
+  opacity: 0.95;
+}
+
+.fs-card__strip .fs-card__map {
+  top: 6px;
+  right: auto;
+  left: 50%;
+  width: 72%;
+  transform: translateX(-50%);
+}
+
+.fs-card__name,
+.fs-card__foot {
+  position: absolute;
+  z-index: 2;
+  bottom: 7px;
+}
+
+.fs-card__name {
+  left: 12px;
+  font: 400 clamp(1.4rem, 3.6vh, 2rem) / 1 var(--fs-big);
+}
+
+.fs-card__foot {
+  right: 12px;
+  display: flex;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-card.is-locked .fs-card__strips {
+  filter: grayscale(1) brightness(0.45);
+}
+
+.fs-card.is-locked .fs-card__foot {
+  color: var(--fs-amber);
+}
+
+.fs-medal {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(232, 245, 255, 0.45);
+  border-radius: 50%;
+  color: rgba(232, 245, 255, 0.75);
+  font: 700 0.8rem / 1 var(--fs-text);
+}
+
+.fs-medal--gold,
+.fs-medal--silver,
+.fs-medal--bronze {
+  color: var(--fs-night);
+}
+
+.fs-medal--gold {
+  border-color: #fff0b0;
+  background: #ffc02e;
+}
+
+.fs-medal--silver {
+  border-color: #ffffff;
+  background: #b9c6d4;
+}
+
+.fs-medal--bronze {
+  border-color: #ffd2ac;
+  background: #c2713a;
+}
+
+.fs-medal--big {
+  width: 84px;
+  height: 84px;
+  border-width: 7px;
+}
+
+.fs-crown {
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  margin: 0.8rem 0 1.4rem;
+}
+
+.fs-news {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.fs-news dt {
+  color: var(--fs-amber);
+  font-size: 1.1rem;
+}
+
+.fs-news dd {
+  margin: 0;
+  font: 400 2.2rem / 1 var(--fs-big);
+}
+
+.fs-note {
+  min-height: 1.5em;
+  margin: 0.6rem 0;
   color: var(--fs-amber);
   font-size: 1.2rem;
+  line-height: 1.25;
+}
+
+.fs-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 2.4rem;
+  margin-bottom: 1rem;
+}
+
+.fs .fs-rows .kit-option {
+  grid-template-columns: auto 1fr;
+  gap: 0.8rem;
+}
+
+.fs-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* The garage: a list of cars and what the one that is picked is good at; the car itself stands beside it. */
+.fs[data-screen='garage'] .kit-panel {
+  width: min(560px, 100%);
+}
+
+.fs-cars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+}
+
+.fs-marks {
+  display: grid;
+  gap: 0.28rem;
+  margin: 0.4rem 0 0.7rem;
+}
+
+.fs-mark {
+  display: grid;
+  grid-template-columns: 6.4rem 1fr 1.6rem;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.1rem;
+}
+
+.fs-mark b {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Ten blocks, `--mark` of them lit. */
+.fs-mark__bar {
+  height: 13px;
+  background: linear-gradient(90deg, var(--fs-cyan), var(--fs-ice)) 0 0 / calc(var(--mark) * 10%) 100% no-repeat, rgba(150, 215, 255, 0.16);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
+  transform: skewX(-18deg);
+}
+
+.fs-paint {
+  display: block;
+  width: 3.2rem;
+  height: 1.35rem;
+  box-shadow: inset 0 -4px 0 var(--glow);
+}
+
+.fs .fs-pill:has(.fs-paint) {
+  padding: 4px;
+}
+
+.fs .fs-pill:has(.fs-paint)[aria-checked='true'] {
+  background: none;
+  box-shadow: 0 0 0 2px var(--fs-cyan);
+}
+
+.fs[data-screen='garage'] .kit-option {
+  margin-bottom: 0.9rem;
+}
+
+.fs[data-screen='settings'] .kit-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+}
+
+.fs[data-screen='settings'] .kit-options {
+  order: 1;
+}
+
+.fs[data-screen='settings'] .kit-content {
+  order: 2;
+}
+
+.fs[data-screen='settings'] .kit-buttons {
+  order: 3;
+}
+
+.fs-keys {
+  display: grid;
+  gap: 0.12rem;
+  margin: 0.2rem 0 0.9rem;
+  font-size: 1.1rem;
+}
+
+.fs-keys div {
+  display: grid;
+  grid-template-columns: 6.4rem 1fr;
+  gap: 0.8rem;
+}
+
+.fs-keys dt {
+  color: var(--fs-amber);
+}
+
+.fs-keys dd {
+  margin: 0;
+}
+
+.fs .btn[disabled] {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .fs .kit-options {
@@ -299,7 +690,9 @@
   gap: 0.35rem;
 }
 
-.fs .kit-seg__btn {
+.fs .kit-seg__btn,
+.fs-pill,
+.fs-car {
   padding: 0.22em 0.8em;
   border: 1px solid rgba(150, 215, 255, 0.5);
   border-radius: 3px;
@@ -308,7 +701,23 @@
   transform: skewX(-8deg);
 }
 
-.fs .kit-seg__btn[aria-checked='true'] {
+.fs-car {
+  padding-inline: 0.2em;
+}
+
+.fs-pill,
+.fs-car {
+  background: none;
+}
+
+.fs-car.is-locked {
+  border-style: dashed;
+  opacity: 0.62;
+}
+
+.fs .kit-seg__btn[aria-checked='true'],
+.fs-pill[aria-checked='true'],
+.fs-car[aria-checked='true'] {
   border-color: var(--fs-cyan);
   background: var(--fs-cyan);
   box-shadow: 0 0 14px rgba(43, 220, 255, 0.45);
@@ -422,8 +831,23 @@
     margin-bottom: 0.5rem;
   }
 
-  .fs-about {
-    margin-bottom: 0.5rem;
+  .fs-note {
+    margin: 0.35rem 0;
+    font-size: 1.1rem;
+  }
+
+  .fs-item {
+    padding-block: 0.12rem;
+    font-size: 1rem;
+  }
+
+  .fs-rows {
+    margin-bottom: 0.6rem;
+  }
+
+  .fs-keys,
+  .fs-mark {
+    font-size: 1rem;
   }
 
   .fs .kit-options {

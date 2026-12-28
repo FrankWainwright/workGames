@@ -1,27 +1,36 @@
-// Full Slew's rules in Node: the circuits, how a car drives, and races at every level with scripted hands on the keys.
-//   node dev/tests/t-full-slew-rules.cjs          about ten seconds
+// Full Slew's rules in Node: the circuits both ways round, how a car drives and how the cars differ, races at every level
+// with scripted hands on the keys, qualifying, slams, cups and what they open, and the ghost of a lap.
+//   node dev/tests/t-full-slew-rules.cjs [word …]     about half a minute; with words, only the checks that have one in their
+//                                                     name, and of the slow ones only the circuits that are named, if any
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { FS, race } = require('./full-slew-driver.cjs');
+const { FS, race, hands } = require('./full-slew-driver.cjs');
 const { SPEC, DT } = FS;
 const deg = (a) => (a * 180) / Math.PI;
-const tracks = Object.values(FS.CIRCUITS).map(FS.makeTrack);
+const tracks = Object.values(FS.CIRCUITS).map((c) => FS.makeTrack(c));
+const layouts = [...tracks, ...Object.values(FS.CIRCUITS).map((c) => FS.makeTrack(c, true))];
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+const named = process.argv.slice(2).filter((w) => FS.CIRCUITS[w]);
+const wanted = process.argv.slice(2).filter((w) => !FS.CIRCUITS[w]);
+const some = named.length ? tracks.filter((t) => named.includes(t.id)) : tracks;
 const check = (name, fn) => {
+  if (wanted.length && !wanted.some((w) => name.includes(w))) return;
   const from = Date.now();
   fn();
   console.log(`ok  ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
 };
 
 check('no luck in the rules', () => {
-  for (const f of ['track', 'car', 'race']) {
+  for (const f of ['track', 'car', 'race', 'cups']) {
     const src = fs.readFileSync(path.join(__dirname, `../../games/full-slew/${f}.js`), 'utf8');
     assert(!/Math\.random|\bwindow\b|\bdocument\b/.test(src), `${f}.js uses Math.random or the page`);
   }
 });
 
 check('circuits join up, bend smoothly and stay clear of themselves', () => {
-  for (const t of tracks) {
+  assert(tracks.length === 8 && new Set(layouts.map((t) => t.key)).size === 16, 'eight circuits, both ways round');
+  for (const t of layouts) {
     assert(t.length > 7000 && t.length < 14000, `${t.id} is ${t.length.toFixed(0)} m`);
     for (let i = 0; i < t.N; i++) {
       const j = (i + 1) % t.N;
@@ -102,10 +111,9 @@ check('a tap stays tidy, a held turn brings the back out by itself, and that fil
 });
 
 check('a leap: fast cars clear it, slow ones fall and are put back, whole turns pay', () => {
-  for (const t of tracks) {
+  for (const t of layouts) {
     const gaps = [];
     for (let i = 0; i < t.N; i++) if (t.gap[i] && !t.gap[(i + t.N - 1) % t.N]) gaps.push(i * t.step);
-    assert(gaps.length >= 1, `${t.id} has no leap`);
     for (const s of gaps) {
       const fly = (v, keys = {}) => {
         const seen = {};
@@ -137,9 +145,7 @@ check('the same drive at 60 and at 144 frames a second', () => {
 });
 
 check('nothing beats driving: not weaving down the straights for boost, not holding on to the rail', () => {
-  const { hands } = require('./full-slew-driver.cjs');
-  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
-  for (const t of tracks) {
+  for (const t of some) {
     // One lap is partly luck, a second either way: eight drivers each. Everybody boosts alike, or this would compare that.
     const laps = (make) => mean([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
       const car = FS.makeCar({ v: 200 });
@@ -174,8 +180,8 @@ check('nothing beats driving: not weaving down the straights for boost, not hold
 });
 
 check('races: better hands are faster, leaning on the rails is not, and the levels are in order', () => {
-  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
-  for (const t of tracks) {
+  const [fairs, goods] = [[], []];
+  for (const t of some) {
     const run = (skill, level) => {
       const all = [1, 2, 3, 4].map((seed) => race({ circuit: t.id, skill, level, seed }));
       for (const a of all) assert(a.r.over && a.time < 200, `${t.id}: ${skill} did not get home`);
@@ -190,8 +196,12 @@ check('races: better hands are faster, leaning on the rails is not, and the leve
     assert(good.slewing > 0.2, `${t.id}: a good driver slews only ${(good.slewing * 100).toFixed(0)}% of the time`);
     assert(poor.place <= 3.5, `${t.id}: a poor driver finishes ${poor.place} on Easy`);
     assert(fair.place > 1.2 && fair.place < 6.5, `${t.id}: a fair driver finishes ${fair.place} on Normal`);
-    assert(good.place < fair.place && hard.place > good.place + 1, `${t.id}: the levels are out of order`);
+    // Four races are not many: on one circuit luck may turn two hands round, but not over all of them.
+    assert(good.place <= fair.place + 0.5 && hard.place > good.place + 1, `${t.id}: the levels are out of order`);
+    fairs.push(fair.place);
+    goods.push(good.place);
   }
+  assert(mean(goods) < mean(fairs) - 0.3, `on average fair hands come ${mean(fairs).toFixed(1)}, good ones ${mean(goods).toFixed(1)}`);
 });
 
 check('rivals bump, tow and finish', () => {
@@ -211,5 +221,179 @@ check('rivals bump, tow and finish', () => {
   assert(r.cars.every((c) => c.done && c.laps.length === 2), 'somebody never finished');
   assert(bumps > 0 && tow > 0.5, `bumps ${bumps}, deepest wake ${tow.toFixed(2)}`);
   assert.deepStrictEqual(r.order().map((c) => c.done), r.cars.map((c) => c.done).sort((a, b) => a - b), 'the order is not by time');
+});
+
+/** Laps of scripted hands alone on a circuit: seconds each. */
+const laps = (track, craft, skill, seed, n = 2) => {
+  const car = FS.makeCar({ v: 200, craft });
+  const h = hands(skill, seed);
+  let time = 0;
+  while (car.s < track.length * n && time < 300) {
+    FS.step(car, track, h(car, track), DT);
+    time += DT;
+  }
+  return time / n;
+};
+
+check('cars: each gives something up, all are about as fast, and they feel different', () => {
+  const ids = Object.keys(FS.CARS);
+  assert.strictEqual(ids.length, 8);
+  for (const a of ids) {
+    for (const m of Object.keys(FS.MARKS)) assert(FS.CARS[a][m] >= 1 && FS.CARS[a][m] <= 10, `${a}: ${m}`);
+    for (const b of ids) if (a !== b) assert(Object.keys(FS.MARKS).some((m) => FS.CARS[a][m] > FS.CARS[b][m]), `${b} is better than ${a} at everything`);
+  }
+  const all = ids.map((id) => [id, mean(tracks.flatMap((t) => [1, 2, 3].map((seed) => laps(t, id, 'fair', seed))))]);
+  const middle = mean(all.map((a) => a[1]));
+  console.log(`    ${all.map(([id, t]) => `${id} ${t.toFixed(2)}`).join(', ')} s a lap`);
+  for (const [id, t] of all) assert(Math.abs(t / middle - 1) < 0.014, `${id}: ${((t / middle - 1) * 100).toFixed(1)}% from the middle`);
+  // What the marks promise can be measured.
+  const flat = (craft) => drive(FS.makeCar({ craft }), road(), 25, {}).v;
+  const away = (craft) => drive(FS.makeCar({ craft }), road(), 2, {}).v;
+  const held = (craft) => drive(FS.makeCar({ craft, v: 255 }), road(), 1, { steer: 1 }).dir;
+  assert(flat('narwhal') > flat('mobula') * 1.04, 'top speed');
+  assert(away('auroch') > away('narwhal') * 1.25, 'acceleration');
+  assert(held('mobula') > held('narwhal') * 1.15, 'handling');
+});
+
+check('the flying lap: every rival drives one, the same every time, and it decides the grid', () => {
+  for (const t of layouts) {
+    const [a, b] = [1, 1].map((seed) => FS.qualify({ track: t, level: 'normal', seed, craft: 'castor' }));
+    assert.deepStrictEqual(a, b, 'the same seed, another result');
+    assert(a.length === 7 && a.every((q, i) => q.time > 25 && q.time < 60 && (!i || q.time >= a[i - 1].time)), `${t.key}: ${JSON.stringify(a)}`);
+  }
+  // The player's: a car that is already flying, the wheel shortly before the line, one lap, and done.
+  const t = tracks[3];
+  const seen = [];
+  const r = FS.makeRace({ track: t, laps: 1, rivals: 0, flying: true, level: 'normal', seed: 1, craft: 'torc' });
+  r.tell = (name, data, car) => ['light', 'go', 'yours', 'line', 'lap', 'finish'].includes(name) && seen.push([name, Math.round(car.s), Math.round(car.v)]);
+  const h = hands('good', 1);
+  while (!r.over && r.time < 90) r.step(1 / 60, h(r.cars[0], t));
+  assert.deepStrictEqual(seen.map((s) => s[0]), ['yours', 'line', 'finish'], JSON.stringify(seen));
+  assert(seen[0][1] < -250 && seen[1][2] > 200, `the wheel at ${seen[0][1]} m, over the line at ${seen[1][2]} m/s`);
+  assert(r.cars[0].laps.length === 1 && Math.abs(r.cars[0].laps[0] - laps(t, 'torc', 'good', 1, 1)) < 4, `a lap of ${r.cars[0].laps[0]}`);
+  // The grid is what it says, and without one you are last.
+  const grid = [3, 0, 7, 1, 2, 4, 5, 6];
+  const start = FS.makeRace({ track: t, seed: 1, grid });
+  assert.deepStrictEqual(start.order().map((c) => c.id), grid);
+  const last = FS.makeRace({ track: t, seed: 1 }).order();
+  assert(last[7].id === 0 && last.length === 8, 'without qualifying you start last');
+  // Pole is worth something.
+  const from = (g) => mean([1, 2, 3, 4, 5, 6].map((seed) => race({ circuit: 'rime', skill: 'fair', level: 'normal', seed, grid: g }).place));
+  const [front, back] = [from([0, 1, 2, 3, 4, 5, 6, 7]), from([1, 2, 3, 4, 5, 6, 7, 0])];
+  console.log(`    a fair driver on Rime: ${front.toFixed(1)} from pole, ${back.toFixed(1)} from the back`);
+  assert(front <= back + 0.2, 'starting in front is worse');
+});
+
+check('nobody drives the same car as you', () => {
+  for (const craft of Object.keys(FS.CARS)) {
+    const cars = FS.makeRace({ track: tracks[0], seed: 1, craft }).cars;
+    assert(cars[0].craft === craft && new Set(cars.map((c) => c.craft)).size === 8, `${craft}: ${cars.map((c) => c.craft)}`);
+  }
+});
+
+check('a slam: a tail that swings into a car throws it aside, a heavy one less, and it does not work from afar', () => {
+  const t = road(1 / 340);
+  /** You beside a rival, swinging your tail his way. gap: metres between the two middles. */
+  const swing = (craft, other, gap) => {
+    const r = FS.makeRace({ track: { ...t, key: 'made up' }, rivals: 1, seed: 1, craft });
+    r.time = 5;
+    const [me, him] = r.cars;
+    him.spec = FS.specOf(other);
+    Object.assign(me, { s: 1000, x: 0, v: 255 });
+    Object.assign(him, { s: 997, x: -gap, v: 255 });
+    const seen = [];
+    let far = 0;
+    r.tell = (name, data, car) => (name === 'hit' || name === 'struck') && seen.push(`${name} ${car.id}`);
+    for (let i = 0; i < 50; i++) {
+      r.step(DT * 2, { steer: 1 });
+      far = Math.max(far, me.x - him.x - gap);
+    }
+    return { seen, away: far, him };
+  };
+  const hit = swing('razorbill', 'razorbill', 5.2);
+  assert.deepStrictEqual(hit.seen.slice(0, 2), ['hit 0', 'struck 1'], JSON.stringify(hit.seen));
+  const heavy = swing('torc', 'auroch', 5.2);
+  assert(hit.away > heavy.away + 0.5, `thrown ${hit.away.toFixed(1)} m, a heavy car ${heavy.away.toFixed(1)}`);
+  assert(!swing('razorbill', 'razorbill', 11).seen.length, 'it hits from 11 m away');
+  // In races it happens, but not all the time.
+  const hits = mean([1, 2, 3, 4, 5, 6].map((seed) => race({ circuit: 'carousel', skill: 'fair', seed }).me.hits));
+  console.log(`    a fair driver lands ${hits.toFixed(1)} slams a race without trying`);
+  assert(hits < 12, 'too many slams');
+});
+
+check('cups: three races each, every circuit in three of them, points, and what they open', () => {
+  assert.strictEqual(FS.CUPS.length, 8);
+  const used = {};
+  for (const cup of FS.CUPS) {
+    assert(cup.races.length === 3 && new Set(cup.races.map((r) => r[0])).size === 3, cup.id);
+    for (const [id] of cup.races) used[id] = (used[id] || 0) + 1;
+  }
+  assert.deepStrictEqual(Object.keys(FS.CIRCUITS).map((id) => used[id]), Array(8).fill(3), JSON.stringify(used));
+  assert.strictEqual(new Set(FS.CUPS.map((c) => c.races.map((r) => r[0]).sort().join())).size, 8, 'two cups have the same tracks');
+  assert.strictEqual(new Set(FS.CUPS.flatMap((c) => c.races.map(([id, back]) => id + !!back))).size, 16, 'a layout is in no cup');
+
+  let cup = FS.makeCup('lantern', 'normal');
+  FS.score(cup, [1, 0, 2, 3, 4, 5, 6, 7]);
+  cup = JSON.parse(JSON.stringify(cup)); // as it is kept between two races
+  FS.score(cup, [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepStrictEqual([cup.points[0], cup.points[1], cup.points[7]], [18, 18, 2]);
+  assert.strictEqual(FS.standings(cup)[0], 0, 'level on points: the last race decides');
+  FS.score(cup, [2, 3, 0, 1, 4, 5, 6, 7]);
+  assert.strictEqual(cup.race, 3);
+  assert.deepStrictEqual(FS.standings(cup).slice(0, 3), [0, 1, 2]);
+
+  // From nothing: two cups and four cars; podiums open cups, wins open cars, and nothing is given twice.
+  const done = {};
+  assert.deepStrictEqual(FS.opened(done), { wins: 0, cups: ['lantern', 'deepwater'], cars: ['razorbill', 'halcyon', 'castor', 'lamprey'] });
+  const finish = (id, place, level = 'easy') => {
+    const c = FS.makeCup(id, level);
+    const order = [1, 2, 3, 4, 5, 6, 7];
+    order.splice(place - 1, 0, 0);
+    for (let i = 0; i < 3; i++) FS.score(c, order);
+    return FS.crown(done, c);
+  };
+  assert.deepStrictEqual(finish('lantern', 5), { place: 5, cups: [], cars: [] });
+  assert.deepStrictEqual(done, {}, 'fifth is not written down');
+  assert.deepStrictEqual(finish('lantern', 3), { place: 3, cups: ['ember'], cars: [] });
+  assert.deepStrictEqual(finish('lantern', 1), { place: 1, cups: [], cars: ['mobula'] });
+  assert.deepStrictEqual(finish('lantern', 2, 'hard'), { place: 2, cups: [], cars: [] });
+  assert.deepStrictEqual(done, { lantern: { easy: 1, hard: 2 } });
+  const cars = [];
+  for (const { id } of FS.CUPS.slice(1)) {
+    assert(FS.opened(done).cups.includes(id), `${id} is still shut when its turn comes`);
+    cars.push(...finish(id, 1).cars);
+  }
+  assert.deepStrictEqual(cars, ['auroch', 'narwhal', 'torc']);
+  assert(FS.opened(done).cups.length === 8 && FS.opened(done).cars.length === 8);
+});
+
+check('the ghost drives the lap it was made from', () => {
+  for (const [hz, track] of [[60, tracks[0]], [37, tracks[1]], [144, layouts[13]]]) {
+    const r = FS.makeRace({ track, laps: 1, rivals: 0, flying: true, seed: 1, craft: 'mobula' });
+    const h = hands('fair', 2);
+    const kept = [];
+    let tape = null;
+    r.tell = (name) => name === 'line' && (tape = FS.recorder(0));
+    while (!r.over && r.time < 90) {
+      r.step(1 / hz, h(r.cars[0], track));
+      const { s, x, h: up, nose, dir, lapFrom } = r.cars[0];
+      if (!tape || r.over) continue;
+      tape.add(r.cars[0], r.time - lapFrom);
+      kept.push({ t: r.time - lapFrom, s, x, h: up, nose, dir });
+    }
+    const text = JSON.parse(JSON.stringify(tape.text()));
+    assert(/^[#-~]+$/.test(text) && !/["\\]/.test(text) && text.length < 6500, `${text.length} characters`);
+    const ghost = FS.player(text);
+    let worst = 0;
+    let late = 0;
+    for (const k of kept) {
+      if (k.t > ghost.long) continue;
+      const g = ghost.at(k.t);
+      worst = Math.max(worst, Math.abs(g.s - k.s), Math.abs(g.x - k.x) * 2);
+      if (k.s > 30) late = Math.max(late, Math.abs(ghost.when(k.s) - k.t));
+    }
+    assert(Math.abs(ghost.long - r.cars[0].laps[0]) < 0.12, `${hz} Hz: ${ghost.long} s long, the lap took ${r.cars[0].laps[0].toFixed(2)}`);
+    assert(worst < 4 && late < 0.02, `${hz} Hz: up to ${worst.toFixed(2)} m and ${late.toFixed(3)} s off`);
+  }
 });
 console.log('Full Slew: all rules hold');

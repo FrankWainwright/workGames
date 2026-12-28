@@ -3,15 +3,16 @@
 //
 //   FullSlew.CUPS                             eight cups of three races: [circuit, driven backwards]
 //   const cup = FullSlew.makeCup('lantern', 'normal');       // { id, level, race: 0, points: [0 × 8], … }: plain data
-//   FullSlew.score(cup, order, times)         after each race: the ids of the cars as they finished
+//   FullSlew.score(cup, order)                after each race: the ids of the cars as they finished
 //   FullSlew.standings(cup)                   ids, the leader first
 //   FullSlew.crown(done, cup)                 at the end: writes the place down, returns { place, cups, cars } newly open
-//   FullSlew.opened(done)                     { cups: [ids], cars: [ids], wins, next: { mobula: 1, … } }
+//   FullSlew.opened(done)                     { cups: [ids], cars: [ids], wins }: what may be played
 //
 // `done` is what is saved: { [cup]: { [level]: best place } }, places 1 to 3 only.
 //
-//   const tape = FullSlew.recorder();  tape.add(car, t);  tape.text()        a lap as a short string
-//   const ghost = FullSlew.player(text);  ghost.at(t, out)                   { s, x, h, nose, dir } at t seconds
+//   const tape = FullSlew.recorder(s0);  tape.add(car, t);  tape.text()      a lap as a short string; s0 is where it starts
+//   const ghost = FullSlew.player(text);  ghost.at(t, out)                   { s, x, h, nose, dir } at t seconds, s from s0
+//   ghost.when(s)                                                            when it was s metres past the start
 (() => {
   'use strict';
   const FS = (globalThis.FullSlew = globalThis.FullSlew || {});
@@ -81,22 +82,25 @@
   const unpack = (text, i, [a, b]) => a + ((code(text.charCodeAt(i)) * BASE + code(text.charCodeAt(i + 1))) / (BASE * BASE - 1)) * (b - a);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-  /** Call `add` with the time since the line, at least ten times a second. */
-  function recorder() {
+  /** Call `add` every frame with the time since the start of the lap. Between two frames it works out where the car was. */
+  function recorder(from = 0) {
     let text = '';
     let rows = 0;
     let far = 0; // where the ghost will be after what is written: errors do not add up
-    let from = null;
+    let was = null;
     return {
-      add(car, t) {
-        if (from === null) from = car.s;
-        while (rows * EVERY <= t) {
-          const step = car.s - from - far;
-          const bits = pack(step, RANGES[0]);
+      add({ s, x, h, nose, dir }, t) {
+        const now = { t, s: s - from, x, h, nose, dir };
+        const last = was || now;
+        for (; rows * EVERY <= t; rows++) {
+          const k = t > last.t ? Math.min(1, Math.max(0, (rows * EVERY - last.t) / (t - last.t))) : 1;
+          const mix = (a, b) => a + (b - a) * k;
+          const turn = (a, b) => wrap(a + wrap(b - a) * k);
+          const bits = pack(mix(last.s, now.s) - far, RANGES[0]);
           far += unpack(bits, 0, RANGES[0]);
-          text += bits + pack(car.x, RANGES[1]) + pack(car.h, RANGES[2]) + pack(wrap(car.nose), RANGES[3]) + pack(wrap(car.dir), RANGES[4]);
-          rows++;
+          text += bits + pack(mix(last.x, x), RANGES[1]) + pack(mix(last.h, h), RANGES[2]) + pack(turn(last.nose, nose), RANGES[3]) + pack(turn(last.dir, dir), RANGES[4]);
         }
+        was = now;
       },
       text: () => text,
     };
@@ -108,15 +112,27 @@
       s += unpack(text, i, RANGES[0]);
       rows.push([s, ...[1, 2, 3, 4].map((k) => unpack(text, i + k * 2, RANGES[k]))]);
     }
+    const last = rows.length - 1;
     return {
-      long: (rows.length - 1) * EVERY,
+      long: last * EVERY,
       at(t, out = {}) {
-        const q = Math.min(Math.max(0, t / EVERY), rows.length - 1);
-        const [a, b] = [rows[Math.floor(q)], rows[Math.min(rows.length - 1, Math.floor(q) + 1)]];
+        const q = Math.min(Math.max(0, t / EVERY), last);
+        const [a, b] = [rows[Math.floor(q)], rows[Math.min(last, Math.floor(q) + 1)]];
         const k = q - Math.floor(q);
         const mix = (i) => a[i] + (b[i] - a[i]) * k;
         const turn = (i) => a[i] + wrap(b[i] - a[i]) * k;
         return Object.assign(out, { s: mix(0), x: mix(1), h: mix(2), nose: turn(3), dir: turn(4) });
+      },
+      when(at) {
+        let [lo, hi] = [0, last];
+        if (at >= rows[hi][0]) return last * EVERY;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (rows[mid][0] <= at) lo = mid;
+          else hi = mid;
+        }
+        const long = rows[hi][0] - rows[lo][0];
+        return (lo + (long > 0 ? Math.min(1, Math.max(0, (at - rows[lo][0]) / long)) : 0)) * EVERY;
       },
     };
   }

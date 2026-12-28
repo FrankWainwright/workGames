@@ -1,10 +1,14 @@
 // Full Slew: the sound, all made here.
 //
 //   const sound = FullSlew.makeSound();
-//   sound.on = true;               // needs a click or a key press first, or the browser keeps it quiet
-//   sound.frame(car);              // every frame
+//   sound.on = true;               // everything
+//   sound.wake();                  // on a click or a key press: before one the browser keeps it quiet
+//   sound.frame(car);              // every frame of a race
 //   sound.hear(name, data);        // the player's events, from race.js
-//   sound.hush(); sound.close();
+//   sound.music = true;            // the music too (music.js)
+//   sound.tune('hadal');           // the tune of a circuit
+//   sound.beat(car);               // every frame, also in the menus (null): plays on, and builds up with the speed
+//   sound.hush(); sound.close();   // hush: only the car
 //
 // Lifters do not squeal, they sing: sliding sounds like a finger on the rim of a glass, higher the wider the angle.
 // Past the speed of sound the car leaves its own noise behind, so everything drops to a hum and rushing air.
@@ -17,6 +21,9 @@
     let ctx = null;
     let parts = null;
     let on = false;
+    let music = null; // the player of music.js, once there is something to play on
+    let wanted = true; // whether there should be music
+    let tune = 'carousel';
 
     function build() {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -24,6 +31,14 @@
       out.gain.value = 0;
       const limit = ctx.createDynamicsCompressor();
       out.connect(limit).connect(ctx.destination);
+      const bell = ctx.createGain(); // what is heard in the menus too
+      bell.gain.value = 0.5;
+      bell.connect(limit);
+      const band = ctx.createGain();
+      band.gain.value = 0;
+      band.connect(limit);
+      music = FS.makeMusic(ctx, band);
+      music.play(tune);
       const n = ctx.sampleRate * 2;
       const noise = ctx.createBuffer(1, n, ctx.sampleRate);
       const d = noise.getChannelData(0);
@@ -71,13 +86,13 @@
       hiss(jet);
       const railOut = gain(out);
       hiss(filter(railOut, 'bandpass', 2600, 2.5));
-      parts = { out, noise, engineOut, shell, engine, windOut, wind, songOut, song, jetOut, jet, railOut };
+      parts = { out, bell, band, noise, engineOut, shell, engine, windOut, wind, songOut, song, jetOut, jet, railOut };
     }
 
     const to = (param, value, quick = 0.05) => param.setTargetAtTime(value, ctx.currentTime, quick);
 
     /** One note: slides from f0 to f1. */
-    function note(type, f0, f1, long, loud, when = 0) {
+    function note(type, f0, f1, long, loud, when = 0, bus = parts.out) {
       const t = ctx.currentTime + when;
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -86,7 +101,7 @@
       o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + long);
       g.gain.setValueAtTime(loud, t);
       g.gain.exponentialRampToValueAtTime(0.0005, t + long);
-      o.connect(g).connect(parts.out);
+      o.connect(g).connect(bus);
       o.start(t);
       o.stop(t + long + 0.02);
     }
@@ -114,7 +129,30 @@
         on = value;
         if (on && !ctx) build();
         if (ctx && on) ctx.resume();
-        if (ctx) to(parts.out.gain, on ? 0.5 : 0, 0.05);
+        if (!ctx) return;
+        to(parts.out.gain, 0, 0.05); // the next frame of a race turns it up again
+        to(parts.bell.gain, on ? 0.5 : 0, 0.05);
+        if (!on) to(parts.band.gain, 0, 0.05);
+      },
+      get music() {
+        return wanted;
+      },
+      set music(value) {
+        wanted = value;
+      },
+      wake() {
+        if (on && ctx && ctx.state === 'suspended') ctx.resume();
+      },
+      tune(id) {
+        tune = id;
+        if (music) music.play(id);
+      },
+      beat(car) {
+        if (!on || ctx.state !== 'running') return;
+        to(parts.band.gain, wanted ? (car ? 0.42 : 0.34) : 0, 0.3);
+        if (!wanted) return;
+        music.heat(car ? clamp((car.v - 60) / 200) * 0.7 + (car.boosting || car.supersonic ? 0.3 : 0) : 0.12);
+        music.schedule(ctx.currentTime + 0.35);
       },
       frame(car) {
         if (!on) return;
@@ -139,8 +177,9 @@
       },
       hear(name, data) {
         if (!on) return;
-        if (name === 'light') note('square', 440, 440, 0.16, 0.12);
-        else if (name === 'go') note('square', 880, 880, 0.5, 0.14);
+        if (name === 'tick') note('triangle', 1250, 1100, 0.05, 0.1, 0, parts.bell);
+        else if (name === 'light') note('square', 440, 440, 0.16, 0.12);
+        else if (name === 'go' || name === 'line') note('square', 880, 880, 0.5, 0.14);
         else if (name === 'boost') burst(400, 5000, 0.35, 0.4);
         else if (name === 'dry') note('sine', 300, 110, 0.25, 0.12);
         else if (name === 'pad') {
@@ -149,6 +188,12 @@
         } else if (name === 'slam') {
           burst(3000, 120, 0.45, 0.9);
           note('sine', 130, 34, 0.4, 0.6);
+        } else if (name === 'hit') {
+          burst(4200, 300, 0.22, 0.7);
+          [392, 587, 784].forEach((f, i) => note('sawtooth', f, f * 1.02, 0.16, 0.09, i * 0.05));
+        } else if (name === 'struck') {
+          burst(1800, 90, 0.35, 0.9);
+          note('sine', 160, 40, 0.3, 0.5);
         } else if (name === 'bump') burst(1200, 160, 0.16, 0.45);
         else if (name === 'land') note('sine', 110, 38, 0.3, clamp((data && data.hard) / 80, 0.12, 0.5));
         else if (name === 'mach' && data) {
@@ -156,14 +201,14 @@
           burst(900, 60, 0.8, 0.8);
         } else if (name === 'fall') note('sine', 500, 60, 0.9, 0.15);
         else if (name === 'lap') [660, 880].forEach((f, i) => note('triangle', f, f, 0.18, 0.16, i * 0.1));
-        else if (name === 'finish') [523, 659, 784, 1047].forEach((f, i) => note('triangle', f, f, 0.32, 0.18, i * 0.12));
+        else if (name === 'finish') [523, 659, 784, 1047].forEach((f, i) => note('triangle', f, f, 0.32, 0.18, i * 0.12, parts.bell));
       },
       hush() {
         if (ctx) to(parts.out.gain, 0, 0.05);
       },
       close() {
         if (ctx) ctx.close();
-        ctx = null;
+        ctx = music = null;
         on = false;
       },
     };
