@@ -43,6 +43,7 @@
       cup.best[car] = Math.min(cup.best[car], place + 1);
     });
     cup.race++;
+    cup.grid = null; // the next race has another one
     return cup;
   }
   /** Level on points: the better single result, then the later race. */

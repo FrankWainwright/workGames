@@ -127,9 +127,10 @@
       },
       set on(value) {
         on = value;
-        if (on && !ctx) build();
-        if (ctx && on) ctx.resume();
+        // Before the first click or key there is no point: `wake` does it then.
+        if (on && !ctx && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) build();
         if (!ctx) return;
+        if (on) ctx.resume();
         to(parts.out.gain, 0, 0.05); // the next frame of a race turns it up again
         to(parts.bell.gain, on ? 0.5 : 0, 0.05);
         if (!on) to(parts.band.gain, 0, 0.05);
@@ -141,21 +142,22 @@
         wanted = value;
       },
       wake() {
-        if (on && ctx && ctx.state === 'suspended') ctx.resume();
+        if (on && !ctx) this.on = true;
+        else if (on && ctx.state === 'suspended') ctx.resume();
       },
       tune(id) {
         tune = id;
         if (music) music.play(id);
       },
       beat(car) {
-        if (!on || ctx.state !== 'running') return;
-        to(parts.band.gain, wanted ? (car ? 0.42 : 0.34) : 0, 0.3);
+        if (!on || !ctx || ctx.state !== 'running') return;
+        to(parts.band.gain, wanted ? (car ? 0.33 : 0.34) : 0, 0.3);
         if (!wanted) return;
         music.heat(car ? clamp((car.v - 60) / 200) * 0.7 + (car.boosting || car.supersonic ? 0.3 : 0) : 0.12);
         music.schedule(ctx.currentTime + 0.35);
       },
       frame(car) {
-        if (!on) return;
+        if (!on || !ctx) return;
         const p = parts;
         to(p.out.gain, 0.5, 0.1);
         const v = car.v;
@@ -176,7 +178,7 @@
         to(p.railOut.gain, car.scraping ? 0.2 : 0, 0.02);
       },
       hear(name, data) {
-        if (!on) return;
+        if (!on || !ctx) return;
         if (name === 'tick') note('triangle', 1250, 1100, 0.05, 0.1, 0, parts.bell);
         else if (name === 'light') note('square', 440, 440, 0.16, 0.12);
         else if (name === 'go' || name === 'line') note('square', 880, 880, 0.5, 0.14);

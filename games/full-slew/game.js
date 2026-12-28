@@ -193,8 +193,10 @@ WorkGames.registerGame('full-slew', {
     function nextRace() {
       const { kind, cup } = run;
       const [circuit, back = false] = cup ? FS.CUPS.find((c) => c.id === cup.id).races[cup.race] : [prefs.circuit, prefs.back];
-      Object.assign(run, { circuit, back, laps: LAPS[kind], seed: cup ? cup.seed + cup.race : roll(), times: null, pole: null });
-      drive(kind === 'practice' ? 'practice' : kind === 'prix' || (cup && cup.qualify) ? 'lap' : 'race');
+      Object.assign(run, { circuit, back, laps: LAPS[kind], seed: cup ? cup.seed + cup.race : roll(), times: (cup && cup.grid) || null, pole: null });
+      // One attempt: whoever leaves a cup after the flying lap finds the same grid again.
+      const qualify = kind === 'prix' || (cup && cup.qualify && !cup.grid);
+      drive(kind === 'practice' ? 'practice' : qualify ? 'lap' : 'race');
     }
     function drive(stage) {
       menu.hide();
@@ -214,7 +216,7 @@ WorkGames.registerGame('full-slew', {
         label.textContent = { lap: 'Pole', practice: 'Ghost', race: 'Place' }[stage];
         hud.set('best', clock(storage.get(`lap:${track.key}`, null)));
         hud.set('place', stage === 'lap' ? clock(run.pole[0].time) : '–');
-        help.textContent = `← → steer: hold it and the back comes out   ·   X boost   ·   ↓ brake${prefs.gas === 'manual' ? '   ·   ↑ throttle' : ''}   ·   C camera`;
+        help.textContent = `← → steer: hold it and the back comes out   ·   X boost   ·   ↓ brake${prefs.gas === 'manual' ? '   ·   ↑ throttle' : ''}`;
         say(stage === 'race' ? '' : stage === 'lap' ? 'One flying lap' : 'Practice', 1.8);
       });
     }
@@ -250,8 +252,8 @@ WorkGames.registerGame('full-slew', {
 
     function hear(name, data, car) {
       view.hear(name, data, car);
-      if (car.id !== 0) return;
-      if (mode === 'drive' || name === 'finish') sound.hear(name, data);
+      if (car.id !== 0 || mode !== 'drive') return; // after the finish the car drives itself, and has nothing more to say
+      sound.hear(name, data);
       if (name === 'light') say(String(data), 0.9, 'count');
       else if (name === 'go') say('Go!', 0.8, 'count');
       else if (name === 'yours') say('You drive!', 1, 'good');
@@ -273,6 +275,7 @@ WorkGames.registerGame('full-slew', {
     }
 
     let outcome = null;
+    let prize = null; // what the last race of a cup brought
     function finish(car) {
       mode = 'done';
       const last = car.laps[car.laps.length - 1];
@@ -281,6 +284,10 @@ WorkGames.registerGame('full-slew', {
         keepLap(last);
         results = 2;
         run.times = [...run.pole, { id: 0, time: last }].sort((a, b) => a.time - b.time);
+        if (run.cup) {
+          run.cup.grid = run.times;
+          storage.set('cup', run.cup);
+        }
         say(clock(last), 1.9, run.times[0].id === 0 ? 'good' : '');
         return;
       }
@@ -295,6 +302,7 @@ WorkGames.registerGame('full-slew', {
     }
     /** What comes after the finish. */
     function after() {
+      say('');
       hudBox.hidden = hud.el.hidden = true;
       sound.hush();
       if (run.stage === 'lap') return menu.grid(run.times);
@@ -307,15 +315,18 @@ WorkGames.registerGame('full-slew', {
       });
       if (run.cup) {
         FS.score(run.cup, order.map((car) => car.id));
-        storage.set('cup', run.cup);
+        const over = run.cup.race >= 3;
+        if (over) {
+          // Saved at once, so that closing the page on the results does not lose a cup.
+          const kept = done();
+          prize = FS.crown(kept, run.cup);
+          storage.set('cups', kept);
+        }
+        storage.set('cup', over ? null : run.cup);
       }
       return menu.results({ ...outcome, rows });
     }
     function crown() {
-      const kept = done();
-      const prize = FS.crown(kept, run.cup);
-      storage.set('cups', kept);
-      storage.set('cup', null);
       sound.hear('finish');
       menu.crowned(prize);
     }

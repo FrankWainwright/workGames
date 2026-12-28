@@ -390,11 +390,11 @@
     function crowned({ place, cups: newCups, cars: newCars }) {
       const { cup } = G.run();
       const news = [...newCups.map((id) => ['New cup', cupOf(id).name]), ...newCars.map((id) => ['New car', FS.CRAFTS[id].name])];
-      const nothing = place > 3 ? 'The first three get a medal. Have another go, or take the rivals down a level.' : place > 1 ? 'Win it for a new car.' : 'Nothing new this time: you had won this one before.';
+      const nothing = place > 3 ? 'The first three get a medal. Have another go, or take the rivals down a level.' : place > 1 ? 'Win it for a new car.' : 'Gold. There was nothing new to open this time.';
       show('crowned', {
         kicker: `${cupOf(cup.id).name}, ${FS.LEVELS[cup.level].name}`,
         title: place === 1 ? 'You won the cup!' : `${nth(place)} in the cup`,
-        content: h('div', { class: 'fs-crown' }, place <= 3 && h('i', { class: `fs-medal fs-medal--big fs-medal--${MEDALS[place]}` }),
+        content: h('div', { class: 'fs-crown' }, place <= 3 && h('i', { class: `fs-medal fs-medal--big fs-medal--${MEDALS[place]}` }, String(place)),
           news.length ? h('dl', { class: 'fs-news' }, news.map(([what, name]) => h('div', {}, h('dt', {}, what), h('dd', {}, name)))) : h('p', { class: 'fs-note' }, nothing)),
         buttons: [{ label: 'More cups', primary: true, onClick: cups }, { label: 'Main menu', onClick: home }],
         goBack: home,

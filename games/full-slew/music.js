@@ -11,7 +11,8 @@
 //   bass   0–9 steps of the scale above the root of the chord
 //   arp    0–9 up the notes of the chord: 0 1 2, and 3 is the first again, an octave up
 //   lead   0–9 a–z steps of the scale from the key note, − holds the last one
-// The band comes in one after the other as `heat` rises (WHEN).
+// The band comes in one after the other as `heat` rises (WHEN). `full` is what only boost gets you: hats on every
+// step, open ones between the kicks, the arp an octave up, and a lead that does not rest and is doubled.
 (() => {
   'use strict';
   const FS = (globalThis.FullSlew = globalThis.FullSlew || {});
@@ -24,7 +25,7 @@
     lydian: [0, 2, 4, 6, 7, 9, 11],
     harmonic: [0, 2, 3, 5, 7, 8, 11],
   };
-  const WHEN = { pad: 0, arp: 0.08, hat: 0.22, kick: 0.3, bass: 0.34, snare: 0.45, clank: 0.5, lead: 0.62, shine: 0.8 };
+  const WHEN = { pad: 0, arp: 0.08, hat: 0.22, kick: 0.3, bass: 0.34, snare: 0.45, clank: 0.5, lead: 0.62, full: 0.8 };
 
   // key: the note of the bass, as a MIDI number. swing: how late every other step is, as a part of a step.
   const TUNES = {
@@ -170,7 +171,7 @@
       const tone = (s, octave = 0) => hertz(tune.key + 12 * octave + above(scale, s));
       const chordTone = (n) => root + [0, 2, 4][n % 3] + 7 * Math.floor(n / 3);
 
-      if (i === 0) pad([0, 1, 2, 4].map((n) => tone(chordTone(n), root > 3 ? 1 : 2)), t, long * 16, tune.voice === 'triangle' ? 0.05 : 0.022);
+      if (i === 0) pad([0, 1, 2, 4].map((n) => tone(chordTone(n), root > 3 ? 1 : 2)), t, long * 16, tune.voice === 'triangle' ? 0.04 : 0.036);
 
       const kick = plays('kick') && hit(tune.kick);
       if (kick) {
@@ -186,7 +187,9 @@
         pluck('triangle', 190, t, 0.09, 0.3 * snare, drums);
       }
       const hat = plays('hat') && hit(tune.hat);
-      if (hat) hiss('highpass', 7800, t, hat === 1 ? 0.07 : 0.035, 0.16 * hat, drums);
+      const full = plays('full');
+      if (hat || full) hiss('highpass', 7800, t, hat === 1 ? 0.07 : 0.035, 0.2 * (hat || 0.4), drums);
+      if (full && i % 4 === 2) hiss('highpass', 6200, t, 0.16, 0.2, drums);
       if (plays('clank') && hit(tune.clank)) for (const [f, l] of [[523, 0.09], [791, 0.07], [1283, 0.05]]) pluck('square', f * (tune.swing ? 1.5 : 1), t, 0.1, l * 0.5, wet, { cut: 3200 });
 
       const b = tune.bass[i];
@@ -203,16 +206,16 @@
         const loud = { square: 0.045, sawtooth: 0.05, triangle: 0.13, sine: 0.13 }[tune.pluck];
         const { g } = pluck(tune.pluck, f, t, long * 2.4, loud, bright, tune.pluck === 'sine' ? {} : { cut: 1200 + heat * 3000 });
         g.connect(wet);
-        if (plays('shine')) pluck('sine', f * 2, t, long * 1.5, 0.03, wet);
+        if (full) pluck('triangle', f * 2, t, long * 1.5, 0.07, bright).g.connect(wet);
       }
 
       // The lead rests every other round, so that it stays something to look forward to.
       const l = tune.lead[bar];
-      if (plays('lead') && round % 2 === 0 && l[i] !== '.' && l[i] !== '-') {
+      if (plays('lead') && (round % 2 === 0 || full) && l[i] !== '.' && l[i] !== '-') {
         let held = 1;
         while (l[i + held] === '-') held++;
         const f = tone(parseInt(l[i], 36), 2);
-        for (const detune of [-6, 6]) {
+        for (const detune of full ? [-6, 6, 1200] : [-6, 6]) {
           const o = node('Oscillator', { type: tune.voice === 'triangle' ? 'square' : 'sawtooth', frequency: f, detune });
           const cut = node('BiquadFilter', { type: 'lowpass', frequency: 1500 + heat * 1700, Q: 1 });
           const g = node('Gain', { gain: 0 }, body);
