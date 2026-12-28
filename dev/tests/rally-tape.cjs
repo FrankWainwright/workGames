@@ -1,8 +1,8 @@
 // Reads a recording of a drive in Rally (V in the game, see games/rally/tape.js), drives it again, and says what happened.
 //   node dev/tests/rally-tape.cjs <file.zip or unpacked folder>            speed of the PC, does it replay, every big slide, every marked moment
 //   node dev/tests/rally-tape.cjs <file> from 12 to 15                     a line for every tenth of a second in between
-//   node dev/tests/rally-tape.cjs <file> what-if steering=full grip=lots   the same keys with other settings, slide by slide
-//        steering, wheel (slow, normal, fast), feet, gears, brakes, grip, override (a surface), weather, or a number: hands.follow=0.3 spec.centre=600 surfaces.gravel.mu=0.6
+//   node dev/tests/rally-tape.cjs <file> what-if feel=classic   the same keys with other settings, slide by slide
+//        feel (arcade, lively, classic, strict, real), steering, wheel (slow, normal, fast), feet, gears, brakes, grip, override (a surface), weather, or a number: hands.follow=0.3 spec.centre=600 surfaces.gravel.mu=0.6
 //   node dev/tests/rally-tape.cjs <file> pictures <folder>                 only unpack the pictures
 // A what-if starts each piece where the recording has a new start, and the driver does not react to what now goes otherwise:
 // it says how the car answers the same keys, not how the lap would have gone.
@@ -73,6 +73,7 @@ function replay({ drive, frames }, { change = {}, seen } = {}) {
       stage.override = a.override === 'built' ? null : a.override;
       stage.weather = a.weather || 'clear'; // recordings from before there was weather don't say
       Rally.setNumbers(car, numbers);
+      if (change.feel) Object.assign(a, (({ steering, feet }) => ({ steering, feet }))(Rally.wear(change.feel, car)), change);
       for (const [where, v] of deep) {
         const keys = where.split('.');
         const last = keys.pop();
@@ -85,8 +86,9 @@ function replay({ drive, frames }, { change = {}, seen } = {}) {
         Object.values(Rally.SURFACES).forEach(Rally.shape);
         car.retune();
       }
-      car.brakes = Rally.BRAKES[a.brakes];
-      car.grip = Rally.GRIPS[a.grip];
+      // Before there were presets a recording named its brakes and grip; now they are among its numbers.
+      if (a.brakes) car.brakes = Rally.BRAKES[a.brakes];
+      if (a.grip) car.grip = Rally.GRIPS[a.grip];
       Object.assign(driver, { steering: a.steering, feet: a.feet, gears: a.gears });
       Rally.thaw(car, driver, start.state);
       if (Rally.WHEELS[a.wheel]) driver.speed = Rally.WHEELS[a.wheel].by; // a number, so the state brings its own
@@ -138,7 +140,7 @@ const tell = (list) => list.map((q) => `  ${q.from.toFixed(1).padStart(6)} to ${
 if (require.main === module) {
   const [file, what, ...rest] = process.argv.slice(2);
   if (!file) {
-    console.log('node dev/tests/rally-tape.cjs <file.zip or folder> [from 12 to 15 | what-if grip=lots | pictures folder]');
+    console.log('node dev/tests/rally-tape.cjs <file.zip or folder> [from 12 to 15 | what-if feel=classic | pictures folder]');
     process.exit(1);
   }
   const tape = readTape(file);

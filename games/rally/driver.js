@@ -54,6 +54,7 @@
     over: 1.6, // through the middle to the other side, this many times as fast: that is pulling, not feeling
     guide: 1.5, // radians a second that steering help on Full adds, to get to where the tyres hold best
     slip: 1.6, // and this much more once a slide is caught: the wheel runs through the hands, or the car swings past
+    lean: 0.5, // seconds a key is held until the tail is asked all the way out, in the presets that have a SPEC.tail
     rate: 2.6, // the fastest hands, with a gamepad
     swing: [1.8, 4.2], // turning this many times faster than the grip can hold, the hands stop adding to it
     jump: 0.3, // share of a small slide that they correct while the front is in the air
@@ -76,12 +77,12 @@
   };
 
   function makeDriver(car, options = {}) {
-    const me = { steering: 'full', feet: 'full', gears: 'auto', speed: 1, ...options, hand: 0, wheel: 0, travel: 0, gas: 0, stop: 0, easeGas: 0, easeStop: 0, wait: 0, reverse: false, still: 0, calm: 1, catching: 0, straight: 0 };
-    const out = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
+    const me = { steering: 'full', feet: 'full', gears: 'auto', speed: 1, ...options, hand: 0, lean: 0, wheel: 0, travel: 0, gas: 0, stop: 0, easeGas: 0, easeStop: 0, wait: 0, reverse: false, still: 0, calm: 1, catching: 0, straight: 0 };
+    const out = { steer: 0, throttle: 0, brake: 0, handbrake: 0, lean: 0 };
     const W = car.wheels;
 
     function reset() {
-      Object.assign(me, { hand: 0, wheel: 0, travel: 0, gas: 0, stop: 0, easeGas: 0, easeStop: 0, wait: 0, reverse: false, still: 0, calm: 1, catching: 0, straight: 0 });
+      Object.assign(me, { hand: 0, lean: 0, wheel: 0, travel: 0, gas: 0, stop: 0, easeGas: 0, easeStop: 0, wait: 0, reverse: false, still: 0, calm: 1, catching: 0, straight: 0 });
     }
 
     function step(raw, dt = DT) {
@@ -98,7 +99,7 @@
       // A landing presses the tyres down many times harder than usual, and every turn of the wheel counts for as much more.
       // So the hands go quiet when the front leaves the ground, and come back once it has settled.
       me.calm = clamp(me.calm + (W[0].down || W[1].down ? dt / HANDS.settle : -dt / 0.06));
-      const swing = flying ? 0 : (car.turning + (car.gLat * 9.81) / Math.max(pace, 5)) * me.calm;
+      const swing = flying ? 0 : (car.turning + (car.gLat * car.spec.gravity) / Math.max(pace, 5)) * me.calm;
       const help = HELP[me.steering];
       const best = Math.max(0.05, Math.atan((W[0].g.surface.ky + W[1].g.surface.ky) / 2)); // no surface is known before the first step
       // Steering against the slide: from there on the hands help to catch it, whatever they do when the keys are let go.
@@ -132,7 +133,7 @@
       if (help.sense) ask *= 1 - help.sense * 0.9 * smooth(0.35, 0.75, car.slide * way) * smooth(5, 9, pace);
       // Nor into one that already swings that way by itself: that is how a car starts to weave down a straight.
       const { mu } = W[0].g.surface;
-      const hold = (mu * car.holds(mu, 0) * 9.81) / Math.max(pace, 5);
+      const hold = (mu * car.holds(mu, 0) * car.spec.gravity) / Math.max(pace, 5);
       if (help.sense) ask *= 1 - help.sense * 0.75 * smooth(HANDS.swing[0], HANDS.swing[1], (car.turning * way) / Math.max(hold, 0.1)) * smooth(7, 12, pace);
       if (help.catches) ask *= lerp(0.25, 1, flying ? 0 : me.calm);
       let target = me.travel * caster + ask;
@@ -157,6 +158,9 @@
       }
       me.wheel += clamp(target - me.wheel, -speed * dt, speed * dt);
       out.steer = me.wheel;
+      // How far over the car should stand, for the presets that help with that: a tap asks for nothing, a held key for all.
+      me.lean += clamp(want - me.lean, -dt / HANDS.lean, dt / HANDS.lean);
+      out.lean = me.lean * Math.abs(me.lean);
 
       // ---------------------------------------------------------------- feet
       let gas = clamp(raw.throttle || 0);

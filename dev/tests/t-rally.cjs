@@ -59,14 +59,24 @@ run('rally', async (page, { shot }) => {
   await page.click('.kit-panel >> text=Settings');
   assert(await inView('Done'), 'Done is below the edge of the screen');
   await page.click('text=Done');
-  await page.click('.kit-seg__btn:text-is("Fierce")');
-  assert.strictEqual(await page.evaluate(() => window.__rally.car.brakes.name), 'Fierce', 'brakes from the start screen');
-  await page.click('.kit-seg__btn:text-is("Strong")');
-  const gripNow = () => page.evaluate(() => { const r = window.__rally; return { on: r.car.grip.name, pref: r.prefs.grip, tell: document.querySelector('.rl-tell').textContent, counts: r.run.counts }; });
-  assert.strictEqual((await gripNow()).on, 'More', 'the game starts with more grip than a real car has');
-  await page.click('.kit-seg__btn:text-is("Lots")');
-  assert.strictEqual((await gripNow()).on, 'Lots', 'grip from the start screen');
-  await page.click('.kit-seg__btn:text-is("More")');
+  const feelNow = () => page.evaluate(() => { const r = window.__rally; const { spec, brakes, grip } = r.car; return { on: r.prefs.feel, fitted: brakes.name, gravity: spec.gravity, power: spec.power, hold: grip.hold[0], bite: brakes.bite, mu: Rally.SURFACES.gravel.mu, turn: Rally.HANDS.turn, help: [r.driver.steering, r.driver.feet], pref: r.prefs.steering, tell: document.querySelector('.rl-tell').textContent, words: document.querySelector('.kit-text')?.textContent, counts: r.run.counts }; });
+  assert.strictEqual((await feelNow()).on, 'classic', 'the game starts in the middle');
+  await page.click('.kit-seg__btn:text-is("Arcade")');
+  const fast = await feelNow();
+  assert(fast.fitted === 'Arcade' && fast.words.startsWith('Arcade: '), `the handling from the start screen: ${JSON.stringify(fast)}`);
+  await shot('menu-arcade');
+  await page.click('.kit-seg__btn:text-is("Real")');
+  const real = await feelNow();
+  for (const k of ['gravity', 'power', 'hold', 'bite', 'mu', 'turn']) assert(fast[k] > real[k] * 1.1, `arcade and real have the same ${k}: ${fast[k]}, ${real[k]}`);
+  await page.click('.kit-seg__btn:text-is("Classic")');
+  // Every road can be opened, and the start screen still fits.
+  for (const [name, id] of [['Hollow lane', 'lane'], ['Hill shelf', 'shelf'], ['Timber road', 'timber'], ['Test loop', 'loop']]) {
+    await page.click(`.kit-seg__btn:text-is("${name}")`);
+    await sleep(100);
+    assert.strictEqual(await page.evaluate(() => window.__rally.stage.id), id);
+    assert(await inView('Drive'), `${name}: Drive is below the edge of the screen`);
+    if (id !== 'loop') await shot(`road-${id}`);
+  }
 
   // ---- real keys, in real time
   await page.keyboard.press('Enter');
@@ -126,40 +136,35 @@ run('rally', async (page, { shot }) => {
   const back = await drive(page, {}, 0);
   assert(Math.abs(back.kmh - at.kmh) < 25 && Math.abs(back.heading - at.heading) < 0.2, `G should bring back the spot: ${JSON.stringify([at, back])}`);
 
-  // ---- brakes: B goes through them while driving, and a time belongs to the brakes it was driven with
-  const brakes = () => page.evaluate(() => { const r = window.__rally; return { on: r.car.brakes.name, pref: r.prefs.brakes, tell: document.querySelector('.rl-tell').textContent, counts: r.run.counts }; });
-  assert.strictEqual((await brakes()).on, 'Strong', 'the game starts with strong brakes');
-  const stops = {};
-  for (const name of ['Fierce', 'Swing', 'Locking', 'Real', 'Strong']) {
+  // ---- the handling: B goes a step towards arcade, H a step towards real, and it ends at both ends
+  const did = {};
+  for (const [key, id, name] of [['B', 'lively', 'Lively'], ['B', 'arcade', 'Arcade'], ['B', 'arcade', 'Arcade'], ['H', 'lively', 'Lively'], ['H', 'classic', 'Classic'], ['H', 'strict', 'Strict'], ['H', 'real', 'Real'], ['H', 'real', 'Real'], ['B', 'strict', 'Strict'], ['B', 'classic', 'Classic']]) {
     await page.evaluate(() => { const r = window.__rally; r.run.time = 5; r.run.counts = true; r.loop.start(); });
-    await page.keyboard.press('KeyB');
-    const now = await brakes();
-    assert(now.on === name && now.tell.startsWith(`${name} brakes`), `B should bring ${name}: ${JSON.stringify(now)}`);
-    assert(!now.counts, 'a lap with two kinds of brakes must not be kept');
-    // from the marked spot, so that every setting brakes at the same place and speed
+    const { on } = await feelNow();
+    await page.keyboard.press(`Key${key}`);
+    const now = await feelNow();
+    if (on === id) {
+      assert(now.on === id && now.tell === `${name} is as far as it goes` && now.counts, `there is nothing past ${name}: ${JSON.stringify(now)}`);
+      continue;
+    }
+    assert(now.on === id && now.fitted === name && now.tell.startsWith(`${name}: `), `${key} should bring ${name}: ${JSON.stringify(now)}`);
+    assert.strictEqual(now.help[0], await page.evaluate((id) => Rally.numbersOf(id).steering, id), 'its steering help comes with it');
+    assert.strictEqual(now.pref, now.help[0], 'and is what the settings show');
+    assert(!now.counts, 'a lap with two kinds of handling must not be kept');
+    if (did[id]) continue;
+    // from the marked spot, so that each brakes and turns at the same place and speed
     await page.keyboard.press('KeyG');
-    const from = (await drive(page, {}, 0)).s;
-    stops[name] = (await drive(page, { brake: 1 }, 1)).kmh;
-    assert(from > 0);
-    if (name === 'Fierce') await shot('brakes');
-  }
-  assert(stops.Fierce < stops.Strong - 3 && stops.Strong < stops.Real - 3, `after a second of braking: ${JSON.stringify(stops)} km/h`);
-
-  // ---- grip: H goes through it in the same way, and more of it turns the car further from the same spot
-  const turned = {};
-  for (const name of ['Lots', 'Real', 'More']) {
-    await page.evaluate(() => { const r = window.__rally; r.run.time = 5; r.run.counts = true; r.loop.start(); });
-    await page.keyboard.press('KeyH');
-    const now = await gripNow();
-    assert(now.on === name && now.tell.startsWith(`Grip: ${name.toLowerCase()}, `), `H should bring ${name}: ${JSON.stringify(now)}`);
-    assert(!now.counts, 'a lap with two kinds of grip must not be kept');
+    const stop = await drive(page, { brake: 1 }, 1);
+    await page.evaluate(() => window.__rally.loop.start());
     await page.keyboard.press('KeyG');
     const from = await drive(page, {}, 0);
-    const to = await drive(page, { steer: 1, throttle: 0.3 }, 2); // the spot is at 80 km/h: for the first second it only swings in
-    turned[name] = Math.round(Math.atan2(Math.sin(to.heading - from.heading), Math.cos(to.heading - from.heading)) * 573) / 10;
-    if (name === 'Lots') await shot('grip');
+    const to = await drive(page, { steer: 1, throttle: 0.3 }, 2);
+    did[id] = { stop: stop.kmh, turned: Math.atan2(Math.sin(to.heading - from.heading), Math.cos(to.heading - from.heading)) * 57.3 };
+    if (id === 'arcade' || id === 'real') await shot(`handling-${id}`);
   }
-  assert(turned.Lots > turned.More + 2 && turned.More > turned.Real + 2, `turned after 2 s: ${JSON.stringify(turned)} degrees`);
+  const order = ['arcade', 'lively', 'classic', 'strict', 'real'].map((id) => did[id]);
+  for (let i = 1; i < 5; i++) assert(order[i].stop > order[i - 1].stop + 2 || order[i - 1].stop < 1, `after a second of braking: ${JSON.stringify(did)}`);
+  assert(order[0].turned > order[2].turned + 5 && order[2].turned > order[4].turned + 5, `turned after 2 s: ${JSON.stringify(did)}`);
 
   // ---- the steering wheel: J makes it turn slower or faster, and a time stays what it is, for the car is the same
   assert.strictEqual(await page.evaluate(() => window.__rally.prefs.wheel), 'normal', 'the wheel starts at the middle speed');
@@ -209,24 +214,20 @@ run('rally', async (page, { shot }) => {
   assert(lap.last > 3, 'a lap was timed');
   const best = await stored(page, 'best:loop:hardpack');
   assert(best, 'the best lap is kept');
-  assert(await stored(page, 'best:loop:hardpack:strong:more'), 'under the brakes and the grip it was driven with');
+  assert(await stored(page, 'best:loop:hardpack:classic'), 'under the handling it was driven with');
   const shown = () => page.evaluate(() => [...document.querySelectorAll('.kit-hud__item, .kit-hud > *')].map((e) => e.textContent).find((t) => t.startsWith('Best')));
-  const strong = await shown();
+  const mine = await shown();
   await page.evaluate(() => window.__rally.loop.start());
-  for (let i = 0; i < 4; i++) await page.keyboard.press('KeyB'); // from strong round to real
-  assert((await shown()).includes('–') && !strong.includes('–'), `real brakes have a best of their own: ${strong}, ${await shown()}`);
-  await page.keyboard.press('KeyB');
-  assert.strictEqual(await shown(), strong, 'and strong ones still have theirs');
   await page.keyboard.press('KeyH');
-  assert((await shown()).includes('–'), 'another grip has a best of its own');
-  for (let i = 0; i < 2; i++) await page.keyboard.press('KeyH');
-  assert.strictEqual(await shown(), strong, 'and more grip still has its own');
+  assert((await shown()).includes('–') && !mine.includes('–'), `each handling has a best of its own: ${mine}, ${await shown()}`);
+  await page.keyboard.press('KeyB');
+  assert.strictEqual(await shown(), mine, 'and Classic still has its own');
   await carry(page, 12, 200);
   lap = await carry(page, 700, L + 12);
   assert.strictEqual(await stored(page, 'best:loop:hardpack'), best, 'a shortcut must not be kept');
 
   // ---- the workshop
-  await page.evaluate(() => window.__rally.loop.start());
+  await page.evaluate(() => { const r = window.__rally; r.fit('real'); r.loop.start(); });
   await page.keyboard.press('KeyT');
   await page.evaluate(() => window.__rally.put(window.__rally.stage.at(60)));
   await drive(page, { throttle: 1, steer: 0.5 }, 2.5);
@@ -249,6 +250,13 @@ run('rally', async (page, { shot }) => {
   await carry(page, L - 12, L + 12);
   await carry(page, 12, L + 12, 30);
   assert.strictEqual(await stored(page, 'best:loop:hardpack'), best, 'a lap with changed settings must not be kept');
+  // What was changed stays with the handling it was changed in.
+  const tuned = () => page.evaluate(() => ({ tuned: window.__rally.panel.tuned, mu: Rally.SURFACES.hardpack.mu, shown: document.querySelector('.rl-slider input').value }));
+  await page.evaluate(() => window.__rally.fit('classic'));
+  const plain = await tuned();
+  assert(!plain.tuned && plain.mu < 0.9 && Math.abs(plain.shown - plain.mu) < 0.001, `Classic has numbers of its own: ${JSON.stringify(plain)}`);
+  await page.evaluate(() => window.__rally.fit('real'));
+  assert((await tuned()).mu === 1, 'and Real still has the changed one');
 
   // ---- a gamepad: half a trigger is half the gas
   await page.evaluate(() => {

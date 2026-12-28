@@ -122,6 +122,7 @@ only('hands', 'rally-cockpit-hands', async (page, { shot }) => {
   // ---- the camera may not change how the car drives, and the outside comes back as it was
   const drive = (camera) => page.evaluate((camera) => {
     window.begin(300);
+    window.__rally.view.skin.spray.clear(); // the dust and tracks of the last drive would be in this picture
     window.camera(camera);
     window.go({ throttle: 1 }, 2, false);
     return window.go({ throttle: 0.5, steer: 0.4 }, 1);

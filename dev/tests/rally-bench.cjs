@@ -3,7 +3,7 @@
 //   node dev/tests/rally-bench.cjs gravel     one surface, with more detail
 // t-rally-physics.cjs checks the same numbers against ranges for a real car.
 const path = require('path');
-for (const f of ['surfaces', 'car', 'contact', 'stage', 'driver']) require(path.join(__dirname, '../../games/rally', `${f}.js`));
+for (const f of ['surfaces', 'car', 'contact', 'stage', 'driver', 'feel']) require(path.join(__dirname, '../../games/rally', `${f}.js`));
 const Rally = globalThis.Rally;
 const { SURFACES, PICK, DT } = Rally;
 const KMH = 3.6;
@@ -28,10 +28,15 @@ function flat(id, { bumpy = false, slope = 0, right = id } = {}) {
 }
 
 /** A car on a surface with a driver, already rolling at `kmh`. */
-function setUp(id, { kmh = 0, bumpy = false, slope = 0, right, steering = 'full', feet = 'full', gears = 'auto', spec, ground } = {}) {
+function setUp(id, { kmh = 0, bumpy = false, slope = 0, right, steering = 'full', feet = 'full', gears = 'auto', spec, ground, feel } = {}) {
   const car = Rally.makeCar(ground || flat(id, { bumpy, slope, right }), spec);
   car.place(0, right ? 0 : 0.5, 0);
   const driver = Rally.makeDriver(car, { steering, feet, gears });
+  if (feel) {
+    Rally.wear(feel, car, driver);
+    Object.assign(driver, { gears, ...(steering === 'full' ? {} : { steering }), ...(feet === 'full' ? {} : { feet }) });
+    car.place(0, right ? 0 : 0.5, 0);
+  }
   const v = kmh / KMH;
   car.vx = v;
   car.forward = car.speed = v;

@@ -281,7 +281,19 @@ This describes the road only. Every circuit can also be driven backwards, which 
 
 ## The rally car
 
-`games/rally/` is a car, eight kinds of ground, three roads and five kinds of weather. The driving doesn't depend on the picture: `surfaces.js`, `car.js`, `contact.js`, `stage.js` and `driver.js` have no page code.
+`games/rally/` is a car, eight kinds of ground, six roads, five kinds of handling and five kinds of weather. The driving doesn't depend on the picture: `surfaces.js`, `car.js`, `contact.js`, `stage.js`, `driver.js` and `feel.js` have no page code.
+
+The handling is one choice that changes everything at once: grip, brakes, power, gearing, gravity, springs, how each surface behaves, how the steering wheel answers the keys, and how much help you get. Press B for a step towards arcade and H for a step towards real. Each has its own best times.
+
+| Handling | 0 to 100 km/h | Top speed | 100 to 0 km/h | What it is like |
+| --- | --- | --- | --- | --- |
+| Arcade | 2.7 s | 280 km/h | 18 m | Glued down and very fast. Slides hold themselves. |
+| Lively | 3.5 s | 246 km/h | 25 m | Fast and forgiving, but the surface starts to matter. |
+| Classic | 4.4 s | 219 km/h | 35 m | Long slides you steer yourself, strong brakes. The game starts here. |
+| Strict | 5.3 s | 197 km/h | 49 m | A real car with a little more grip and brakes than it should have. |
+| Real | 5.5 s | 198 km/h | 58 m | The car as it was built, checked against ranges for a real one. |
+
+These are on hard gravel. `node dev/tests/rally-feels.cjs` measures them, with braking and cornering on every surface.
 
 Press N while driving for the next weather: clear, evening, rain, night or fog. Only rain changes how the car drives, so times in the rain are kept apart.
 
@@ -297,11 +309,10 @@ There are three pictures, under Settings:
 | --- | --- |
 | What a surface feels like (grip, how far the car slides before it lets go, drag, bumps) | `SURFACES` in `surfaces.js`. Each number is explained at the top. |
 | The car (weight, power, gears, springs, dampers, differentials) | `SPEC` in `car.js` |
-| The brake settings on the B key | `BRAKES` in `car.js`. Real is what the tyres can hold; the others add grip while you brake. |
-| The grip settings on the H key | `GRIPS` in `car.js`. Real is what the surface has; the others add grip in corners only. |
+| A handling (B and H) | `DIALS` in `feel.js`: a line for each number, a column for each handling. The last column, Real, has to stay the same as `SPEC`, `SURFACES` and `HANDS`. |
 | How the keys turn into steering and pedals, and how much help there is | `HANDS` and `HELP` in `driver.js`. `turn` and `fine` are how fast a held key turns the wheel, slow and fast. |
 | The wheel speeds on the J key | `WHEELS` in `driver.js` |
-| A road | `STAGES` in `stage.js` |
+| A road | `STAGES` in `stage.js`. The top of the file lists what a road can be told: crown, camber, banking, wheel tracks, earth banks, a hillside, a berm, dips and waves, and grass down the middle. |
 | A kind of bumps (washboard, potholes, ruts) | `ROUGH` in `stage.js`. A road uses one with `go(70, { rough: 'potholes' })`. |
 | A kind of weather | `WEATHER` in `stage.js` (its name, and whether the ground gets wet), `LOOKS` in `real/looks.js` (sun, sky, air, film) and `AIR` in `draw.js` (the plain picture) |
 | What rain does to a surface | `IN_RAIN` in `surfaces.js`, which names the wet surface for each dry one |
@@ -310,7 +321,7 @@ There are three pictures, under Settings:
 | The cockpit | `real/cabin.js` (hands, levers, wipers, mirror) and `real/dials.js` (the faces of the instruments). The model comes from `dev/art/rally/cabin.py`. |
 | The real picture | `real/real.js`, whose top lists the steps. `real/wood.js` has the trees and grass, `real/spray.js` the tracks and dust, `real/shaders.js` the shaders. |
 
-Press T while driving to open the workshop, which changes the main numbers live. **Copy settings** puts them on the clipboard, so they can be made permanent in the files above.
+Press T while driving to open the workshop, which changes the main numbers live. What you change belongs to the handling you are driving with. **Copy settings** puts them on the clipboard, so they can be made permanent in the files above.
 
 The rough road shows how well the car keeps its wheels down. The workshop draws the load on each tyre as you drive, with red marks where it's in the air, and the finish has a table of every section and tyre with the change since your last run.
 
@@ -322,7 +333,7 @@ The zip has 20 pictures a second (one second to a sheet, with the keys, the slid
 
 ```
 node dev/tests/rally-tape.cjs rally-2026-12-26-140002.zip                        # what happened, and the seconds before each X
-node dev/tests/rally-tape.cjs rally-2026-12-26-140002.zip what-if steering=full  # the same keys with another setting
+node dev/tests/rally-tape.cjs rally-2026-12-26-140002.zip what-if feel=classic   # the same keys with another handling
 ```
 
 ## Third-party code

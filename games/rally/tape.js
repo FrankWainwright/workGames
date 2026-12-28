@@ -47,18 +47,20 @@
 
   /** Every number that decides how it drives, as it was: they will have been changed by the time somebody looks. */
   const numbers = (car) =>
-    JSON.parse(JSON.stringify({ surfaces: Rally.SURFACES, spec: car.spec, brakes: Rally.BRAKES, grips: Rally.GRIPS, hands: Rally.HANDS, help: Rally.HELP }, (k, v) => (v === Infinity ? 'Infinity' : v)));
+    JSON.parse(JSON.stringify({ surfaces: Rally.SURFACES, spec: car.spec, brakes: Rally.BRAKES, grips: Rally.GRIPS, fit: { brakes: car.brakes, grip: car.grip }, hands: Rally.HANDS, help: Rally.HELP }, (k, v) => (v === Infinity ? 'Infinity' : v)));
   /** Put such numbers back in place. */
   function setNumbers(car, all) {
     const real = JSON.parse(JSON.stringify(all), (k, v) => (v === 'Infinity' ? Infinity : v));
     for (const [home, from] of [[Rally.SURFACES, real.surfaces], [Rally.BRAKES, real.brakes], [Rally.GRIPS, real.grips], [Rally.HELP, real.help]]) for (const [id, v] of Object.entries(from)) home[id] = Object.assign(home[id] || {}, v);
     Object.assign(car.spec, real.spec);
     Object.assign(Rally.HANDS, real.hands);
+    if (real.fit) Object.assign(car, real.fit); // recordings from before there were presets only name them
     car.retune();
   }
 
   // ---------------------------------------------------------------- one line for every frame
   const r1 = (v) => Math.round(v * 10) / 10;
+  const real = (c) => c.spec.gravity / 9.81; // the car counts in its own gravity, a recording in the real one
   const r2 = (v) => Math.round(v * 100) / 100;
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const r4 = (v) => Math.round(v * 10000) / 10000;
@@ -70,7 +72,7 @@
     ['x', (q, c) => r4(c.x)], ['y', (q, c) => r4(c.y)], ['z', (q, c) => r4(c.z)],
     ['kmh', (q, c) => r2(c.speed * 3.6)], ['forward_kmh', (q, c) => r2(c.forward * 3.6)], ['slide_deg', (q, c) => r2(c.slide * DEG)], ['turning_deg_s', (q, c) => r1(c.turning * DEG)],
     ['heading_deg', (q, c) => r2(c.heading * DEG)], ['nose_up_deg', (q, c) => r2(Math.asin(Math.max(-1, Math.min(1, c.f[1]))) * DEG)], ['lean_right_deg', (q, c) => r2(-Math.asin(Math.max(-1, Math.min(1, c.r[1]))) * DEG)],
-    ['g_forward', (q, c) => r3(c.gLong)], ['g_right', (q, c) => r3(c.gLat)], ['g_up', (q, c) => r3(c.gUp)], ['air_s', (q, c) => r3(c.air)],
+    ['g_forward', (q, c) => r3(c.gLong * real(c))], ['g_right', (q, c) => r3(c.gLat * real(c))], ['g_up', (q, c) => r3(c.gUp * real(c))], ['air_s', (q, c) => r3(c.air)],
     ['gear', (q, c) => c.gear], ['rpm', (q, c) => Math.round(c.rpm)], ['boost', (q, c) => r2(c.boost)], ['gas', (q, c) => r3(c.throttle)], ['brake', (q, c) => r3(c.brake)],
     ['wheel_deg', (q, c, m) => r2(m.wheel * DEG)], ['hand', (q, c, m) => r3(m.hand)], ['catching', (q, c, m) => r3(m.catching)], ['calm', (q, c, m) => r3(m.calm)], ['foot_eases_gas', (q, c, m) => r3(m.easeGas)], ['foot_eases_brake', (q, c, m) => r3(m.easeStop)],
     // Slip is told in shares of the best: 1 is the most grip, more is past it.
@@ -121,7 +123,7 @@
       if (cut || second !== got.second) {
         got.second = second;
         const now = about();
-        const tune = JSON.stringify(now.tune);
+        const tune = JSON.stringify([now.feel, now.tune]);
         got.starts.push({ frame: got.n, why: cut ? 'changed' : 'second', about: cut ? now : undefined, numbers: got.n && tune !== got.tune ? numbers(car) : undefined, state: freeze(car, driver) });
         got.tune = tune;
       }

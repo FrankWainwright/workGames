@@ -28,7 +28,9 @@
   function makeRecorder(car, where = () => null) {
     const S = car.spec;
     const base = S.front + S.rear;
-    const rest = [0, 1, 2, 3].map((i) => (((i < 2 ? S.rear : S.front) / base) * S.mass * 9.81) / 2);
+    const rest = [0, 0, 0, 0];
+    const weigh = () => rest.forEach((_, i) => (rest[i] = (((i < 2 ? S.rear : S.front) / base) * S.mass * S.gravity) / 2));
+    weigh();
     const page = () => ({ n: 0, air: 0, light: 0, sq: 0, top: 0, hop: 0, hops: 0, stops: 0, way: 0 });
     const fresh = () => ({ n: 0, shake: 0, wheels: rest.map(page) });
     let books = new Map();
@@ -101,6 +103,7 @@
     };
     function clear() {
       books = new Map();
+      weigh(); // another handling can have another gravity
       for (const m of now) Object.assign(m, { air: 0, id: null });
       for (let i = 0; i < 4; i++) {
         strips.low[i].fill(NaN);

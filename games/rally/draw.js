@@ -153,7 +153,7 @@
           for (const side of [-1, 1]) {
             const end = room[side < 0 ? 0 : 1][i];
             const outer = [hw - 0.9, hw - 0.25, hw + 0.3, hw + 0.9, hw + 1.5, hw + 2.3, hw + 4, hw + 6.5, end];
-            const list = [0.42, 0.82, 1.25, ...outer.map((o) => Math.min(o, end))];
+            const list = [...(stage.shaped ? [0.26] : []), 0.42, 0.82, 1.25, ...outer.map((o) => Math.min(o, end))];
             list.push(end + 0.8); // a little too far, so that no gap is left where it meets the land or another road
             if (side < 0) line.push([-end - 0.8, 0.7], ...list.reverse().map((o) => [-o, 0]), [0, 0]);
             else line.push(...list.map((o) => [o, 0]), [end + 0.8, 0.7]);
