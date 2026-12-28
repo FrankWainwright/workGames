@@ -283,7 +283,9 @@ varying vec3 vO, vOn;
 varying float vPart, vOpen;
 uniform sampler2D uLivery;
 uniform vec3 uRimC, uDirt;
-uniform float uMud, uWheel;
+uniform float uMud, uWheel, uInside;
+uniform sampler2D uMirrorS;
+uniform float uMirrorOn;
 vec3 ox,oy;
 vec3 skin(vec3 p,vec3 n) {
   vec2 u,a,b; vec2 S=480./vec2(2048.,3072.);
@@ -323,6 +325,7 @@ void main() {
   else if(k<11.5){ c=vec3(.42,.02,.015); r=.3; coat=.6; dirt=.3; }
   else if(k<12.5){ c=vec3(.012); r=.5; }
   else { c=vec3(.035,.05,.12); r=.85; dirt=0.; }
+  if(uInside>.5&&!gl_FrontFacing&&(k<.5||(k>1.5&&k<2.5))){ c=vec3(.40,.41,.40); coat=0.; dirt=0.; } // the back of the panels has no livery
   // mud: thrown up from below and behind the wheels
   float y=uWheel>.5?.18:vO.y; float g=fbm(vO.xz*vec2(3.1,5.)+vO.yy*vec2(4.7,2.3)),g2=vnoise(vO.xy*38.+vO.zz*31.);
   float fan=0.;
@@ -345,6 +348,9 @@ void main() {
     vec3 H=normalize(uSun+V); float nh=max(dot(N,H),0.);
     o=o*(1.-fr*coat)+coat*(e*fr*mix(.25,1.,open)+uSunC*sh*.6*fr*pow(nh,900.)*60.*step(0.,dot(N,uSun)));
   }
+  // the glass of the mirrors on the doors
+  vec3 behind=texture2D(uMirrorS,vec2(.5-sign(vO.z)*.22-(vO.z-sign(vO.z)*.897)/.14*.40,.5+(vO.y-.985)/.08*.42)).rgb;
+  if(uInside>.5&&k>6.5&&k<7.5&&abs(vO.z)>.82&&vO.y>.94&&vO.x<.56) o=mix(around(reflect(-V,N),.12),behind,uMirrorOn)*.8;
   gl_FragColor=vec4(air(o+glow,vP),0.);
 }
 `;
@@ -369,6 +375,192 @@ void main() {
   vec3 L=uDirt*(skyFrom(N)+uSunC*sh*max(dot(N,uSun),0.)/PI); float a=mix(.42,1.,fr);
   o=mix(o,L,M*.75); a=mix(a,1.,M*.75);
   gl_FragColor=vec4(air(o,vP),a);
+}
+`;
+
+  // ---------------------------------------------------------------- Inside the car (cabin.js). Part numbers as in dev/art/rally/cabin.py
+  G.CABIN_V = `
+attribute vec2 aK, aU;
+varying vec3 vO, vOn;
+varying vec2 vUv;
+varying float vPart, vOpen;
+void main() {
+  vec4 w=modelMatrix*vec4(position,1.);
+  vP=w.xyz;
+  vN=mat3(modelMatrix)*normal;
+  vO=position;
+  vOn=normal;
+  vUv=aU;
+  vPart=aK.x;
+  vOpen=aK.y; vec4 e=viewMatrix*w;
+  vZ=-e.z;
+  gl_Position=projectionMatrix*e;
+}
+`;
+  G.CABIN_F = `
+varying vec3 vO, vOn;
+varying vec2 vUv;
+varying float vPart, vOpen;
+uniform mat4 modelMatrix;
+uniform sampler2D uSheet, uMirror;
+uniform float uMirrorOn;
+uniform vec4 uDial, uNum, uTell;
+uniform float uTrip, uRevs;
+uniform vec3 uSuit, uTrim;
+vec2 gx,gy;
+vec3 ink(vec2 u){ vec3 c=textureGrad(uSheet,u,gx,gy).rgb; return c*c; }
+/** the shadow of the car itself, close up: a finer edge than out of doors */
+float shade(vec3 p) {
+  vec3 n=(uShNM*vec4(p,1.)).xyz*.5+.5; float px=1./float(textureSize(uShN,0).x);
+  return .5*(soft(uShN,n,px*1.8,.00004+px*.32)+soft(uShN,n,px*.9,.00004+px*.32));
+}
+vec3 grit(vec3 p){ return vec3(vnoise(p.yz),vnoise(p.zx+7.),vnoise(p.xy+13.))-.5; }
+/** a needle: p from the middle of the dial, 1 at its edge. f 0 to 1. e: a pixel (taken outside every branch, for Direct3D) */
+float needle(vec2 p,float f,float e) {
+  float a=radians(225.-270.*f); vec2 d=vec2(cos(a),sin(a)); float l=dot(p,d),w=abs(dot(p,vec2(-d.y,d.x)));
+  return (1.-smoothstep(0.,e,w-mix(.030,.012,sat(l))))*smoothstep(-.20-e,-.20,l)*(1.-smoothstep(.80,.80+e,l));
+}
+/** one figure of the display in a box; q runs 0 to 1 over it */
+float figure(vec2 q,float n) {
+  vec2 c=clamp(q,.02,.98); float in_=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.)*step(-.5,n); n=floor(max(n,0.)+.5);
+  return ink((vec2(496.,400.)+vec2(mod(n,4.)+.14+c.x*.72,floor(n/4.)+c.y)*vec2(132.,121.33))/1024.).r*in_;
+}
+void main() {
+  gx=dFdx(vUv);
+  gy=dFdy(vUv); float k=floor(vPart+.5); vec3 N=normalize(vN),V=normalize(cameraPosition-vP);
+  if(!gl_FrontFacing) N=-N;
+  float nv=max(dot(N,V),0.); float px=length(fwidth(vO)); // metres to a pixel: fine grain goes before it can flicker
+  float fine=1.-smoothstep(.0006,.0022,px);
+  vec3 c=vec3(.02); float r=.6,m=0.,coat=0.,fuzz=0.; vec3 f0=vec3(.04),glow=vec3(0.); vec3 bump=vec3(0.);
+  float dust=fbm(vO.xz*7.+vO.y*5.);
+  if(k<.5){ c=vec3(.017,.017,.018)*(.75+.5*vnoise(vO.xz*620.+vO.y*410.)*fine); r=.96; f0=vec3(.012); fuzz=1.; c+=vec3(.030,.024,.017)*smoothstep(.50,.85,dust)*max(vOn.y,0.); }
+  else if(k<1.5){ c=vec3(.40,.41,.40)*(.90+.16*dust); r=.42; coat=.25; c=mix(c,vec3(.16,.13,.10),smoothstep(.62,.36,vO.y+.10*dust)*.55); }
+  else if(k<2.5){ c=vec3(.46,.47,.46); r=.33; coat=.45; }
+  else if(k<3.5){ c=vec3(.016); r=.9; bump=grit(vO*260.)*.35*fine; fuzz=.4; }
+  else if(k<4.5){ c=vec3(.020); r=.50; bump=grit(vO*520.)*.22*fine; }
+  else if(k<5.5){ c=vec3(.36,.365,.37); f0=vec3(.42); m=.85; r=.36; bump=vec3(0.,0.,1.)*(vnoise(vec2(vO.z*1500.+vO.y*900.,vO.x*30.))-.5)*.16*fine; }
+  else if(k<6.5){ c=vec3(.014); r=.72; }
+  else if(k<7.5) {
+    c=vec3(.040,.040,.043)*(.80+.40*vnoise(vO.xz*560.+vO.y*510.)); r=.97; f0=vec3(.012); fuzz=.9; float rr=length(vO.xz),an=atan(vO.z,vO.x);
+    if(rr>.12) { // the rim: a seam round the inside, and a band of yellow that says where straight on is
+      float s=(1.-smoothstep(.0008,.0018,abs(rr-.1530)))*step(.35,fract(an*46.+vO.y*110.))*step(0.,vO.y); c=mix(c,vec3(.34,.30,.24),s*fine);
+      c=mix(c,vec3(.62,.40,.02),step(abs(vO.x),.011)*step(vO.z,0.));
+    }
+  }
+  else if(k<8.5){ c=vec3(.50); f0=vec3(.55); m=.9; r=.28; }
+  else if(k<9.5) { // dials and displays
+    vec3 t=ink(vUv); vec2 s=vUv*1024.; r=.55; float lit=.14+uLamps*.40; r=.8; c=t*.95+.008; coat=.35;
+    if(s.y<390.) {
+      vec2 p=s.x<384.?(s-192.)/192.:s.x<640.?(s-vec2(512.,128.))/128.:(s-vec2(768.,128.))/128.;
+      p.y=-p.y; float f=s.x<384.?uDial.x:s.x<640.?uDial.y:uDial.z; float e=(abs(gx.x)+abs(gy.x))*1229./(s.x<384.?192.:128.); float n=needle(p,f,e),cap=1.-smoothstep(.10,.12,length(p));
+      float below=needle(p+vec2(-.02,.035),f,e)*(1.-n); c*=1.-.6*below; glow=t*vec3(1.,.86,.62)*lit*.62; // its shadow on the dial
+      c=mix(c,vec3(.80,.085,.012),n); glow=mix(glow,vec3(1.,.11,.015)*lit*1.1,n);
+      c=mix(c,vec3(.02),cap); glow*=1.-cap;
+    }
+    else {
+      bool trip=s.x>512.; vec2 q=(s-vec2(trip?512.:0.,768.))/vec2(512.,trip?204.:194.); c=vec3(.006); vec3 on=vec3(.55,.85,.60)*t*1.4;
+      if(trip) {
+        float d=floor(uTrip*100.+.001); vec2 g=(q-vec2(.05,.26))/vec2(.19,.60);
+        float a=figure(g,d>=1000.?floor(d/1000.):-1.)+figure(g-vec2(1.05,0.),mod(floor(d/100.),10.))+figure(g-vec2(2.35,0.),mod(floor(d/10.),10.))+figure(g-vec2(3.40,0.),mod(d,10.));
+        a+=1.-smoothstep(.016,.022,length((q-vec2(.482,.79))*vec2(2.5,1.)*.62));
+        on+=vec3(1.,.62,.16)*a*1.3;
+      }
+      else {
+        on+=vec3(1.,.55,.10)*figure((q-vec2(.025,.17))/vec2(.215,.78),uNum.x)*2.;
+        vec2 g=(q-vec2(.300,.17))/vec2(.205,.78); on+=vec3(.86,1.,.90)*(figure(g,uNum.y)+figure(g-vec2(1.06,0.),uNum.z)+figure(g-vec2(2.12,0.),uNum.w))*1.7;
+      }
+      glow=(on+vec3(.010,.013,.011))*(.62+.50*(lum(uSunC)/9.)); // it fights the sun by day and is turned down at night
+      c=vec3(.01); coat=.6;
+    }
+  }
+  else if(k<10.5){ vec3 t=ink(vUv); c=t*.62+.012; r=.55; glow=t*vec3(1.,.80,.50)*uLamps*.05; }
+  else if(k<11.5){ c=vec3(.44,.018,.012); r=.38; coat=.5; }
+  else if(k<12.5) { // little lamps: eight for the revs, then handbrake, lamps, oil, wheelspin
+    float id=floor(vUv.x*16.); vec3 t=id<3.?vec3(.10,1.,.16):id<6.?vec3(1.,.62,.04):id<8.?vec3(1.,.05,.03):id<8.5?vec3(1.,.06,.03):id<9.5?vec3(.10,.30,1.):id<10.5?vec3(1.,.45,.03):vec3(1.,.62,.04);
+    float on=id<7.5?step(id+.5,uRevs):id<8.5?uTell.x:id<9.5?uTell.y:id<10.5?uTell.z:uTell.w;
+    c=t*.10+.01; r=.2; coat=.8; glow=t*on*(1.6+2.4*lum(uSunC)/9.);
+  }
+  else if(k<13.5){ c=vec3(.50,.085,.012)*(.78+.3*step(.5,fract(vO.x*240.))*fine); r=.85; }
+  else if(k<14.5) { // the sleeves: quilted cloth, a stripe along the outside
+    float an=atan(vO.z,-vO.y); c=mix(uSuit,uTrim,1.-smoothstep(.20,.24,abs(an))); c=mix(c,vec3(.55,.54,.50),smoothstep(.20,.23,abs(an))*(1.-smoothstep(.27,.30,abs(an))));
+    c*=.80+.35*vnoise(vec2(vO.x*900.,an*140.))*fine+.12*(vnoise(vO.xy*40.+vO.z*30.)-.5); r=.92; f0=vec3(.02); fuzz=.6; bump=grit(vO*170.)*.18;
+    c=mix(c,vec3(.018),1.-smoothstep(.014,.017,vO.x)); // the cuff
+  }
+  else if(k<15.5) { // the gloves: suede in the palm, cloth on the back, ribs over the knuckles
+    float outside=smoothstep(.041,.050,abs(vO.x)+.012*step(vO.y,-.018)); float ribs=step(.5,fract((vO.y+.012)*150.));
+    c=mix(vec3(.024),uTrim*1.05,outside*smoothstep(-.004,.004,vO.y)*step(vO.y,.080)); c*=1.-.35*outside*ribs*(1.-smoothstep(.02,.03,vO.y));
+    c=mix(c,vec3(.020),step(.0835,vO.y)); c=mix(c,vec3(.50,.49,.45),step(.090,vO.y)*step(vO.y,.0935));
+    c*=.75+.5*vnoise(vO.xz*340.+vO.y*260.)*fine; r=.93; f0=vec3(.018); fuzz=.7; bump=grit(vO*230.)*.22*fine+grit(vO*60.)*.20;
+  }
+  else if(k<16.5){ c=vec3(0.); r=.05; coat=0.; }
+  else { // carbon fibre, under lacquer
+    vec2 w=(abs(vOn.x)>.5?vO.zy:abs(vOn.z)>.5?vO.xy:vO.xz)*330.; float t=mod(floor(w.x)+floor(w.y)*1.,4.); float a=step(t,1.5);
+    vec2 f=fract(w)-.5; float tow=a>.5?1.-f.y*f.y*2.6:1.-f.x*f.x*2.6; c=vec3(.020)*mix(1.,(a>.5?1.65:.55)*tow,fine); r=.48; coat=.55;
+  }
+  vec3 N1=normalize(N+mat3(modelMatrix)*bump);
+  float open=pow(clamp(vOpen,.001,1.),.72); float sh=shade(vP+N*.006); vec3 a=c*(1.-m),F=mix(f0,c,m);
+  vec3 o=lit(vP,N1,V,a,r,F,open*.92,sh,0.);
+  // light that has been round the cabin once already: without it, the shadows in here would be holes
+  float sunny=lum(uSunC)*max(uSun.y,0.)*.012; vec3 round_=skyFrom(vec3(0.,1.,0.))*.13+uGroundC*.22+uSunC*sunny*.30; o+=(a+.010)*round_*(1.-.45*open)*(.72+.28*N1.y);
+  o+=fuzz*(skyFrom(N)*open*.030+uSunC*sh*max(dot(N,uSun),0.)*.010)*p5(1.-nv*.72);
+  // the dials light up the wheel and the hands at night
+  vec3 G1=uCar+uF*.30+uUp*.46-uR*.345-vP; float d2=dot(G1,G1); o+=a*vec3(1.,.80,.52)*uLamps*.050*max(dot(N1,G1)/sqrt(d2),0.)/(d2+.012);
+  if(coat>.01){ vec3 R=reflect(-V,N); float fr=.04+.96*p5(1.-nv); vec3 H=normalize(uSun+V); o=o*(1.-fr*coat)+coat*fr*(around(R,.12)*open*open+uSunC*sh*8.*pow(max(dot(N,H),0.),600.)*step(0.,dot(N,uSun))); }
+  // the mirror: the back window, with the dark of the car round it
+  vec2 q=vUv; vec3 seen=texture2D(uMirror,vec2(1.-q.x,1.-q.y)).rgb; vec2 e=abs(q-.5)-vec2(.415,.34)+.10; float edge=length(max(e,0.))-.10; vec3 rest=round_*.10+vec3(.0015);
+  seen=mix(around(reflect(-V,N),.12),seen,uMirrorOn);
+  if(k>15.5&&k<16.5) o=mix(seen*.62,rest,smoothstep(0.,.02,edge))+around(reflect(-V,N),.05)*.012;
+  gl_FragColor=vec4(o+glow,0.);
+}
+`;
+
+  // ---------------------------------------------------------------- The windows from within: dirt that catches the sun, the band along the top, rain and what the wipers leave
+  G.PANE_F = `
+varying vec3 vO, vOn;
+varying float vPart, vOpen;
+uniform float uMud, uRain;
+uniform vec3 uDirt;
+uniform vec4 uWipe, uPivots;
+uniform vec3 uLow, uSlope;
+/** seconds since a wiper went over this place, or 99. e: from its pivot, along the glass; r: how far it reaches */
+float since(vec2 e,float r) {
+  float l=length(e),a=(atan(e.y,e.x)-uWipe.y)/(uWipe.z-uWipe.y);
+  if(l<.075||l>r||a<0.||a>1.) return 99.;
+  float t=acos(1.-2.*a)/(2.*PI); return min(fract(uWipe.x-t),fract(uWipe.x+t))*uWipe.w;
+}
+/** drops: how the glass bends in one (xy) and how much of the place it covers (z). dry: seconds this place has had to get wet */
+float pixel; // how much of the glass one covers, taken outside every branch, for Direct3D
+vec3 drops(vec2 p,float size,float dry,float salt) {
+  vec2 g=p/size,id=floor(g),f=fract(g)-.5; float h=hash2(id+salt),life=uTime*.16+h*9.; float ep=floor(life);
+  vec2 at=(vec2(hash2(id+ep*1.7+salt),hash2(id+ep*2.9+salt+4.))-.5)*.42; float rad=.15+.23*hash2(id+ep*3.3+salt+8.);
+  float born=.12+hash2(id+ep*5.1+salt+2.)*9.; float on=step(born,dry)*step(hash2(id+ep*.7+salt+6.),.38); vec2 d=(f-at)*vec2(1.,.82)/rad; float l=length(d);
+  float grow=smoothstep(0.,.25,dry-born); float px=pixel/size/rad;
+  return vec3(d,(1.-smoothstep(.86-px,1.+px,l/max(grow,.05)))*on);
+}
+void main() {
+  vec3 N=normalize(vN),V=normalize(cameraPosition-vP);
+  if(dot(N,V)<0.) N=-N;
+  float front=step(.05,vO.x)*step(abs(vOn.z),.72); vec2 s=front>.5?vec2(vO.z,dot(vO-uLow,uSlope)):vec2(vO.x,vO.y);
+  pixel=length(fwidth(s)); float dry=99.; vec2 e1=s-vec2(uPivots.x,-.008),e2=s-vec2(uPivots.z,-.008);
+  if(front>.5) dry=min(since(e1,uPivots.y),since(e2,uPivots.w));
+  float swept=step(dry,50.); float g=fbm(s*vec2(9.,7.)),g2=vnoise(s*160.);
+  // where the blades have been it is clean, but for the thin arcs they draw
+  float arcs=.5+.5*vnoise(vec2(length(e1)*420.,3.)); float clean=front*sat(smoothstep(-.012,.006,uPivots.y-length(e1))*step(0.,e1.y+e1.x*20.)+smoothstep(-.012,.006,uPivots.w-length(e2))*step(0.,e2.y+e2.x*20.));
+  float M=sat((.20+(g-.45)*1.0+(g2-.5)*.22+smoothstep(.30,.0,s.y)*.12)*uMud)*(1.-.90*sat(clean))+.018*arcs*sat(clean); M*=mix(1.,.35,uRain);
+  float sh=shadowAt(vP+N*.02); float thru=hg(dot(-V,uSun),.72)*2.2+.10;
+  vec3 L=uDirt*1.5*(skyFrom(-N)*.55+uSunC*sh*thru/PI); float a=M*.62; vec3 o=L*a;
+  vec3 R=reflect(-V,N); float fr=.03+.5*p5(1.-max(dot(N,V),0.)); o+=skyFrom(vec3(0.,1.,0.))*.020*fr; a=max(a,.045); // tinted a little
+  if(uRain>.5) {
+    float wet=front>.5?min(dry,5.):4.2; vec2 q=front>.5?s:s+vec2(0.,s.x*.35);
+    vec3 d1=drops(q,.0155,wet,1.),d2=drops(q+3.7,.0085,wet*1.25,5.),d3=drops(q*vec2(1.,.55)+9.1,.026,wet*.55,11.);
+    vec3 d=d3.z>.4?d3:d1.z>.35?d1:d2; vec3 rt=normalize(cross(vec3(0.,1.,0.),V)),up=cross(V,rt);
+    vec3 D=normalize(-V-rt*d.x*.75-up*d.y*.85); // a drop shows the world upside down
+    vec3 k=around(D,.10)*mix(1.,.35,smoothstep(.55,1.,length(d.xy)))*1.05+vec3(.9,1.,1.1)*.5*smoothstep(.30,.0,length(d.xy-vec2(-.30,.45)))*lum(skyFrom(vec3(0.,1.,0.)));
+    float mist=(1.-swept*exp(-dry*.55))*.07; o=mix(o,skyFrom(-N)*.55,mist); a=max(a,mist);
+    float solid=d.z*(d3.z>.4||d1.z>.35?.92:.62); o=mix(o,k,solid); a=mix(a,1.,solid);
+  }
+  float band=front*smoothstep(1.272,1.276,vO.y); o=mix(o,vec3(.004)+skyFrom(vec3(0.,1.,0.))*.010,band*.90); a=mix(a,1.,band*.90);
+  gl_FragColor=vec4(o,a);
 }
 `;
 
@@ -433,7 +625,8 @@ uniform vec3 uEyeR;
 void main() {
   vec3 rt=normalize(vec3(uEyeR.x,0.,uEyeR.z)); float a=aW.y*6.28;
   rt=normalize(rt+.55*vec3(cos(a),0.,sin(a))); float far=length(aT.xyz-cameraPosition);
-  float s=aT.w*(1.-smoothstep(62.,95.,far)); float bend=position.y*position.y*.06*sin(uTime*2.1+aT.x*.7+aT.z*.5);
+  vec3 u=aT.xyz-uCar;
+  float s=aT.w*(1.-smoothstep(62.,95.,far))*max(step(1.9,abs(dot(u,uF))),step(.80,abs(dot(u,uR)))); float bend=position.y*position.y*.06*sin(uTime*2.1+aT.x*.7+aT.z*.5);
   vec3 p=aT.xyz+rt*(position.x*s*1.15+bend)+vec3(0.,position.y*s,0.);
   vP=p;
   vN=vec3(0.,1.,0.);
@@ -606,7 +799,7 @@ varying mat2 vTurn;
 uniform sampler2D uSmoke;
 uniform vec3 uDust;
 uniform vec3 uDirt;
-uniform float uThick;
+uniform float uThick, uInside;
 void main() {
   vec3 V=normalize(cameraPosition-vP); float near=smoothstep(2.2,8.5,vZ);
   if(vQ.w>9.5) {
@@ -627,6 +820,7 @@ void main() {
   float wrap=sat(dot(N,uSun)*.5+.5); float thru=hg(dot(-V,uSun),.55)*3.4*exp(-a*1.1)+wrap*.62;
   vec3 o=c*(uSunC*sh*thru/PI+skyFrom(N)*.95+uGroundC*.25); vec3 g;
   o+=lampsAt(vP,normalize(uF*sign(dot(vP-uCar,uF))+N*.5),V,0.,g)*c*.34; float ground=smoothstep(.0,.38,vP.y-vG);
+  a*=mix(1.,.30,uInside*smoothstep(0.,2.5,dot(vP-uCar,uF))); // what the front wheels throw up is over the road, for who sits behind them
   a*=vQ.y*(1.-age)*(1.-age*.4)*smoothstep(0.,.07,age)*ground*mix(.10,1.,near)*uThick;
   gl_FragColor=vec4(air(o,vP),min(a,.96));
 }
@@ -720,7 +914,7 @@ void main() {
   G.FINAL = `
 uniform sampler2D tIn, tDepth, tB0, tB1, tB2, tB3, tRays, tBeams;
 uniform mat4 uInv, uWas;
-uniform float uExposure, uBloom, uRays, uShutter, uRain;
+uniform float uExposure, uBloom, uRays, uShutter, uRain, uInside, uCabin;
 float depthAt(vec2 u){ return textureLod(tDepth,u,0.).r; }
 vec3 placeAt(vec2 u,float z){ vec4 p=uInv*vec4(vec3(u,z)*2.-1.,1.); return p.xyz/p.w; }
 vec3 sat3(vec3 c){ return clamp(c,0.,1.); }
@@ -729,6 +923,7 @@ vec3 film(vec3 x){ x*=.62; return sat3((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)); }
   G.LAST = `
 vec3 scene(vec2 u) {
   float z=depthAt(u); vec4 c0=texture2D(tIn,u); vec3 c=c0.rgb;
+  c*=mix(1.,uCabin,uInside*step(c0.a,.5)*step(z,.94)); // the eye gets used to the shade in the car
   if(uShutter>0.) {
     vec3 P=placeAt(u,z); vec4 q=uWas*vec4(P,1.); vec2 v=(u-(q.xy/q.w*.5+.5))*uShutter; float l=length(v);
     v*=min(1.,.045/max(l,1e-5));
@@ -745,7 +940,7 @@ vec3 scene(vec2 u) {
   return c;
 }
 void main() {
-  vec2 u=lens(vUv); vec3 c=scene(u);
+  vec2 u=mix(lens(vUv),vUv,uInside*uRain); vec3 c=scene(u); // from the driver's seat the drops are on the windscreen
   c+=(texture2D(tB0,u).rgb*.30+texture2D(tB1,u).rgb*.28+texture2D(tB2,u).rgb*.24+texture2D(tB3,u).rgb*.18)*uBloom;
   c+=texture2D(tRays,u).rgb*uRays+texture2D(tBeams,u).rgb; c*=uExposure; c=grade(c,vUv,u);
   gl_FragColor=vec4(pow(sat3(c),vec3(1./2.2)),1.);

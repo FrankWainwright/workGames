@@ -3,6 +3,7 @@
 //   const sound = Rally.makeSound();
 //   sound.on = true;              // needs a click or a key press first, or the browser keeps it quiet
 //   sound.frame(car);             // every frame
+//   sound.inside = true;          // heard from the driver's seat: duller, with more of the gears and the stones
 //   sound.hush();                 // paused
 //   sound.close();
 //
@@ -28,10 +29,14 @@
     soaked: { roll: [420, 0.44], slide: [620, 0.7, 0.36], stones: 0.04 },
   };
   const LOOPS = [2200, 4000, 6200];
+  const OPEN = 20000; // Hz: nothing in the way
 
   function makeSound() {
     let ctx = null;
     let out = null;
+    let walls = null;
+    let hum = null;
+    let inside = false;
     let parts = null;
     let on = false;
     let lastGas = 0;
@@ -95,7 +100,17 @@
       press.ratio.value = 5;
       out = ctx.createGain();
       out.gain.value = 0;
-      out.connect(press).connect(ctx.destination);
+      // The body of the car, for whoever sits in it: it keeps the high notes out and hums along with the low ones.
+      walls = ctx.createBiquadFilter();
+      walls.type = 'lowpass';
+      walls.frequency.value = OPEN;
+      walls.Q.value = 0.4;
+      hum = ctx.createBiquadFilter();
+      hum.type = 'peaking';
+      hum.frequency.value = 145;
+      hum.Q.value = 0.8;
+      hum.gain.value = 0;
+      out.connect(walls).connect(hum).connect(press).connect(ctx.destination);
       const gain = (v, to = out) => {
         const g = ctx.createGain();
         g.gain.value = v;
@@ -193,7 +208,9 @@
       const shaft = Math.abs(car.wheels.reduce((sum, w) => sum + w.spin, 0) / 4) * Math.abs(car.spec.gears[car.gear + 1] || 5);
       set(p.cog.frequency, 30 + shaft * 1.9, 0.02);
       set(p.cog2.frequency, 30 + shaft * 2.87, 0.02);
-      set(p.gears.gain, 0.03 * clamp(shaft / 500) * (0.35 + 0.65 * Math.abs(gas - 0.1)), 0.05);
+      set(walls.frequency, inside ? 3600 : OPEN, 0.05);
+      set(hum.gain, inside ? 5 : 0, 0.05);
+      set(p.gears.gain, (inside ? 0.085 : 0.03) * clamp(shaft / 500) * (0.35 + 0.65 * Math.abs(gas - 0.1)), 0.05);
       set(p.whistleTone.frequency, 3200 + car.boost * 5200, 0.05);
       set(p.whistle.gain, 0.16 * car.boost ** 2 * (0.4 + 0.6 * gas), 0.05);
       // Lifting off: the turbo sneezes and the exhaust pops.
@@ -233,7 +250,9 @@
       set(p.wind.gain, 0.5 * pace ** 2, 0.1);
       set(p.rain.gain, raining ? 0.05 + 0.03 * pace : 0, 0.3);
       if (voice.stones && down && Math.random() < voice.stones * dt * (30 * pace + 40 * rub)) {
-        burst(1800 + Math.random() * 3800, 7, 0.1 + Math.random() * 0.24, 0.035);
+        // under the driver's feet they knock on the floor
+        if (inside) burst(700 + Math.random() * 1500, 4, 0.2 + Math.random() * 0.4, 0.045);
+        else burst(1800 + Math.random() * 3800, 7, 0.1 + Math.random() * 0.24, 0.035);
       }
       for (const e of car.events) {
         if (e.type === 'shift') burst(900, 1, 0.24, 0.05);
@@ -249,6 +268,12 @@
 
     return {
       frame,
+      get inside() {
+        return inside;
+      },
+      set inside(v) {
+        inside = !!v;
+      },
       get on() {
         return on;
       },
