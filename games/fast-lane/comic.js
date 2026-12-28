@@ -15,9 +15,18 @@
     const { THREE, root, CHUNK, STEP, DASH, ROAD_TEX, EDGE, SEA_Y, GRIP, MAX_CONES, VEH, X, DEG, clamp, lerp, mulberry, hash2, noise2 } = G;
     const { at, yawAt, rdx, ry, bridgeS, forkAt, forkO, inFork, inTunnel } = G;
     const { LOOKS, SCENES, FONT, theme: applyTheme } = WG.ink;
+    const { RIDES } = G;
 
+    // What each ride looks like: its paint, and which interior it has.
+    const DRESS = {
+      street: { colors: { paint: '#ff6a14', stripe: '#1a1822', accent: '#ffc21a' }, cabin: 'street' },
+      muscle: { colors: { paint: '#2b46c8', stripe: '#f6f2e6', accent: '#ff4a3d' }, cabin: 'muscle' },
+      micro: { colors: { paint: '#2ec4a0', stripe: '#fbf4e0', accent: '#ff7a5c' }, cabin: 'micro' },
+      bike: { colors: { paint: '#ffcc12', stripe: '#1a1822', accent: '#33313d' }, cabin: 'bike' },
+    };
     // Right-hand drive, because these roads keep left. The interior itself is games/_shared/cockpit.js.
-    const cockpit = WG.cockpit({ kind: 'street', hand: 'right' });
+    // setRide swaps it for the one that belongs to the ride.
+    let cockpit = WG.cockpit({ kind: 'street', hand: 'right' });
     let dialMax = 400;
     /** The dial reads to 400 km/h, or further on a faster custom road. */
     function setDial(maxKmh) {
@@ -189,8 +198,15 @@
       sea: ink.mat({ kind: 'ground', id: 10, paint: 'sea', hatch: 0, grime: 0 }),
       car: ink.mat({ vertexColors: true, shine: 1 }),
       hero: ink.mat({ vertexColors: true, kind: 'hero', shine: 1, spot: 1 }),
+      pickup: ink.mat({ vertexColors: true, shine: 1, spot: 1, side: both, hatch: 0, grime: 0 }),
       heroGlow: ink.mat({ vertexColors: true, kind: 'hero', glow: 1, spot: 1 }),
       indicator: ink.mat({ color: '#ffa31a', kind: 'glow', spot: 1 }),
+      // Headlights flashed at us, the glow under a pickup, and what a nitro does behind the car.
+      beam: ink.wash({ map: poolTex, color: '#fff3c0', opacity: 1, add: true }),
+      halo: Object.fromEntries(Object.entries({ nitro: '#35b8ff', armour: '#ffffff', double: '#ffc821' }).map(([k, color]) => [k, ink.wash({ map: poolTex, color, opacity: 1 })])),
+      shaft: Object.fromEntries(Object.entries({ nitro: '#35b8ff', armour: '#ffffff', double: '#ffc821' }).map(([k, color]) => [k, ink.wash({ color, opacity: 0.34 })])),
+      flame: ink.mat({ color: '#4fc8ff', kind: 'glow', spot: 1 }),
+      flameCore: ink.mat({ color: '#ffffff', kind: 'glow', spot: 1 }),
       shadow: ink.wash({ color: '#0c0a1c', opacity: 0.42 }),
       cone: ink.mat({ vertexColors: true, side: both, spot: 1 }),
       worksSign: sign(worksSignTex),
@@ -205,6 +221,10 @@
       works: keep(new THREE.PlaneGeometry(2.4, 2.4)),
       arrow: keep(new THREE.PlaneGeometry(1.7, 1.7)),
       indicator: keep(new THREE.BoxGeometry(0.24, 0.2, 0.06)),
+      beam: keep(new THREE.PlaneGeometry(1.7, 1.7).rotateY(Math.PI)), // seen by whoever is in front
+      halo: keep(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2)),
+      shaft: keep(new THREE.CylinderGeometry(0.95, 1.15, 9, 12, 1, true)),
+      flame: keep(new THREE.ConeGeometry(1, 1, 8).rotateX(Math.PI / 2).translate(0, 0, 0.5)),
       // A unit square with well-rounded corners, laid flat.
       shadow: keep(
         new THREE.ShapeGeometry(
@@ -274,25 +294,97 @@
         arrow.position.set(v.arrow[0], v.arrow[1], v.arrow[2] + 0.08);
         group.add(arrow);
       }
+      const beam = new THREE.Group();
+      for (const x of def.legs ? [-def.legs.x, def.legs.x] : type === 'bike' ? [0] : [-def.w / 2 + 0.32, def.w / 2 - 0.32]) {
+        const m = new THREE.Mesh(PLANE.beam, MAT.beam);
+        m.position.set(x, def.legs ? 1.55 : def.big ? 0.95 : 0.78, -def.l / 2 - 0.12);
+        beam.add(m);
+      }
+      beam.visible = false;
+      group.add(beam);
       scene.add(group);
-      return { group, ind, arrow };
+      return { group, ind, arrow, beam };
     }
 
-    // Player car.
-    // Modelled wider than its collision box, so it is narrowed to suit the lanes.
-    const player = (() => {
-      const m = cars.hero('street', { paint: '#ff6a14', stripe: '#1a1822', accent: '#ffc21a' });
-      for (const g of [m.body, m.glow, m.front, m.rear]) keep(g);
+    // ---------------------------------------------------------------- things to pick up
+    const pickupGeo = Object.fromEntries(
+      Object.entries({
+        nitro(B) {
+          const blue = C('#1f9df0');
+          addGeo(B, 'solid', T.pole, 0, 0, 0, 0.34, 1, 0.34, 0, blue);
+          addGeo(B, 'solid', T.pole, 0, 0, 0, 0.355, 0.34, 0.355, 0, K.white);
+          addGeo(B, 'solid', T.pole, 0, 0, 0, 0.36, 0.12, 0.36, 0, C('#ff5a1f'));
+          addGeo(B, 'solid', T.blob, 0, 0.5, 0, 0.34, 0.24, 0.34, 0, blue);
+          addGeo(B, 'solid', T.pole, 0, 0.78, 0, 0.1, 0.24, 0.1, 0, C('#c3cad8'));
+          box(B, 'solid', 0, 0.93, 0, 0.44, 0.1, 0.14, C('#ff5a1f'));
+          box(B, 'solid', 0, -0.52, 0, 0.52, 0.1, 0.52, K.black);
+        },
+        armour(B) {
+          // A shield, front and back alike.
+          const half = [[0, 0.72], [0.56, 0.5], [0.56, -0.02], [0.4, -0.42], [0, -0.74]];
+          const rim = C('#56708f');
+          for (const s of [-1, 1]) {
+            for (const [k, z, col] of [[1, 0.1, rim], [0.78, 0.15, s > 0 ? K.white : C('#8fb0d4')]]) {
+              for (let i = 0; i < half.length - 1; i++) {
+                const [a, b] = [half[i], half[i + 1]].map(([x, y]) => [x * s * k, y * k]);
+                for (const f of [-1, 1]) quad(B, 'solid', [0, a[1], f * z], [a[0], a[1], f * z], [b[0], b[1], f * z], [0, b[1], f * z], col);
+                if (k === 1) quad(B, 'solid', [a[0], a[1], z], [b[0], b[1], z], [b[0], b[1], -z], [a[0], a[1], -z], C('#3f556f'));
+              }
+            }
+          }
+        },
+        double(B) {
+          const gold = C('#ffc21a');
+          const dark = C('#2a1a10');
+          addGeo(B, 'solid', T.cylZ, 0, 0, 0, 0.66, 0.66, 0.2, 0, C('#e08a14'));
+          addGeo(B, 'solid', T.cylZ, 0, 0, 0, 0.54, 0.54, 0.26, 0, gold);
+          for (const f of [-1, 1]) {
+            const z = f * 0.15;
+            for (const t of [-0.75, 0.75]) addGeo(B, 'solid', T.box, -0.22 * f, 0, z, 0.1, 0.42, 0.05, 0, dark, 0, t);
+            // A blocky 2, so that it reads from both sides.
+            for (const [x, y, w, hh] of [[0.2, 0.26, 0.36, 0.1], [0.33, 0.13, 0.1, 0.2], [0.2, 0, 0.36, 0.1], [0.07, -0.13, 0.1, 0.2], [0.2, -0.26, 0.36, 0.1]]) box(B, 'solid', x * f, y, z, w, hh, 0.05, dark);
+          }
+        },
+      }).map(([kind, make]) => {
+        const B = builder();
+        make(B);
+        return [kind, keep(geoFrom(B.solid))];
+      }),
+    );
+    /** One pickup. game.js turns and bobs `spin`. */
+    function pickup(kind) {
+      const group = new THREE.Group();
+      const spin = new THREE.Group();
+      const thing = new THREE.Mesh(pickupGeo[kind], MAT.pickup);
+      thing.scale.setScalar(1.3); // they have to be told apart from 100 m off
+      spin.add(thing);
+      const halo = new THREE.Mesh(PLANE.halo, MAT.halo[kind]);
+      halo.position.y = 0.05;
+      const shaft = new THREE.Mesh(PLANE.shaft, MAT.shaft[kind]);
+      shaft.position.y = 4.5;
+      group.add(halo, shaft, spin);
+      scene.add(group);
+      return { group, spin };
+    }
+
+    // ---------------------------------------------------------------- the player
+    // Built when a ride is first used, and kept.
+    const garage = new Map();
+    function buildRide(id) {
+      const { pw, pl, twoHands: bike } = RIDES[id];
+      const m = cars.hero(id, DRESS[id].colors);
+      for (const g of [m.body, m.glow, m.front, m.rear, m.rider]) if (g) keep(g);
       const group = new THREE.Group();
       group.rotation.order = 'YXZ';
       const body = new THREE.Group();
       body.rotation.order = 'YXZ';
-      body.scale.set(0.9, 0.96, 1);
+      // The hot hatch is modelled wider than its collision box, so it is narrowed to suit the lanes.
+      if (id === 'street') body.scale.set(0.9, 0.96, 1);
       group.add(body);
       body.add(new THREE.Mesh(m.body, MAT.hero), new THREE.Mesh(m.glow, MAT.heroGlow));
       const wheels = [];
       for (const [part, axle] of [['front', m.axles.front], ['rear', m.axles.rear]]) {
-        for (const side of [-1, 1]) {
+        for (const side of axle.x ? [-1, 1] : [1]) {
           const hub = new THREE.Group(); // steers
           const spin = new THREE.Group(); // rolls
           const mesh = new THREE.Mesh(m[part], MAT.hero);
@@ -304,13 +396,75 @@
           wheels.push({ hub, spin, r: axle.r, front: part === 'front' });
         }
       }
+      let rider = null;
+      if (m.rider) body.add((rider = new THREE.Mesh(m.rider, MAT.hero)));
+      // Armour: a ram across the nose, a bar across the tail and a plate down each side.
+      const B = builder();
+      const steel = C('#9aa6b8');
+      const w = bike ? 0.34 : pw;
+      const y = bike ? 0.5 : 0.52;
+      for (let i = 0; i < 6; i++) box(B, 'solid', (-w * 5) / 6 + (i * w) / 3, y, -pl - 0.12, w / 3, 0.34, 0.14, i % 2 ? K.black : K.hazard);
+      for (let i = 0; i < 6; i++) box(B, 'solid', (-w * 5) / 6 + (i * w) / 3, y + (bike ? 0.12 : 0.08), pl + 0.08, w / 3, bike ? 0.16 : 0.2, 0.12, i % 2 ? K.hazard : K.black);
+      for (const s of [-1, 1]) {
+        box(B, 'solid', s * w * 0.6, y, -pl + 0.06, 0.12, 0.16, 0.36, C('#33323c'));
+        box(B, 'solid', s * (bike ? 0.27 : pw + 0.02), y + 0.02, 0, 0.07, bike ? 0.24 : 0.36, pl * (bike ? 0.7 : 1.05), steel);
+        for (const z of [-0.42, 0, 0.42]) box(B, 'solid', s * (bike ? 0.31 : pw + 0.06), y + 0.02, z * pl, 0.04, 0.09, 0.09, C('#4a5568'));
+      }
+      const armour = new THREE.Mesh(keep(geoFrom(B.solid)), MAT.hero);
+      armour.visible = false;
+      body.add(armour);
+      // Nitro: two flames out of the back.
+      const flames = new THREE.Group();
+      for (const s of bike ? [1] : [-1, 1]) {
+        const f = new THREE.Group();
+        f.position.set(s * (bike ? 0.2 : pw * 0.52), bike ? 0.5 : 0.36, pl - 0.04);
+        const core = new THREE.Mesh(PLANE.flame, MAT.flameCore);
+        core.scale.set(0.1, 0.1, 0.75);
+        const out = new THREE.Mesh(PLANE.flame, MAT.flame);
+        out.scale.set(0.19, 0.19, 1.5);
+        out.position.z = 0.06;
+        f.add(out, core);
+        flames.add(f);
+      }
+      flames.visible = false;
+      body.add(flames);
       const shadow = new THREE.Mesh(PLANE.shadow, MAT.shadow);
-      shadow.scale.set(2.6, 1, 4.7);
+      shadow.scale.set(2 * pw + 0.76, 1, 2 * pl + 0.4);
       shadow.position.set(0.2, 0.03, 0);
       group.add(shadow);
+      group.visible = false;
       scene.add(group);
-      return { group, body, wheels };
-    })();
+      return { group, body, wheels, rider, armour, flames };
+    }
+    let rideId = null;
+    let player = null;
+    let radioText = '';
+    /** Get into something else: the car on the road, and the one you sit in. */
+    function setRide(id) {
+      if (player) {
+        player.group.visible = false;
+        seat();
+      }
+      if (!garage.has(id)) garage.set(id, buildRide(id));
+      player = garage.get(id);
+      player.group.visible = true;
+      if (id === rideId) return;
+      rideId = id;
+      cockpit.el.remove();
+      cockpit = WG.cockpit({ kind: DRESS[id].cabin, hand: 'right', paint: id === 'street' ? null : DRESS[id].colors.paint });
+      if (radioText) cockpit.radio(radioText);
+      cockpit.dial(dialMax);
+    }
+    /** Put a rider who came off back in the saddle. */
+    function seat() {
+      const { rider, body } = player;
+      if (!rider || rider.parent === body) return;
+      body.add(rider);
+      rider.position.set(0, 0, 0);
+      rider.rotation.set(0, 0, 0);
+      rider.scale.set(1, 1, 1);
+      rider.visible = true;
+    }
 
     // Cones live in one instanced mesh so a lane closure is a single draw call.
     const coneGeo = (() => {
@@ -582,6 +736,176 @@
         },
       },
     };
+    // ---------------------------------------------------------------- the container port
+    const BERTH = 26; // metres of quay between the road and the water
+    /** A box of 12 m. Near ones have ribs down their sides. */
+    function container(B, p, up, yaw, col, near, l = 12.1) {
+      box(B, 'solid', p[0], p[1] + up + 1.3, p[2], 2.44, 2.56, l, col, yaw);
+      if (!near) return;
+      const rib = shade(col, 0.8);
+      const f = [Math.sin(yaw), Math.cos(yaw)];
+      for (let i = -2; i <= 2; i++) box(B, 'solid', p[0] + f[0] * i * l * 0.19, p[1] + up + 1.3, p[2] + f[1] * i * l * 0.19, 2.56, 2.2, 0.3, rib, yaw);
+    }
+    /** A crane that lifts boxes off ships: four legs, a long arm out over the water. */
+    function quayCrane(B, s, d, col) {
+      const yaw = yawAt(s);
+      const put = (ds, dd, y, w, hh, l, c = col, tilt = 0) => {
+        const p = at(s + ds, X.uL - 0.35 - d - dd, y);
+        addGeo(B, 'solid', T.box, p[0], p[1], p[2], w, hh, l, yaw, c, 0, tilt);
+      };
+      const dark = shade(col, 0.72);
+      for (const ds of [-7, 7]) {
+        for (const dd of [-7, 7]) {
+          put(ds, dd, 16, 1.1, 32, 1.1);
+          put(ds, dd, 0.7, 1.5, 1.4, 3, K.black);
+        }
+        put(ds, 0, 13, 14, 1, 0.9, dark);
+        put(ds, 0, 31.5, 16, 1.4, 1.1);
+        put(ds, 0, 22, 18, 0.7, 0.6, dark, 0.85);
+      }
+      for (const dd of [-7, 7]) put(0, dd, 13, 0.9, 1, 14, dark);
+      // The arm, its mast and the stays that hold it.
+      for (const ds of [-2.2, 2.2]) put(ds, 14, 33.4, 60, 1.6, 0.8);
+      put(0, 14, 34.4, 58, 0.4, 4.4, dark);
+      for (const ds of [-2.2, 2.2]) {
+        put(ds, -4, 41, 0.9, 15, 0.9);
+        put(ds, 14.5, 41, 38, 0.4, 0.4, dark, 0.37);
+        put(ds, -9.5, 41, 17, 0.4, 0.4, dark, -0.9);
+      }
+      put(0, -10, 36, 8, 4, 5, K.white);
+      put(0, 24, 31.4, 3, 2.2, 2.4, K.black);
+      const load = at(s, X.uL - 0.35 - d - 24, 17);
+      container(B, load, 0, yaw, pick(PAL.cargo, () => hash2(s, 3)), true);
+      for (const ds of [-3, 3]) put(ds, 24, 25, 0.12, 11, 0.12, K.black);
+      for (const y of [48.6]) {
+        const p = at(s, X.uL - 0.35 - d + 4, y);
+        box(B, 'glow', p[0], p[1], p[2], 1.2, 1, 1.2, C('#ff3a30'));
+      }
+    }
+    /** A container ship tied up at the quay, stern first or bow first. */
+    function ship(B, s, rnd) {
+      const hull = pick([C('#1d5c78'), C('#c9443f'), C('#24484f'), C('#e8a33a')], rnd);
+      const u = X.uL - 0.35 - BERTH - 17;
+      const yaw = yawAt(s);
+      const o = at(s, u, 0);
+      const f = [Math.sin(yaw), Math.cos(yaw)];
+      const dir = rnd() < 0.5 ? 1 : -1;
+      const put = (key, along, off, y, w, hh, l, col, turn = 0) => box(B, key, o[0] + f[0] * along * dir + f[1] * off, SEA_Y + y, o[2] + f[1] * along * dir - f[0] * off, w, hh, l, col, yaw + turn);
+      put('solid', 0, 0, 6, 22, 15, 118, hull);
+      put('solid', 0, 0, 0.6, 22.3, 2.6, 118.4, C('#a8332e'));
+      put('solid', 0, 0, 12.6, 22.4, 0.7, 118.6, K.white);
+      // The bow: a square turned on its corner.
+      put('solid', 59, 0, 7.5, 15.6, 18, 15.6, hull, Math.PI / 4);
+      // The bridge, with its row of windows.
+      put('solid', -44, 0, 24, 20, 22, 9, K.white);
+      put('solid', -40.4, 0, 32, 21, 2.2, 2.4, K.black);
+      put('solid', -51, 0, 26, 7, 18, 5, pick(PAL.cargo, rnd));
+      for (let k = 0; k < 6; k++) {
+        const along = -30 + k * 13.6;
+        const high = 2 + Math.floor(rnd() * 4);
+        for (let i = 0; i < 4; i++) {
+          const n = Math.max(1, high - (rnd() < 0.3 ? 1 : 0));
+          for (let j = 0; j < n; j++) put('solid', along, -7.7 + i * 5.13, 14.4 + j * 2.66, 5, 2.6, 12.3, pick(PAL.cargo, rnd));
+        }
+      }
+    }
+    /** A crane on rails that stands over the whole road, with a box on its way across. */
+    function portal(B, over, s, col) {
+      const yaw = yawAt(s);
+      const uA = X.uL - 6;
+      const uB = X.on1 + 6;
+      const put = (into, ds, u, y, w, hh, l, c) => {
+        const p = at(s + ds, u, y);
+        box(into, 'solid', p[0], p[1], p[2], w, hh, l, c, yaw);
+      };
+      for (const u of [uA, uB]) {
+        for (const ds of [-6, 6]) put(B, ds, u, 8, 1.1, 16, 1.1, col);
+        put(B, 0, u, 0.9, 1.4, 1.4, 15, K.hazard);
+        put(B, 0, u, 10, 0.8, 0.9, 12, shade(col, 0.75));
+      }
+      const mid = (uA + uB) / 2;
+      for (const ds of [-6, 6]) put(over, ds, mid, 16.4, uB - uA + 5, 1.7, 1.2, col);
+      for (const u of [uA, uB]) put(over, 0, u, 16.4, 1, 1.2, 12, shade(col, 0.75));
+      const u = lerp(uA + 5, uB - 5, hash2(s, 5));
+      put(over, 0, u, 17.8, 3.4, 1.6, 13, K.black);
+      for (const ds of [-3.5, 3.5]) put(over, ds, u, 14.6, 0.14, 5.5, 0.14, K.black);
+      container(over, at(s, u, 9.3), 0, yaw, pick(PAL.cargo, () => hash2(s, 7)), true);
+    }
+    THEMES.docks = {
+      D: [0, 2, 8, BERTH - 0.05, BERTH, 50, 90, 150, 230, 340],
+      height: (side, d, s) => (side < 0 && d >= BERTH ? SEA_Y - 3 - ry(s) : d < 2 ? -0.05 : -0.2),
+      color(side, d, hgt, slope, s) {
+        if (slope > 3) return PAL.bank;
+        // Concrete slabs, and a yellow edge to the quay.
+        return side < 0 && d > 8 && d < BERTH ? PAL.land[1] : land(side, d, s, 60);
+      },
+      decor(B, s0, s1, rnd, dens, over) {
+        const every = (n, from = s0) => {
+          const out = [];
+          for (let s = Math.ceil(from / n) * n; s < s1; s += n) out.push(s);
+          return out;
+        };
+        // The quay: bollards, a painted edge, ships and the cranes that empty them.
+        for (const s of every(10)) {
+          const p = ground(-1, BERTH - 1.2, s);
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 0.4, p[2], 0.34, 0.8, 0.34, 0, K.black);
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 0.85, p[2], 0.5, 0.2, 0.5, 0, K.hazard);
+          quad(B, 'solid', at(s, X.uL - BERTH + 0.1, -0.16), at(s, X.uL - BERTH + 0.8, -0.16), at(s + 5, X.uL - BERTH + 0.8, -0.16), at(s + 5, X.uL - BERTH + 0.1, -0.16), K.hazard);
+        }
+        for (const s of every(200)) if (hash2(s, 11) < 0.75) ship(B, s + 70, rnd);
+        for (const s of every(120)) if (hash2(s, 17) < 0.7) quayCrane(B, s + 50, 14, pick(PAL.crane, rnd));
+        for (const s of every(20)) {
+          if (hash2(s, 19) > 0.35 * dens) continue;
+          const p = ground(-1, 7 + hash2(s, 23) * 3, s);
+          const n = 1 + Math.floor(rnd() * 2);
+          for (let j = 0; j < n; j++) container(B, p, j * 2.62, yawAt(s), pick(PAL.cargo, rnd), true);
+        }
+        // The yard on the other side: streets of stacked boxes, with sheds and tanks behind.
+        const shed = hash2(Math.floor(s0 / 160), 29);
+        for (const [row, d] of [11, 17, 33, 39, 58, 64, 90, 96].entries()) {
+          if (row > 5 && dens < 1) continue;
+          if (shed < 0.4 && d > 30 && d < 80) continue;
+          for (const s of every(13.4)) {
+            const q = hash2(Math.floor(s / 67) + row * 3, 31);
+            if (q < 0.24) continue; // a gap to drive a truck through
+            const n = Math.round(q * 3.4 + rnd() * 1.6 + (d > 30 ? 1 : 0));
+            const p = ground(1, d, s);
+            for (let j = 0; j < n; j++) container(B, p, j * 2.62, yawAt(s), pick(PAL.cargo, rnd), d < 30);
+          }
+        }
+        if (shed < 0.4) {
+          for (const s of every(40)) {
+            const yaw = yawAt(s);
+            const p = ground(1, 54, s + 20);
+            const wall = shed < 0.2 ? PAL.concrete : pick(PAL.cargo, () => shed * 2.4);
+            box(B, 'solid', p[0], p[1] + 5, p[2], 38, 10, 38, wall, yaw);
+            // A saw-tooth roof, and doors for the lorries.
+            for (let i = 0; i < 3; i++) {
+              const q = at(s + 7 + i * 12.8, X.on1 + 54.3, 11.3);
+              addGeo(B, 'solid', T.box, q[0], q[1], q[2], 38, 0.5, 13.2, yaw, PAL.post, 0.32);
+            }
+            for (let i = 0; i < 3; i++) {
+              const q = at(s + 8 + i * 12, X.on1 + 35.2, 2.4);
+              box(B, 'solid', q[0], q[1], q[2], 0.3, 5, 7, i % 2 ? PAL.sign : K.black, yaw);
+            }
+          }
+        }
+        for (let i = 0; i < 2 * dens; i++) {
+          const p = ground(1, 125 + rnd() * 120, s0 + rnd() * CHUNK);
+          const r = 8 + rnd() * 8;
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 7, p[2], r, 14, r, rnd(), pick([K.white, PAL.concrete, PAL.cargo[6]], rnd));
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 11.6, p[2], r + 0.15, 1.4, r + 0.15, 0, PAL.crane[0]);
+        }
+        // Tall lamp masts, and something green in the central reservation.
+        for (const s of every(100)) {
+          const p = ground(s % 200 ? 1 : -1, 4.6, s);
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 12, p[2], 0.3, 24, 0.3, 0, PAL.post);
+          box(B, 'solid', p[0], p[1] + 24, p[2], 3.4, 0.5, 3.4, PAL.post);
+          for (const [x, z] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) box(B, 'glow', p[0] + x, p[1] + 23.5, p[2] + z, 0.9, 0.5, 0.9, K.warm);
+        }
+        for (const s of every(700)) if (s > 500 && !inFork(s + 90, 60) && [-1, 0, 1].every((k) => Math.abs(bridgeS(Math.floor((s - 1500) / 2100) + k + 1) - s - 90) > 60)) portal(B, over, s + 90, pick(PAL.crane, rnd));
+      },
+    };
     let THEME = THEMES.forest;
 
     // ---------------------------------------------------------------- the road, a stretch at a time
@@ -699,7 +1023,7 @@
         }
       }
       buildTunnels(B, over, s0, s1);
-      THEME.decor(B, s0, s1, rnd, dens());
+      THEME.decor(B, s0, s1, rnd, dens(), over);
       // Overhead sign gantries every kilometre.
       for (let s = Math.ceil((s0 - 640) / 1000) * 1000 + 640; s < s1; s += 1000) {
         if (s < s0 || s < 600 || inTunnel(s, 30) || inFork(s, 40)) continue;
@@ -925,7 +1249,15 @@
         const w = widthAt(s + 10);
         const env = clamp(Math.min(s - f.sN - 40, f.sT - 40 - s) / 120, 0, 1);
         const hz = hash2(f.seed % 1000, Math.floor(s / 20));
-        if (theme === 'desert' && w > 22 && env > 0) {
+        if (theme === 'docks' && w > 12 && env > 0) {
+          // Boxes, stacked as wide as the island allows.
+          const wide = Math.min(6, Math.floor((w - 7) / 2.7));
+          for (let i = 0; i < wide; i++) {
+            const high = Math.round(env * 5 * hash2(f.seed % 641 + i, Math.floor(s / 60)));
+            const p = at(s + 10, f.uB + (i - (wide - 1) / 2) * 2.7, 0.1);
+            for (let j = 0; j < high; j++) container(B, p, j * 2.62, yawAt(s + 10), pick(PAL.cargo, rnd), i === 0 || i === wide - 1);
+          }
+        } else if (theme === 'desert' && w > 22 && env > 0) {
           const H = env * (18 + 26 * hash2(f.seed % 977, Math.floor(s / 60)));
           const p = at(s + 10, f.uB, 0);
           box(B, 'rock', p[0], p[1] + H / 2, p[2], w - 12, H, 20.5, K.white, yawAt(s + 10));
@@ -959,7 +1291,7 @@
           const half = theme === 'city' ? Math.min(w - 8, 26) / 2 + 1 : (w - 12) / 2 + 1;
           if (Math.abs(u - f.uB) < half) continue;
         }
-        if (theme === 'city') continue;
+        if (theme === 'city' || theme === 'docks') continue;
         const p = at(s, u, 0.15);
         if (theme === 'forest') pine(B, p, 8 + rnd() * 9, pick(PAL.leaf, rnd));
         else if (theme === 'alpine') {
@@ -1042,10 +1374,11 @@
       }
       if (SCENES[m.theme].win) for (const mat of [MAT.win, MAT.backdropWin]) SCENES[m.theme].win.forEach((c, i) => mat.uniforms[['uA', 'uB', 'uC'][i]].value.set(c));
       if (SCENES[m.theme].sea) {
-        MAT.sea.uniforms.uA.value.set(SCENES.coast.sea[0]);
-        MAT.sea.uniforms.uB.value.set(SCENES.coast.sea[1]);
+        MAT.sea.uniforms.uA.value.set(SCENES[m.theme].sea[0]);
+        MAT.sea.uniforms.uB.value.set(SCENES[m.theme].sea[1]);
       }
       MAT.floor.uniforms.uColor.value.set(SCENES[m.theme].land[0]);
+      radioText = m.radio;
       cockpit.radio(m.radio);
       setDial(m.maxKmh);
       // Road texture: flat tarmac, darker tyre tracks and the lane lines. The brush marks are added
@@ -1163,6 +1496,28 @@
           addGeo(B, 'solid', T.peak, bx, SEA_Y + 11, bz, 5, 17, 0.4, 0, K.white);
         }
         plane(MAT.sea);
+      } else if (m.theme === 'docks') {
+        // Low hills behind the town, more cranes along the shore, and ships waiting for a berth.
+        ring(26, 1500, 2200, (x, z, f) => {
+          if (x < -300) return;
+          addGeo(B, 'solid', T.blob, x, -70, z, 340 + rnd() * 280, 110 + rnd() * 150, 300, rnd() * 3, R[f > 0.5 ? 1 : 0]);
+        });
+        ring(34, 700, 1300, (x, z) => {
+          const col = R[0];
+          const H = 60 + rnd() * 50;
+          if (x < -120) {
+            if (rnd() < 0.55) return;
+            const l = 90 + rnd() * 90;
+            const yaw = rnd() * 3;
+            box(B, 'solid', x, SEA_Y + 7, z, l, 16, 24, shade(col, 0.8), yaw);
+            for (let i = 0; i < 4; i++) box(B, 'solid', x + Math.cos(yaw) * (i - 1.2) * l * 0.18, SEA_Y + 22, z - Math.sin(yaw) * (i - 1.2) * l * 0.18, l * 0.16, 12 + rnd() * 10, 20, pick(PAL.cargo, rnd), yaw);
+            return;
+          }
+          for (const q of [-14, 14]) box(B, 'solid', x + q, H / 2 - 20, z, 4, H, 4, col);
+          box(B, 'solid', x, H - 20, z, 110, 5, 5, col);
+          box(B, 'solid', x - 10, H - 4, z, 3, 34, 3, col);
+        });
+        plane(MAT.sea);
       } else if (m.theme === 'desert') {
         ring(30, 1300, 2200, (x, z, f) => {
           const w = 70 + rnd() * 190;
@@ -1252,12 +1607,52 @@
     function poseCar(dt) {
       const r = G.run;
       const c = r.crash;
-      player.body.rotation.z = c ? c.roll : -r.steer * GRIP * 0.003;
+      const lean = RIDES[rideId].twoHands ? r.steer * (0.25 + 0.4 * clamp(r.speed / 60, 0, 1)) : r.steer * GRIP * 0.003;
+      player.body.rotation.z = c ? c.roll + (player.rider ? clamp(c.t * 3, 0, 1) * 1.35 : 0) : -lean;
       player.body.rotation.x = !c && r.brake ? -0.022 : 0;
       for (const w of player.wheels) {
         w.spin.rotation.x = (w.spin.rotation.x - (r.speed * dt) / w.r) % (Math.PI * 2);
-        if (w.front) w.hub.rotation.y = -r.steer * 0.35;
+        if (w.front) w.hub.rotation.y = -r.steer * (player.rider ? 0.12 : 0.35);
       }
+      player.armour.visible = r.armour > 0;
+      player.flames.visible = r.boostT > 0 && !c;
+      if (player.flames.visible) for (const f of player.flames.children) f.scale.set(0.85 + Math.random() * 0.3, 0.85 + Math.random() * 0.3, 0.7 + Math.random() * 0.7);
+      if (player.rider) {
+        if (c && c.t < 5) throwRider(c, dt);
+        else seat();
+      }
+      // Smoke out of the driver's window.
+      if (r.smokeT > 0 && !c && (puffT -= dt) <= 0) {
+        puffT = 0.16;
+        const p = at(r.s - 0.2, r.u + RIDES[rideId].pw + 0.1, 1.25);
+        particles.smoke.emit(p[0], p[1], p[2], rand() * 0.6 + 0.8, 0.5 + Math.random() * 0.5, -r.speed * 0.55, 0.5, 0.12 + Math.random() * 0.1);
+      }
+    }
+    let puffT = 0;
+    const flight = new THREE.Vector3();
+    const turnBy = new THREE.Vector3();
+    /** The rider keeps the speed the bike has just lost, and lands somewhere up the road. */
+    function throwRider(c, dt) {
+      const { rider, body, group } = player;
+      if (rider.parent === body) {
+        group.updateMatrixWorld(true);
+        scene.attach(rider);
+        flight.set(rand() * 3, 5.5 + Math.random() * 2, -(c.kmh / 3.6) * 0.5 - 4);
+        turnBy.set(-7 - Math.random() * 3, rand() * 3, rand() * 3);
+      }
+      flight.y -= 16 * dt;
+      rider.position.addScaledVector(flight, dt);
+      const floor = ry(-rider.position.z) + 0.3;
+      if (rider.position.y < floor) {
+        rider.position.y = floor;
+        flight.y = Math.abs(flight.y) > 2 ? Math.abs(flight.y) * 0.35 : 0;
+        flight.x *= 0.6;
+        flight.z *= 0.6;
+        turnBy.multiplyScalar(0.5);
+      }
+      rider.rotation.x += turnBy.x * dt;
+      rider.rotation.y += turnBy.y * dt;
+      rider.rotation.z += turnBy.z * dt;
     }
     /** The car's interior: `rush` is how fast it feels, 0 to 1. */
     function dash(view, kmh, rush, dt) {
@@ -1266,9 +1661,9 @@
       if (view !== 'cockpit') return;
       // A pretend five-speed box, so the rev counter has something to do.
       const g = clamp(kmh / (G.map.maxKmh * 1.02), 0, 0.999) * 5;
-      cockpit.set({ speed: kmh, frac: kmh / dialMax, rpm: 0.3 + 0.62 * (g % 1), steer: r.steer, lat: r.steer * rush + r.steer * 0.3, buzz: G.calm ? 0 : rush * 0.6 + r.shake, dark: G.tunnelFade, dt });
+      cockpit.set({ speed: kmh, frac: clamp(kmh / dialMax, 0, 1.04), rpm: 0.3 + 0.62 * (g % 1), steer: r.steer, lat: r.steer * rush + r.steer * 0.3, buzz: G.calm ? 0 : rush * 0.6 + r.shake, dark: G.tunnelFade, dt });
     }
-    const drawMirror = G.mirror({ renderer, scene, player, keep, before: (cam) => ink.sky.position.copy(cam.position) });
+    const drawMirror = G.mirror({ renderer, scene, keep, before: (cam) => ink.sky.position.copy(cam.position) });
     /** Draw the frame. `v` is the speed to show, in m/s: 0 when the car is not being driven. */
     function draw(dt, view, v) {
       const r = G.run;
@@ -1279,7 +1674,8 @@
       ink.U.uFog.value.set(G.map.look.fogNear + G.fogLift, G.map.look.fogFar + G.fogLift);
       // Tunnels dim the daylight; night roads and tunnels switch the headlights on.
       ink.U.uDark.value = G.tunnelFade * 0.75;
-      ink.U.uHead.value = G.map.look.night ? 0.9 : G.tunnelFade;
+      ink.U.uHead.value = Math.max(G.map.look.night ? 0.9 : G.tunnelFade, 0) + G.flash * 1.3;
+      if (player.rider && player.rider.parent === scene) player.rider.visible = player.group.visible;
       const hp = at(r.s + 1.5, r.u, 0.8);
       const ht = at(r.s + 40, r.u, 0);
       ink.U.uHeadPos.value.set(hp[0], hp[1], hp[2]);
@@ -1306,7 +1702,13 @@
     return {
       id: 'comic',
       canvas,
-      interior: cockpit.el,
+      get interior() {
+        return cockpit.el;
+      },
+      setRide,
+      get ride() {
+        return rideId;
+      },
       camera,
       // Where this look differs from the cameras in game.js (CAM_BASE), in the units of the camera menu.
       // `pull` is how far speed draws the chase camera in and down.
@@ -1318,9 +1720,12 @@
       },
       vignette: [260, 0.55], // km/h over 150 at which the edges are darkest, and how dark
       paints: { car: CAR_PAINT.length, cab: CAB_PAINT.length, box: BOX_PAINT.length },
-      player,
+      get player() {
+        return player;
+      },
       coneMesh,
       vehicle,
+      pickup,
       remove: (mesh) => scene.remove(mesh.group),
       setMap,
       chunk,

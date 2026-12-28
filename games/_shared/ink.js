@@ -86,6 +86,19 @@
         P.clouds(10, [90, 170], [0.6, 0.9], ['#2a1262', '#5a2190', '#a83ca0', '#ff7ab0'], { ink: '#0a0424', lw: 4, dir: -1 });
       },
     },
+    riso: {
+      name: 'Dockside Riso', ink: '#12363f', inkFar: '#5a8f92', line: 1.9, wobble: 1.5, fade: 320, farLine: 0.4, hatch: 0.25, grime: 1, spec: 0.7, rim: '#ffd9a8', rimK: 0.5,
+      lit: '#ffe9c8', shade: '#4f97a0', half: 0.55, sun: [-0.7, 0.42, 0.35],
+      fog: '#ffc79a', fogHigh: '#ff9f86', fogSteps: 5, back: 0.4, streak: '#fff3da', glint: '#ffe0b4', glass: '#14414a',
+      cabin: ['#ffe3bd', '#e9b98c', '#155a62', '#2f8c8f', '#7cc4b8', '#0f3f47', '#ff5a4a', '#c23a3a', '#ffe9c8', '#ffc53d', '#ffcfa6'],
+      ui: { ink: '#12363f', paper: '#fff1dc', text: '#12363f', soft: '#6f8f8e', a: '#ff5a4a', b: '#12a5a0', hi: '#ffc53d', hud: '#fff3da' },
+      sky(g, W, H, R, P) {
+        // Two inks on cream paper, in hard bands, with a sun too big for the page.
+        P.grad(['#168f96', '#5fb5a8', '#f3dcae', '#ffb586', '#ff8a70'], 16);
+        P.sun('#ff4f45', 118);
+        P.bars(['#fff1dc', '#ffcf9e', '#168f96'], 20, 0.3, 0.8);
+      },
+    },
     manga: {
       name: 'Manga Splash', ink: '#0c0b0e', inkFar: '#0c0b0e', line: 2.7, wobble: 2.2, boil: 8, fade: 520, farLine: 0.5, hatch: 0.9, grime: 0, spec: 1, rim: '#ffffff', rimK: 0, mono: 1,
       lit: '#ffffff', shade: '#8c8c8c', half: 0.8, sun: [-0.62, 0.58, 0.42],
@@ -117,6 +130,11 @@
     alpine: {
       look: 'frost', road: '#7d86a4', line: '#ffffff', edge: '#f0a63c', land: ['#f7f9fd', '#dde7f6', '#ffffff'], bank: '#9aa6c4', leaf: ['#2e5a78', '#3a6c86', '#27496e', '#467c8e'], leafy: ['#d9483b', '#f0a63c', '#e07a4a'], trunk: '#4a3a4e', rock: '#8794b8',
       range: ['#6f8fc4', '#9db6dc', '#ffffff'], rail: '#dfe6f4', post: '#4a5a8a', concrete: '#d3dcee', gantry: '#4a5a8a', sign: '#3560a8', kerb: ['#d9483b', '#ffffff'], wall: ['#ffffff', '#3560a8'], crowd: ['#d9483b', '#f0a63c', '#3560a8', '#f4f1ea', '#6b7ba6', '#7fa6b8'], stand: ['#c3cfe8', '#9fb0d4'],
+    },
+    docks: {
+      look: 'riso', road: '#8b8f8d', line: '#fff3da', edge: '#ffc53d', land: ['#d9b78e', '#c9a47c', '#e6c9a0'], bank: '#b9c4b4', leaf: ['#2f8c7c', '#4aa58a', '#1f6f6b'], leafy: ['#8fae5a', '#ffb23e', '#5fa58a'], trunk: '#5a4a3e', rock: '#a08e7c',
+      range: ['#3f9a9c', '#7fbcae', '#ffd9ac'], sea: ['#2aa3a2', '#6cc7b8'], cargo: ['#ff5a4a', '#12a5a0', '#ffc53d', '#fff1dc', '#1d6c8c', '#ff8a5c', '#7cc4b8', '#c9443f'], crane: ['#ff5a4a', '#ffc53d', '#12a5a0'],
+      rail: '#f0dcb8', post: '#3f6f74', concrete: '#eed9b6', gantry: '#3f6f74', sign: '#0f6f74', kerb: ['#ff5a4a', '#fff3da'], wall: ['#fff3da', '#12a5a0'], crowd: ['#ff5a4a', '#ffc53d', '#12a5a0', '#fff1dc', '#1d6c8c', '#ff8a5c'], stand: ['#d9c39e', '#b9a27e'],
     },
     city: {
       look: 'neon', road: '#5a5a92', line: '#fbf6ff', edge: '#ffd02e', land: ['#2c2660', '#241f52', '#372e74'], bank: '#4a4680', leaf: ['#3a7a86', '#2c4f86'], leafy: ['#8a4bff', '#ff2f9e'], trunk: '#2a1c40', rock: '#4a4488',

@@ -59,7 +59,8 @@ const views = (look) => () =>
           const F = window.__fastLane;
           let off = 0;
           let turned = 0;
-          for (let i = 0; i < 60; i++) {
+          // At least six seconds, and on until the car has turned: some stretches are dead straight.
+          for (let i = 0; i < 60 || (turned <= 0.01 && i < 400); i++) {
             F.simulate(0.1);
             F.aim();
             const { group, body } = F.player;

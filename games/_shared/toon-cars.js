@@ -1,6 +1,6 @@
-// Cartoon vehicles shared by Apex Circuit and Fast Lane: two detailed player cars (mesh data in
-// toon-cars-data.js, modelled by dev/models/toon-cars.py) and chunky traffic built here in code.
-// Load after toon-cars-data.js. Everything faces -z with its origin on the ground, mid-footprint.
+// Cartoon vehicles shared by Apex Circuit and Fast Lane: detailed player cars (mesh data in
+// toon-cars-data.js, modelled by dev/models/toon-cars.py; Fast Lane's other rides are in its own
+// rides-data.js) and chunky traffic built here in code. Load after toon-cars-data.js. Everything faces -z with its origin on the ground, mid-footprint.
 //
 //   const cars = WorkGames.toonCars(THREE);
 //   cars.hero('gt', { paint: '#e01b2a' })            -> { body, glow, front, rear, axles }
@@ -58,7 +58,8 @@
       return g;
     }
     function hero(kind, colors = {}) {
-      const data = WG.toonCarData;
+      // Fast Lane's other rides come in a file of their own, which only that game loads.
+      const data = [WG.toonCarData, WG.toonRideData].find((all) => all && all[kind]);
       const d = data[kind];
       const set = { paint: '#e01b2a', glass: '#1d2a4a', trim: '#1c1a22', tyre: '#17161c', rim: '#e9e6f0', head: '#fff6d0', tail: '#ff2a35', accent: '#ffc21a', metal: '#b9bcc8', stripe: '#ffffff', ...colors };
       const table = data.mats.map((m) => rgb(set[m]));
@@ -69,6 +70,7 @@
         glow: decode(d.body, table, (m) => lamp.includes(m)),
         front: decode(d.front, table, solid),
         rear: decode(d.rear, table, solid),
+        rider: d.rider ? decode(d.rider, table, solid) : null,
         axles: d.axles,
       };
     }
@@ -80,7 +82,7 @@
     };
     /** Collects flat-shaded triangles. `solid` is lit, `glow` holds the lamps. */
     function maker() {
-      const B = { solid: { p: [], n: [], c: [] }, glow: { p: [], n: [], c: [] }, dz: 0 };
+      const B = { solid: { p: [], n: [], c: [] }, glow: { p: [], n: [], c: [] }, dz: 0, dy: 0 };
       const tri = (key, a, b, c, col) => {
         const k = B[key];
         const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -89,7 +91,7 @@
         const l = Math.hypot(...n);
         if (l < 1e-9) return;
         for (const q of [a, b, c]) {
-          k.p.push(q[0], q[1], q[2] + B.dz);
+          k.p.push(q[0], q[1] + B.dy, q[2] + B.dz);
           k.n.push(n[0] / l, n[1] / l, n[2] / l);
           k.c.push(col[0], col[1], col[2]);
         }
@@ -158,9 +160,9 @@
           }
         }
       };
-      const wheel = (x, z, r, w, col = K.hub) => {
+      /** `s` is the side its face is on: outwards, unless the inside shows too. */
+      const wheel = (x, z, r, w, col = K.hub, s = Math.sign(x) || 1) => {
         const n = 14;
-        const s = Math.sign(x) || 1;
         const pt = (i, rr, xx) => {
           const a = (i / n) * Math.PI * 2;
           return [xx, r + Math.sin(a) * rr, z + Math.cos(a) * rr];
@@ -474,7 +476,94 @@
       plate(0.64, R + 0.03, K.plateR);
       return { ind: [hw - 0.12, 1.24, R + 0.03] };
     }
-    function traffic(type, { w, l }, paint = '#ffffff', trim = '#ffffff') {
+    /**
+     * A lorry on four tall legs, with a container slung between them and the cab on top. The legs stand
+     * where `legs` says (see VEH in Fast Lane), because the space between them is there to be used.
+     */
+    function mStilt(M, w, l, P, Q, legs) {
+      const { box, wheel, lamp, plate, quad, wedge } = M;
+      const F = -l / 2;
+      const R = l / 2;
+      const belly = 2.72;
+      const x = legs.x;
+      const r = 0.5;
+      const deep = tint(P, 0.72);
+      for (const s of [-1, 1]) {
+        for (const [a, b] of legs.spans) {
+          // Forward is -z here and + in the rules.
+          const z0 = -b;
+          const z1 = -a;
+          const mid = (z0 + z1) / 2;
+          const n = 3;
+          for (let i = 0; i < n; i++) for (const face of [-1, 1]) wheel(s * x, z0 + r + ((z1 - z0 - 2 * r) * i) / (n - 1), r, legs.hw * 2 - 0.06, K.hub, face);
+          box(s * x, 1.16, mid, legs.hw * 2 - 0.02, 0.26, z1 - z0 - 0.1, deep);
+          // Two legs leaning together, in the shape of an A.
+          for (const [lo, hi] of [[z0 + 0.35, mid - 0.5], [z1 - 0.35, mid + 0.5]]) wedge(1.26, belly + 0.05, lo - 0.24, lo + 0.24, legs.hw - 0.02, hi - 0.2, hi + 0.2, legs.hw - 0.02, P, { x: s * x });
+          box(s * x, 1.98, mid, legs.hw * 1.4, 0.16, (z1 - z0) * 0.62, deep);
+          // Warning stripes low down on both ends, where they matter to whoever comes from behind.
+          for (const [e, out] of [[z0, -1], [z1, 1]]) for (let i = 0; i < 4; i++) box(s * x, 0.72 + i * 0.16, e + out * 0.02, legs.hw * 2, 0.16, 0.1, i % 2 ? K.black : rgb('#ffc21a'));
+        }
+        box(s * x, belly + 0.17, 0, legs.hw * 2, 0.34, l - 0.5, P);
+        // A string of lamps along the underside shows the way through.
+        for (let z = F + 0.9; z < R - 0.6; z += 1.6) box(s * (x - legs.hw - 0.1), belly - 0.02, z, 0.12, 0.1, 0.5, K.head, 'glow');
+      }
+      for (const z of [F + 0.5, -2, 2, R - 0.5]) box(0, belly + 0.17, z, x * 2, 0.3, 0.5, deep);
+      box(0, belly + 0.36, 0.9, x * 2 + 0.1, 0.08, l - 2.2, K.chassis);
+      // The way in, painted like a height limit.
+      for (const [z, out] of [[F + 0.22, -1], [R - 0.22, 1]]) {
+        const n = 10;
+        for (let i = 0; i < n; i++) box(-x + ((i + 0.5) * 2 * x) / n, belly + 0.17, z + out * 0.02, (2 * x) / n, 0.34, 0.12, i % 2 ? K.black : rgb('#ffc21a'));
+      }
+      M.B.dy = belly + 0.36;
+      const top = 2.32;
+      box(0, top / 2 + 0.06, 1.15, 2.5, top, l - 2.7, Q);
+      // Corrugated sides, corner castings and the doors.
+      for (let z = F + 2.7; z < R - 0.35; z += 0.42) for (const s of [-1, 1]) box(s * 1.27, top / 2 + 0.06, z, 0.08, top - 0.3, 0.16, tint(Q, 0.82));
+      for (const z of [F + 2.58, R - 0.28]) for (const s of [-1, 1]) box(s * 1.22, top / 2 + 0.06, z, 0.2, top + 0.06, 0.2, tint(Q, 0.68));
+      box(0, top / 2 + 0.06, R - 0.18, 0.06, top - 0.2, 0.05, K.trim);
+      for (const q of [-0.8, -0.35, 0.35, 0.8]) box(q, top / 2 + 0.06, R - 0.17, 0.06, top - 0.3, 0.05, K.chrome);
+      M.B.dy = belly + 0.36 - 0.42;
+      cab(M, F + 0.05, 1.42, 2.1, 2.72, P);
+      M.B.dy = 0;
+      quad('solid', [x, 2.6, R - 0.1], [-x, 2.6, R - 0.1], [-x, belly, R - 0.1], [x, belly, R - 0.1], K.black);
+      for (const s of [-1, 1]) {
+        box(s * x, 1.55, F + 0.06, 0.26, 0.24, 0.08, K.head, 'glow');
+        box(s * x, 1.62, R - 0.04, 0.26, 0.34, 0.08, K.tail, 'glow');
+      }
+      lamp(1.1, belly + 0.42 + top, R - 0.16, 0.16, 0.12, K.amber);
+      plate(belly - 0.02, R - 0.04, K.plateR);
+      return { ind: [x - 0.02, 1.98, R - 0.02] };
+    }
+    function mBike(M, w, l, P) {
+      const { box, wheel, wedge } = M;
+      const F = -l / 2;
+      const R = l / 2;
+      const r = 0.33;
+      for (const z of [F + r + 0.02, R - r - 0.02]) for (const s of [-1, 1]) wheel(s * 0.045, z, r, 0.09, K.chrome);
+      box(0, 0.5, 0.02, 0.32, 0.42, 0.56, K.trim);
+      wedge(0.7, 1.02, F + 0.42, 0.12, 0.17, F + 0.62, 0.06, 0.13, P);
+      wedge(0.74, 0.9, 0.1, R - 0.14, 0.14, 0.12, R - 0.02, 0.09, P, { bottom: true });
+      box(0, 0.94, 0.3, 0.26, 0.08, 0.5, K.black);
+      wedge(0.98, 1.26, F + 0.34, F + 0.6, 0.12, F + 0.52, F + 0.62, 0.09, K.glass);
+      for (const s of [-1, 1]) {
+        box(s * 0.09, 0.62, F + 0.42, 0.05, 0.62, 0.07, K.chrome);
+        box(s * 0.16, 0.42, R - 0.42, 0.09, 0.12, 0.66, K.chrome);
+        box(s * 0.26, 1.04, F + 0.66, 0.24, 0.05, 0.05, K.black);
+        box(s * 0.33, 1.2, F + 0.58, 0.13, 0.09, 0.04, K.trim);
+        // The rider: arms and legs.
+        wedge(1.02, 1.42, F + 0.6, F + 0.76, 0.055, 0.0, 0.18, 0.065, K.trim, { x: s * 0.29, bottom: true });
+        wedge(0.72, 0.96, -0.2, 0.0, 0.075, -0.06, 0.42, 0.085, K.chassis, { x: s * 0.23, bottom: true });
+        box(s * 0.23, 0.52, 0.06, 0.12, 0.44, 0.16, K.chassis);
+      }
+      wedge(0.94, 1.5, 0.16, 0.5, 0.17, -0.12, 0.2, 0.22, tint(P, 0.85), { bottom: true });
+      wedge(1.5, 1.86, -0.24, 0.1, 0.13, -0.2, 0.04, 0.11, K.white, { bottom: true });
+      box(0, 1.68, -0.23, 0.22, 0.12, 0.06, K.black);
+      box(0, 0.86, F + 0.36, 0.2, 0.15, 0.06, K.head, 'glow');
+      box(0, 0.84, R - 0.05, 0.2, 0.1, 0.06, K.tail, 'glow');
+      box(0, 0.62, R - 0.1, 0.18, 0.13, 0.03, K.plateR);
+      return { ind: [0.2, 0.78, R - 0.06] };
+    }
+    function traffic(type, { w, l, legs }, paint = '#ffffff', trim = '#ffffff') {
       const M = maker();
       const P = rgb(paint);
       const Q = rgb(trim);
@@ -487,6 +576,8 @@
         : type === 'tanker' ? mLorry(M, w, l, P, K.chrome, true)
         : type === 'coach' ? mCoach(M, w, l, P)
         : type === 'caravan' ? mCaravan(M, w, l, P)
+        : type === 'stilt' ? mStilt(M, w, l, P, Q, legs)
+        : type === 'bike' ? mBike(M, w, l, P)
         : mCar(M, type, w, l, type === 'taxi' ? rgb('#ffc61a') : P);
       const { solid, glow } = M.B;
       return { solid: geo(solid.p, solid.n, solid.c), glow: geo(glow.p, glow.n, glow.c), ind: info.ind, arrow: info.arrow || null };

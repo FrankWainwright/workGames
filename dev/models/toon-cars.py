@@ -1,8 +1,10 @@
-# Models the two player cars for Apex Circuit ("gt") and Fast Lane ("street") with Blender's Python
-# module and writes them as compact mesh data. Development only: the games load the file it writes.
+# Models the player cars for Apex Circuit ("gt") and Fast Lane ("street"), and the other rides of Fast
+# Lane ("muscle", "micro" and "bike"), with Blender's Python module and writes them as compact mesh
+# data. Development only: the games load the files it writes.
 #
 #   python3 -m venv /tmp/blender && /tmp/blender/bin/pip install bpy
-#   /tmp/blender/bin/python dev/models/toon-cars.py games/_shared/toon-cars-data.js
+#   /tmp/blender/bin/python dev/models/toon-cars.py games/_shared/toon-cars-data.js gt street
+#   /tmp/blender/bin/python dev/models/toon-cars.py games/fast-lane/rides-data.js muscle micro bike
 #
 # The proportions are exaggerated on purpose: big wheels, short squashed bodies, wide arches and
 # oversized wings. To calm a car down, change the numbers in SPEC and run this again.
@@ -20,6 +22,9 @@ from mathutils import Vector
 SPEC = {
     'gt': dict(fa=1.23, ra=-1.20, rf=0.40, rr=0.47, wf=0.38, wr=0.48, arch_f=1.10, arch_r=1.20, roof=1.17),
     'street': dict(fa=1.20, ra=-1.16, rf=0.40, rr=0.45, wf=0.36, wr=0.44, arch_f=1.06, arch_r=1.13, roof=1.25),
+    'muscle': dict(fa=1.45, ra=-1.36, rf=0.41, rr=0.49, wf=0.34, wr=0.52, arch_f=1.10, arch_r=1.18, roof=1.36, spokes=5),
+    'micro': dict(fa=1.02, ra=-1.02, rf=0.31, rr=0.31, wf=0.22, wr=0.22, arch_f=0.84, arch_r=0.84, roof=1.52, spokes=3),
+    'bike': dict(fa=0.74, ra=-0.70, rf=0.33, rr=0.34, wf=0.13, wr=0.20, arch_f=0.115, arch_r=0.15, roof=0, spokes=6, single=True),
 }
 MATS = ['paint', 'glass', 'trim', 'tyre', 'rim', 'head', 'tail', 'accent', 'metal', 'stripe']
 
@@ -121,9 +126,30 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def wheel(r, w, spokes):
-    """One wheel at the origin, outer face towards +x."""
+def wheel(r, w, spokes, single=False):
+    """One wheel at the origin, outer face towards +x. A single one, for a bike, has two faces and can be seen through."""
     reset()
+    if single:
+        n = 24
+        V, F = [], []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            for rr, x in ((r * .78, -w * .42), (r * .95, -w / 2), (r, 0), (r * .95, w / 2), (r * .78, w * .42), (r * .70, w * .22), (r * .70, -w * .22)):
+                V.append((x, math.cos(a) * rr, math.sin(a) * rr))
+        o = 7
+        for i in range(n):
+            k = (i + 1) % n
+            for j in range(o):
+                F.append((i * o + j, k * o + j, k * o + (j + 1) % o, i * o + (j + 1) % o))
+        mk('tyre', V, F, 'tyre')
+        cyl('hub', (0, 0, 0), r * .2, w * .9, 'accent', n=10)
+        cyl('disc', (w * .36, 0, 0), r * .46, .015, 'metal', n=16)
+        for k in range(spokes):
+            a = 2 * math.pi * k / spokes
+            s = box('spoke', (0, 0, 0), (w * .3, r * .1, r * .62), 'rim', bevel=0)
+            s.rotation_euler = (a, 0, 0)
+            s.location = (0, -math.sin(a) * r * .42, math.cos(a) * r * .42)
+        return export()
     cyl('tyre', (0, 0, 0), r, w, 'tyre', n=24, bevel=0.045)
     face = w / 2
     cyl('dish', (face - 0.03, 0, 0), r * 0.72, 0.08, 'trim', n=20)
@@ -254,6 +280,200 @@ def body(kind):
     return export()
 
 
+def shell(P, S, cab, stripes=False, roof_mat='paint', arches=(.17, .19)):
+    """What every closed car has: a body cut out over its wheels, arches, glass, pillars, mirrors and a roof."""
+    FA, RA, RF, RR, roof = P['fa'], P['ra'], P['rf'], P['rr'], P['roof']
+    wsb, wst, rt, rb, wB, wT, zb1, zb2 = cab
+    b = loft('body', [section(*s) for s in S], 'paint', bevel=.025, seg=1, ang=16)
+    for y, r in ((FA, RF), (RA, RR)):
+        c = cyl('cut', (0, y, r), r + .06, 3, 'trim', n=24)
+        c['cut'] = 1
+        m = b.modifiers.new('w', 'BOOLEAN')
+        m.object, m.operation, m.solver = c, 'DIFFERENCE', 'EXACT'
+        cyl('well', (0, y, r), r + .05, P['arch_f'] * 1.2, 'trim', n=16)
+    for side in (-1, 1):
+        flare(side, FA, RF, RF + .05, RF + arches[0], P['arch_f'] * .62, P['arch_f'], -4, 184)
+        flare(side, RA, RR, RR + .05, RR + arches[1], P['arch_r'] * .62, P['arch_r'], -4, 176)
+    G = [(-wB, wsb, zb1), (wB, wsb, zb1), (wT, wst, roof), (-wT, wst, roof), (-wT, rt, roof - .01), (wT, rt, roof - .01), (wB, rb, zb2), (-wB, rb, zb2)]
+    mk('glass', G, [(0, 1, 2, 3), (3, 2, 5, 4), (4, 5, 6, 7), (1, 6, 5, 2), (0, 3, 4, 7), (0, 7, 6, 1)], 'glass')
+    plate('roof', [(-wT - .03, rt - .05, roof - .008), (wT + .03, rt - .05, roof - .008), (wT + .03, wst + .06, roof), (-wT - .03, wst + .06, roof)], roof_mat, .05)
+    if stripes:
+        for s in (-1, 1):
+            lo, hi = sorted((s * .08, s * .30))
+            plate('stripe', [(lo, rt - .04, roof + .042), (hi, rt - .04, roof + .042), (hi, wst + .05, roof + .05), (lo, wst + .05, roof + .05)], 'stripe', .008)
+            for run in ([q for q in S if q[0] > wsb - .1], [q for q in S if q[0] < rb + .1]):
+                for a, c in zip(run[:-1], run[1:]):
+                    za, zc = a[7] + .018, c[7] + .018
+                    plate('stripe', [(lo, c[0], zc), (hi, c[0], zc), (hi, a[0], za), (lo, a[0], za)], 'stripe', .012)
+    for s in (-1, 1):
+        strut((s * wB, wsb + .02, zb1), (s * wT, wst + .02, roof + .015), .07, roof_mat)
+        strut((s * wB, rb, zb2 - .01), (s * wT, rt, roof + .01), .13, roof_mat)
+        box('mir', (s * (wB + .20), wsb - .14, zb1 + .17), (.22, .12, .16), 'paint', bevel=.03)
+        strut((s * (wB - .02), wsb - .14, zb1 + .02), (s * (wB + .14), wsb - .14, zb1 + .12), .04, 'trim')
+
+
+def body_muscle():
+    """Long bonnet, short tail, an engine that does not fit under it."""
+    reset()
+    P = SPEC['muscle']
+    S = [(2.38, .34, .88, .52, .96, .74, .92, .78), (2.28, .24, .93, .50, 1.0, .82, .94, .86), (1.45, .20, .95, .50, 1.0, .90, .95, .94),
+         (.60, .20, .93, .50, .97, .93, .93, .98), (-.20, .20, .93, .50, .97, .95, .93, 1.0), (-.90, .20, .94, .52, .98, 1.02, .95, 1.04),
+         (-1.45, .22, .95, .54, 1.02, 1.06, .97, 1.08), (-2.08, .30, .94, .58, 1.0, 1.05, .94, 1.08), (-2.36, .40, .90, .64, .96, 1.0, .92, 1.05)]
+    shell(P, S, (.40, -.18, -.92, -1.72, .82, .62, .95, 1.05), stripes=True)
+    for s in (-1, 1):
+        box('skirt', (s * 1.0, .05, .22), (.18, 1.70, .14), 'trim', bevel=.02)
+        box('door', (s * .955, .20, .66), (.03, .016, .48), 'trim', bevel=0)
+        box('door', (s * .965, -.86, .70), (.03, .016, .48), 'trim', bevel=0)
+        box('gill', (s * .975, .92, .70), (.05, .07, .22), 'trim', bevel=0, rot=(-.3, 0, 0))
+        box('gill', (s * .975, .78, .70), (.05, .07, .22), 'trim', bevel=0, rot=(-.3, 0, 0))
+        # Exhausts down each side, two pipes a side.
+        for k in range(2):
+            cyl('ex', (s * (1.02 + .03 * k), .05 - .1 * k, .25 + .13 * k), .062, 1.5, 'metal', axis='Y', n=10)
+            cyl('exi', (s * (1.02 + .03 * k), -.72 - .1 * k, .25 + .13 * k), .045, .1, 'trim', axis='Y', n=10)
+    # A wide mouth with the lamps in it, under a brow.
+    box('mouth', (0, 2.38, .62), (1.80, .12, .28), 'trim', bevel=.03)
+    box('brow', (0, 2.36, .80), (1.94, .22, .09), 'paint', bevel=.03)
+    for k in range(3):
+        box('bar', (0, 2.45, .54 + .08 * k), (.98, .03, .025), 'metal', bevel=0)
+    for s in (-1, 1):
+        for x in (.62, .82):
+            cyl('hl', (s * x, 2.45, .62), .088, .05, 'head', axis='Y', n=14)
+    box('bump', (0, 2.42, .40), (1.96, .20, .15), 'metal', bevel=.04)
+    box('chin', (0, 2.36, .24), (1.80, .24, .12), 'trim', bevel=.02)
+    # The blower: a block with two rows of trumpets.
+    box('cowl', (0, 1.32, 1.0), (.74, .86, .14), 'trim', bevel=.03)
+    box('blower', (0, 1.30, 1.13), (.50, .66, .18), 'metal', bevel=.04)
+    box('hat', (0, 1.34, 1.27), (.56, .52, .13), 'accent', bevel=.03, taper=(.86, .9))
+    for s in (-1, 0, 1):
+        box('butterfly', (s * .17, 1.60, 1.27), (.13, .03, .08), 'trim', bevel=0)
+    cyl('pulley', (0, 1.68, 1.09), .12, .06, 'trim', axis='Y', n=14)
+    # Lamps right across the tail.
+    ty = -2.38
+    box('panel', (0, ty, .86), (1.82, .08, .26), 'trim', bevel=.02)
+    for s in (-1, 1):
+        for k in range(3):
+            box('tl', (s * (.30 + .23 * k), ty - .04, .86), (.20, .06, .17), 'tail', bevel=.015)
+    box('rbump', (0, -2.40, .56), (1.98, .20, .17), 'metal', bevel=.04)
+    box('val', (0, -2.32, .36), (1.76, .22, .20), 'trim', bevel=.03)
+    box('plate', (0, -2.51, .56), (.50, .03, .13), 'stripe', bevel=.004)
+    box('duck', (0, -2.26, 1.15), (1.80, .42, .06), 'trim', bevel=.02, rot=(-.22, 0, 0))
+    for s in (-1, 1):
+        box('duckleg', (s * .76, -2.18, 1.08), (.10, .30, .12), 'trim', bevel=.01)
+    return export()
+
+
+def body_micro():
+    """A bubble on four little wheels, with the key to wind it up still in its back."""
+    reset()
+    P = SPEC['micro']
+    S = [(1.56, .30, .50, .44, .60, .60, .52, .64), (1.42, .20, .64, .42, .73, .74, .64, .80), (1.02, .17, .69, .42, .77, .86, .72, .92),
+         (.40, .17, .70, .42, .77, .90, .74, .95), (-.30, .17, .70, .42, .77, .92, .74, .96), (-1.02, .18, .70, .44, .77, .93, .73, .97),
+         (-1.42, .24, .66, .46, .74, .88, .66, .93), (-1.57, .34, .56, .50, .66, .76, .56, .82)]
+    shell(P, S, (1.02, .42, -1.02, -1.46, .70, .57, .90, .92), roof_mat='stripe', arches=(.13, .13))
+    for s in (-1, 1):
+        strut((s * .72, -.12, .94), (s * .60, -.14, 1.52), .07, 'stripe')
+        box('door', (s * .765, .50, .66), (.03, .014, .46), 'trim', bevel=0)
+        box('door', (s * .765, -.20, .66), (.03, .014, .46), 'trim', bevel=0)
+        box('handle', (s * .775, -.08, .80), (.03, .13, .03), 'metal', bevel=0)
+        box('skirt', (s * .73, 0, .17), (.10, 1.40, .08), 'trim', bevel=.01)
+        # Big round eyes.
+        cyl('rim', (s * .47, 1.44, .68), .165, .16, 'metal', axis='Y', n=18)
+        cyl('hl', (s * .47, 1.53, .68), .13, .03, 'head', axis='Y', n=18)
+        cyl('tl', (s * .50, -1.58, .62), .085, .06, 'tail', axis='Y', n=12)
+        cyl('tl', (s * .50, -1.55, .80), .06, .06, 'head', axis='Y', n=12)
+    box('smile', (0, 1.555, .47), (.62, .05, .09), 'trim', bevel=.02)
+    box('bump', (0, 1.58, .32), (1.26, .13, .10), 'metal', bevel=.03)
+    box('rbump', (0, -1.60, .34), (1.26, .13, .10), 'metal', bevel=.03)
+    box('plate', (0, -1.625, .52), (.36, .03, .12), 'accent', bevel=.004)
+    cyl('ex', (.34, -1.64, .24), .05, .18, 'metal', axis='Y', n=10)
+    # The wind-up key.
+    cyl('shaft', (0, -1.70, .80), .035, .34, 'metal', axis='Y', n=8)
+    for s in (-1, 1):
+        cyl('key', (s * .15, -1.86, .80), .13, .045, 'accent', axis='Y', n=16)
+        cyl('keyh', (s * .15, -1.86, .80), .055, .055, 'trim', axis='Y', n=10)
+    # A roof rack with a suitcase.
+    for s in (-1, 1):
+        box('rack', (s * .44, -.34, 1.60), (.035, 1.0, .035), 'metal', bevel=0)
+    for y in (-.74, -.34, .06):
+        box('rack', (0, y, 1.60), (.92, .035, .035), 'metal', bevel=0)
+    box('case', (-.06, -.42, 1.71), (.62, .46, .18), 'accent', bevel=.03)
+    box('strap', (.10, -.42, 1.71), (.05, .48, .195), 'trim', bevel=0)
+    return export()
+
+
+def body_bike():
+    reset()
+    P = SPEC['bike']
+    FA, RA, RF, RR = P['fa'], P['ra'], P['rf'], P['rr']
+    # Frame, engine and tank.
+    box('engine', (0, .06, .42), (.34, .50, .34), 'metal', bevel=.05)
+    box('case', (0, -.16, .34), (.38, .34, .22), 'trim', bevel=.04)
+    for k in range(4):
+        box('fin', (0, .12, .50 + .05 * k), (.37, .30, .018), 'trim', bevel=0)
+    mk('tank', [(-.09, .46, .78), (.09, .46, .78), (.17, .20, .74), (-.17, .20, .74), (-.12, -.16, .70), (.12, -.16, .70),
+                (-.07, .42, .92), (.07, .42, .92), (.14, .20, 1.0), (-.14, .20, 1.0), (-.09, -.16, .84), (.09, -.16, .84)],
+       [(0, 1, 2, 3), (3, 2, 5, 4), (6, 9, 8, 7), (9, 10, 11, 8), (0, 6, 7, 1), (1, 7, 8, 2), (2, 8, 11, 5), (5, 11, 10, 4), (4, 10, 9, 3), (3, 9, 6, 0)], 'paint', bevel=.02)
+    box('seat', (0, -.36, .80), (.26, .44, .09), 'trim', bevel=.03, rot=(.10, 0, 0))
+    mk('tail', [(-.13, -.50, .78), (.13, -.50, .78), (.10, -.52, .92), (-.10, -.52, .92), (-.05, -.98, .98), (.05, -.98, .98), (.04, -1.0, 1.05), (-.04, -1.0, 1.05)],
+       [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (0, 3, 2, 1), (4, 5, 6, 7)], 'paint', bevel=.01)
+    box('tl', (0, -1.0, 1.0), (.16, .05, .07), 'tail', bevel=.01)
+    box('plate', (0, -.98, .72), (.20, .02, .13), 'stripe', bevel=0, rot=(-.3, 0, 0))
+    strut((0, -.88, .94), (0, -.98, .72), .04, 'trim')
+    # Swinging arm, forks, mudguard.
+    for s in (-1, 1):
+        strut((s * .13, -.14, .36), (s * .13, RA, RR), .07, 'metal')
+        strut((s * .10, .47, .92), (s * .10, FA, RF), .06, 'accent')
+        strut((s * .10, .56, .70), (s * .10, FA + .01, RF), .075, 'metal')
+        box('foot', (s * .22, -.24, .36), (.14, .05, .03), 'metal', bevel=0)
+        # Handlebars, mirrors.
+        strut((s * .05, .42, 1.0), (s * .34, .30, 1.02), .04, 'trim')
+        box('grip', (s * .36, .29, 1.02), (.13, .06, .055), 'tyre', bevel=.01, rot=(0, 0, s * .35))
+        strut((s * .22, .40, 1.02), (s * .30, .46, 1.18), .022, 'trim')
+        box('mir', (s * .33, .46, 1.21), (.15, .04, .09), 'paint', bevel=.015)
+        # Two stripes down each flank of the fairing.
+        plate('flank', [(s * .165, .62, .74), (s * .20, .16, .66), (s * .19, .08, .40), (s * .15, .44, .44)][::s], 'paint', .02)
+        plate('stripe', [(s * .19, .50, .66), (s * .215, .30, .625), (s * .21, .22, .46), (s * .185, .40, .48)][::s], 'stripe', .014)
+    arch = flare(1, FA, RF, RF + .02, RF + .05, -.075, .075, 20, 150)
+    arch['m'] = MATS.index('paint')
+    # Nose and screen.
+    mk('nose', [(-.17, .50, .80), (.17, .50, .80), (.14, .54, 1.04), (-.14, .54, 1.04), (-.08, .84, .84), (.08, .84, .84), (.09, .76, .98), (-.09, .76, .98)],
+       [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (0, 3, 2, 1), (4, 5, 6, 7)], 'paint', bevel=.02)
+    for s in (-1, 1):
+        box('hl', (s * .055, .83, .90), (.085, .05, .07), 'head', bevel=.01, rot=(.5, 0, 0))
+    plate('screen', [(-.12, .60, 1.03), (.12, .60, 1.03), (.10, .46, 1.24), (-.10, .46, 1.24)], 'glass', .015)
+    # A fat pipe on the right.
+    strut((.14, .20, .30), (.20, -.30, .32), .08, 'metal')
+    o = cyl('ex', (.22, -.62, .44), .075, .56, 'metal', axis='Y', n=12, r2=.06)
+    o.rotation_euler = (math.radians(90 + 14), 0, 0)
+    return export()
+
+
+def rider():
+    """Whoever is on the bike, in leathers. A part of its own, so that it can come off."""
+    reset()
+    box('hips', (0, -.34, .93), (.36, .32, .24), 'trim', bevel=.07)
+    o = box('back', (0, -.08, 1.16), (.42, .30, .56), 'accent', bevel=.09, taper=(1.12, .95))
+    o.rotation_euler = (math.radians(-52), 0, 0)
+    box('hump', (0, -.10, 1.33), (.20, .34, .12), 'accent', bevel=.05, rot=(math.radians(34), 0, 0))
+    plate('stripe', [(-.07, -.24, 1.265), (.07, -.24, 1.265), (.07, .02, 1.435), (-.07, .02, 1.435)], 'stripe', .02)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.18, location=(0, .24, 1.47))
+    h = bpy.context.object
+    h.scale = (.92, 1.12, 1.0)
+    h['m'] = MATS.index('paint')
+    mk('visor', [(-.15, .34, 1.52), (.15, .34, 1.52), (.15, .34, 1.42), (-.15, .34, 1.42), (-.08, .455, 1.52), (.08, .455, 1.52), (.08, .455, 1.42), (-.08, .455, 1.42)],
+       [(0, 1, 5, 4), (3, 7, 6, 2), (4, 5, 6, 7), (0, 4, 7, 3), (1, 2, 6, 5), (0, 3, 2, 1)], 'glass', bevel=.01)
+    box('crest', (0, .20, 1.655), (.05, .26, .03), 'stripe', bevel=.01)
+    for s in (-1, 1):
+        strut((s * .24, .06, 1.34), (s * .37, .14, 1.12), .13, 'accent')
+        strut((s * .37, .12, 1.14), (s * .35, .30, 1.04), .105, 'accent')
+        box('glove', (s * .355, .31, 1.03), (.10, .12, .09), 'tyre', bevel=.02)
+        strut((s * .15, -.34, .92), (s * .27, .08, .80), .17, 'trim')
+        strut((s * .27, .08, .82), (s * .24, -.24, .44), .135, 'trim')
+        box('knee', (s * .29, .10, .80), (.12, .12, .14), 'paint', bevel=.03)
+        box('boot', (s * .23, -.17, .40), (.11, .28, .12), 'tyre', bevel=.03)
+    return export()
+
+
 SOFT = ('tyre', 'ex', 'flare', 'body')
 
 
@@ -285,18 +505,26 @@ def js(d):
     return "{ tris: %d,\n      p: '%s',\n      n: '%s',\n      m: '%s' }" % (d['tris'], d['p'], d['n'], d['m'])
 
 
-out = ['// Mesh data for the two player cars. Made by dev/models/toon-cars.py; do not edit by hand.',
+BODIES = {'muscle': body_muscle, 'micro': body_micro, 'bike': body_bike}
+
+target, kinds = sys.argv[1], sys.argv[2:] or ['gt', 'street']
+own = any(kind in BODIES for kind in kinds)
+name = 'toonRideData' if own else 'toonCarData'
+out = ['// Mesh data for %s. Made by dev/models/toon-cars.py; do not edit by hand.' % ('the other rides of Fast Lane' if own else 'the two player cars'),
        '// p: positions (int16 mm), n: one normal per triangle (int8), m: material index per triangle.',
-       '(window.WorkGames = window.WorkGames || {}).toonCarData = {', '  mats: %r,' % MATS]
-for kind in SPEC:
+       '(window.WorkGames = window.WorkGames || {}).%s = {' % name, '  mats: %r,' % MATS]
+for kind in kinds:
     P = SPEC[kind]
-    parts = dict(body=body(kind), front=wheel(P['rf'], P['wf'], 5 if kind == 'gt' else 4), rear=wheel(P['rr'], P['wr'], 5 if kind == 'gt' else 4))
+    spokes, single = P.get('spokes', 5 if kind == 'gt' else 4), P.get('single', False)
+    parts = dict(body=BODIES[kind]() if kind in BODIES else body(kind), front=wheel(P['rf'], P['wf'], spokes, single), rear=wheel(P['rr'], P['wr'], spokes, single))
+    if single:
+        parts['rider'] = rider()
     print(kind, {k: v['tris'] for k, v in parts.items()})
     out.append('  %s: {' % kind)
     out.append('    axles: { front: { z: %.3f, r: %.3f, x: %.3f }, rear: { z: %.3f, r: %.3f, x: %.3f } },' % (
-        -P['fa'], P['rf'], P['arch_f'] - .05 - P['wf'] / 2, -P['ra'], P['rr'], P['arch_r'] - .05 - P['wr'] / 2))
+        -P['fa'], P['rf'], 0 if single else P['arch_f'] - .05 - P['wf'] / 2, -P['ra'], P['rr'], 0 if single else P['arch_r'] - .05 - P['wr'] / 2))
     for k, v in parts.items():
         out.append('    %s: %s,' % (k, js(v)))
     out.append('  },')
 out.append('};')
-open(sys.argv[1], 'w').write('\n'.join(out) + '\n')
+open(target, 'w').write('\n'.join(out) + '\n')
