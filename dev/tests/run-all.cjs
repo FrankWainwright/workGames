@@ -52,6 +52,7 @@ function pick(file) {
   if (/^dev\/tests\/hock-\w+\.cjs$/.test(file)) return forGame('hock-and-hoof');
   if (/^dev\/tests\/rally-\w+\.cjs$/.test(file)) return forGame('rally');
   if (/^dev\/tests\/full-slew-\w+\.cjs$/.test(file)) return forGame('full-slew');
+  if (/^dev\/tests\/eyesore-\w+\.cjs$/.test(file)) return forGame('eyesore');
   if (file === 'games/registry.js' || /^games\/[^/_]+\/cover\./.test(file)) return SMOKE;
   m = file.match(/^games\/([^/_][^/]*)\//);
   if (m) return [...forGame(m[1]), ...SMOKE, ...PER_GAME];

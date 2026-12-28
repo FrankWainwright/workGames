@@ -242,3 +242,4 @@ A texture is `{ w, h, data, height }`: RGBA bytes from the top row down, and how
 | `cinzel` | Cinzel 400, 700 | carved Roman capitals for temples, crowns and awards |
 | `pacifico` | Pacifico 400 | round script for diners, beaches and signs |
 | `fredoka` | Fredoka 500, 700 | soft rounded sans for friendly and young games |
+| `dela-gothic-one` | Dela Gothic One 400 | very heavy poster lettering for impact, comics and big numbers |

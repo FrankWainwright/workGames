@@ -156,6 +156,30 @@ const CHECKS = {
     await pad.stick(0, 0);
     must((await at(() => __copyThat.game.targetX)) < x - 20, 'the stick should aim to the left');
   },
+  async eyesore({ pad, at }) {
+    // No plates for a while.
+    await at(() => {
+      const { G } = __eyesore;
+      const step = G.step;
+      G.step = (input) => {
+        G.rings = [];
+        step(input);
+      };
+    });
+    const turn = () => at(() => __eyesore.G.turn);
+    await pad.stick(-1, 0);
+    await sleep(200);
+    must((await turn()) === -1, 'the stick should go left');
+    await pad.stick(0.4, 0);
+    await sleep(200);
+    must((await turn()) > 0.1 && (await turn()) < 0.9, 'a little stick should go slowly');
+    await pad.stick(0, 0);
+    await sleep(200);
+    must((await turn()) === 0, 'and stop in the middle');
+    await pad.tap('a');
+    await sleep(60);
+    must(await at(() => __eyesore.G.dash > 0 || __eyesore.G.cool > 0), 'A should lunge');
+  },
   async 'launch-lab'({ pad, at }) {
     const was = await at(() => __launchLab.state);
     await pad.tap('a');

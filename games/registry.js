@@ -48,6 +48,21 @@ WorkGames.games = [
     cover: 'games/chess/cover.webp',
   },
   {
+    id: 'eyesore',
+    title: 'Eyesore',
+    description:
+      'You are a speck in a giant eye, and it wants you out. Go round and round its pupil while rings of plates slam shut on the beat: slip through the gaps, or lunge through cracked glass and burst the whole ring. Close shaves make it sore. Get it sore enough and it blinks first. Six eyes with a trick each, from a cat that swipes three times to a machine that turns itself inside out, and Sleepless, which goes through all of them until you drop. Fast flashing pictures, with a softer setting.',
+    genre: 'arcade',
+    tags: ['Reflexes', 'Fast', 'Rhythm'],
+    players: '1 Player',
+    playtime: '1 min a go',
+    controls: '← → go round, Space to lunge through glass, R again, Esc pause, M sound (A and D, or the two mouse buttons, also work; on a phone hold a side, both sides to lunge)',
+    pad: 'Stick, d-pad, LB or RB goes round, A lunges through glass, Start pauses.',
+    cover: 'games/eyesore/cover.webp',
+    isNew: true,
+    trending: true,
+  },
+  {
     id: 'hock-and-hoof',
     title: 'Hock and Hoof',
     description:
