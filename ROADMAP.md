@@ -646,6 +646,20 @@ Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer:
 - [ ] A real gamepad. Only a simulated one has been tried
 - [ ] The owner's choices for what comes next: a daily circuit made from a seed, an elimination race, two players on one keyboard, touch controls, and a name
 
+## Eyesore
+
+Asked for as something inspired by Super Hexagon: fast, all reaction, flat, with a lot of impact and a busy screen. What it shares with that game is going round a middle while walls close in. The rest is its own: a giant eye instead of a tunnel, ink and halftone instead of neon, glass to lunge through, a streak for cutting it fine, and six eyes that each play differently.
+
+- [x] Six eyes (Hazel, Tom, Billy, Inky, Buzz, Iris) with a trick, colours, tempo and tune of their own, in four phases each, and Sleepless, which goes through all of them without an end
+- [x] Three tempers, bests for each, an eye that wakes when you get halfway through the one before
+- [x] The full picture in WebGL2 and a plain one for a PC without a graphics chip. It steps down by itself when pictures come too slowly
+- [x] Flashing kept to two impact frames a second, a Soft setting without any, and a line that warns somebody new
+- [x] Fair by construction, and checked with separate arithmetic: over 20,000 rings, none that can't be got through, and always a whole lane to spare
+- [x] Keys, mouse, two thumbs and a controller
+- [ ] The owner's verdict on how hard it is. The numbers come from scripted players: a fair one blinks most eyes in 60 to 75 seconds, one that cuts everything fine in 35 to 45. Buzz (three lanes) is the odd one out, because misreading one lane in three is always fatal. The dials are `tight`, `rest` and `v` in `EYES`
+- [ ] Listening to it. The tunes and noises were measured (loudness, clipping, that they build up), not heard
+- [ ] The frame rate on a real graphics chip
+
 ## New games
 
 - [x] Lemmings-style: Trundlers
@@ -657,6 +671,7 @@ Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer:
 - [x] Base-building RTS: Brinkhold (rival fortresses on the two walls of a chasm; v2 adds crew, structure and research)
 - [x] Endless motorway traffic weaver: Fast Lane
 - [x] Retro first-person shooter: Blackseam (an original deep-mine horror shooter in WebGL: eight levels with puzzles, six weapons and a boss)
+- [x] Reaction game that goes round and round: Eyesore (you are a speck in a giant eye; dodge plates on the beat, burst glass, and stay in until it blinks)
 - [x] Crowd lane battler: Copy That (scripts run through a fork that copies them, against bugs and famous malware; a roguelite with permanent upgrades)
 - [ ] Rally driving: Rally (the driving base is in; see above)
 - [ ] High-speed drift racing in the sky: Full Slew (the base is in; see above)
@@ -742,7 +757,7 @@ The rest, after the owner liked those:
 
 The owner's brief: one central library of assets for all the games to draw from, so that art isn't generated again for each game, while each game keeps its own style. Agreed: building blocks only (no finished art in one look), for new games only, with an index and a gallery.
 
-- [x] `games/_shared/library/`: seeded dice and noise that tiles, colours, 16 palettes, a 3D mesh builder with 12 shapes, 30 props, a three.js adapter, 23 textures, 2D paths and sprite sheets, 13 particle presets and 11 fonts. `INDEX.md` lists every call, `dev/viewer/library.html` draws them, and `t-library.cjs` checks both against the code. CLAUDE.md and the README point new games at it.
+- [x] `games/_shared/library/`: seeded dice and noise that tiles, colours, 16 palettes, a 3D mesh builder with 12 shapes, 30 props, a three.js adapter, 23 textures, 2D paths and sprite sheets, 13 particle presets and 12 fonts. `INDEX.md` lists every call, `dev/viewer/library.html` draws them, and `t-library.cjs` checks both against the code. CLAUDE.md and the README point new games at it.
 - [ ] Sound. Left out of the first version on purpose. Eight games each make their own sounds with Web Audio (`createOscillator`); a shared set of effects (click, hit, boom, coin, whoosh, engine) and a small sequencer would be the next part.
 - [ ] The games made before the library still have their own copies: 16 files roll their own seeded dice, 9 make their own noise and 8 their own sounds. By the owner's choice they stay. Move one only when its game is being reworked anyway, and expect its seeded tests to need new seeds.
 - [ ] Grow it as games need it, not ahead of them. Likely next: more vehicles (a lorry, a train, an aeroplane), furniture, more animals, a simpler horse for herds (see Hock and Hoof), and a few more textures (carpet, concrete, ice, leaves).

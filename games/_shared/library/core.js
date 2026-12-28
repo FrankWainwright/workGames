@@ -391,6 +391,7 @@
     { id: 'cinzel', family: 'Cinzel', weights: [400, 700], use: 'carved Roman capitals for temples, crowns and awards' },
     { id: 'pacifico', family: 'Pacifico', weights: [400], use: 'round script for diners, beaches and signs' },
     { id: 'fredoka', family: 'Fredoka', weights: [500, 700], use: 'soft rounded sans for friendly and young games' },
+    { id: 'dela-gothic-one', family: 'Dela Gothic One', weights: [400], use: 'very heavy poster lettering for impact, comics and big numbers' },
   ];
 
   /**
