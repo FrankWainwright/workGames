@@ -391,7 +391,9 @@ WorkGames.registerGame('full-slew', {
     });
     kit.onHide(signal, pause);
 
-    const gamepad = () => navigator.getGamepads && [...navigator.getGamepads()].find((p) => p && p.connected && p.mapping === 'standard');
+    // The controller is read here and in the menus of this game, not pressed into keys (src/pad.js).
+    kit.pad(signal, { own: 'all' });
+    const gamepad = () => WorkGames.pad.first();
     const held = {}; // what was down on the pad in the last frame, and until when a direction waits to repeat
     /** The pad in the menus, and its Start button everywhere. */
     function thumb(dt) {

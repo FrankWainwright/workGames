@@ -1,5 +1,5 @@
 // Run the tests in this folder one after another and print a pass/fail table.
-//   node dev/tests/run-all.cjs             all tests (about 20 minutes)
+//   node dev/tests/run-all.cjs             all tests (about 25 minutes)
 //   node dev/tests/run-all.cjs atom lab    only files whose name contains "atom" or "lab"
 //   node dev/tests/run-all.cjs --changed   only what this branch can affect (see pick() below)
 //   node dev/tests/run-all.cjs --changed --list   say which tests --changed would run, and why
@@ -21,6 +21,8 @@ const all = fs
 
 // The menu (in every style) and every game mounting cleanly: cheap, and worth running for any game change.
 const SMOKE = ['t-all-games.cjs', 't-home.cjs', 't-skins.cjs', 't-template.cjs'];
+// These take the ids of the games they should look at, or look at all of them.
+const PER_GAME = ['t-pad-controls.cjs', 't-pad-games.cjs'];
 // Test files named after something other than the game folder.
 const ALIASES = { 'atom-works': ['atom-works', 'random-lab'] };
 
@@ -42,6 +44,7 @@ function pick(file) {
   if (/\.md$|LICENSE|^dev\/tests\/shots\/|^dev\/art\/|^dev\/covers\/|^dev\/models\/|^dev\/mockups\//.test(file) || file === 'dev/tests/run-all.cjs') return [];
   let m = file.match(/^dev\/tests\/(t-.*\.cjs)$/);
   if (m) return all.includes(m[1]) ? [m[1]] : [];
+  if (file === 'dev/tests/pad.cjs') return all.filter((t) => /^t-pad[.-]/.test(t));
   if (file === 'dev/tests/atom-works-solutions.cjs') return forGame('atom-works');
   if (/^dev\/tests\/blackseam-(bot|map)\.cjs$/.test(file)) return forGame('blackseam');
   if (file === 'dev/tests/boomtown-bot.cjs') return forGame('ace-high');
@@ -51,7 +54,7 @@ function pick(file) {
   if (/^dev\/tests\/full-slew-\w+\.cjs$/.test(file)) return forGame('full-slew');
   if (file === 'games/registry.js' || /^games\/[^/_]+\/cover\./.test(file)) return SMOKE;
   m = file.match(/^games\/([^/_][^/]*)\//);
-  if (m) return [...forGame(m[1]), ...SMOKE];
+  if (m) return [...forGame(m[1]), ...SMOKE, ...PER_GAME];
   m = file.match(/^dev\/viewer\/([^/.-]+)/);
   if (m) return all.filter((t) => t.startsWith(`t-${m[1]}`));
   m = file.match(/^games\/_shared\/(?!kit\.js|vendor\/)([^/]+)(\/|$)/);
@@ -76,6 +79,7 @@ function forGame(id) {
 }
 
 let files;
+let games = []; // for the tests in PER_GAME
 if (changedMode) {
   const reasons = new Map();
   let everything = null;
@@ -88,6 +92,8 @@ if (changedMode) {
     for (const t of tests) if (!reasons.has(t)) reasons.set(t, file);
   }
   files = everything ? all : [...reasons.keys()].sort();
+  const harness = changedFiles().some((f) => /^dev\/tests\/(t-)?pad[.-]/.test(f));
+  if (!everything && !harness) games = [...new Set(changedFiles().map((f) => (f.match(/^games\/([^/_][^/]*)\//) || [])[1]).filter(Boolean))];
   console.log(
     everything
       ? `--changed: ${everything} is shared by every game, so running all ${all.length} tests.`
@@ -102,7 +108,7 @@ if (listOnly) process.exit(0);
 const results = [];
 for (const file of files) {
   const start = Date.now();
-  const r = spawnSync(process.execPath, [path.join(__dirname, file)], { encoding: 'utf8', timeout: 10 * 60 * 1000 });
+  const r = spawnSync(process.execPath, [path.join(__dirname, file), ...(PER_GAME.includes(file) ? games : [])], { encoding: 'utf8', timeout: 10 * 60 * 1000 });
   const secs = ((Date.now() - start) / 1000).toFixed(0);
   const ok = r.status === 0;
   results.push({ file, ok, secs });

@@ -171,6 +171,7 @@ WorkGames.registerGame('brick-breaker', {
         else if (state === 'paused') resume();
       } else if ((event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') && state === 'ready') launch();
     });
+    const pad = kit.pad(signal, { stick: 'none', a: 'Space' });
     view.canvas.addEventListener('pointermove', (e) => (pointerX = view.toWorld(e.clientX, e.clientY).x), { signal });
     view.canvas.addEventListener(
       'pointerdown',
@@ -186,7 +187,8 @@ WorkGames.registerGame('brick-breaker', {
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
     function movePaddle(dt) {
-      const dir = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0);
+      // A stick can be pushed a little, so all the way may be quicker than the keys (the mouse is quicker still).
+      const dir = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0) || pad.x * 1.5;
       if (dir) {
         pointerX = null;
         paddleX += dir * PADDLE_SPEED * dt;

@@ -403,6 +403,7 @@ WorkGames.registerGame('mine-field', {
         act(focusIndex, false);
       }
     });
+    kit.pad(signal, { ring: true, a: 'KeyD', b: 'KeyF', x: 'KeyF' });
     kit.onHide(signal, () => timing && pause());
 
     kit.loop(signal, (dt) => {

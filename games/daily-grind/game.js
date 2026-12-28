@@ -425,6 +425,7 @@ WorkGames.registerGame('daily-grind', {
         if (!event.repeat) brew(null);
       }
     });
+    kit.pad(signal, { stick: 'pointer', x: 'Space', right: 'scroll' });
 
     // ================================================================ start
     wear();

@@ -723,6 +723,14 @@ The rest, after the owner liked those:
 - [x] **Chess**, a new game, **Frost & Ember**: an ice army against an ember army on a 3D board, with a flat Classic board that slow PCs fall back to. Full rules, a computer opponent at six levels, two players on one PC, undo, a saved game, clocks (3, 5 and 10 minutes), hints, a review of the finished game with the mistakes marked, and 115 checkmate puzzles (mate in 1, 2 and 3), each checked by the engine. Level against level over 80 to 1,000 games: Easy beats Beginner 9 times in 10, and each level up to Expert beats the one before it 8 to 9 times in 10
 - [ ] Try the new looks on a slow office PC, Chess first: it is the only one in 3D. Without a graphics card it draws fewer dots, then stops the snow and sparks, then hands over to Classic.
 
+## Game controller
+
+- [x] The menu in all five styles and every game with a controller (`src/pad.js`, `kit.pad`): a ring for panels, the stick read as a stick where something is steered, a pointer for the games that need a mouse, two controllers in Paddle Ball, and questions for a controller that the browser doesn't know
+- [x] Start on a controller now pauses Rally. It never did: the button was forgotten one line before it was asked about
+- [ ] A real controller, in every game. Only a simulated one has been tried. What to judge by hand: the speed of the pointer, the turning in Blackseam (`LOOK` in its `game.js`) and how far the stick leads the nose in Contrail (`LEAN`)
+- [ ] The hints inside the games name keys, except in Hock and Hoof, where they name the buttons. The line about the controller is only in the panels and the details
+- [ ] Rumble
+
 ## Asset library
 
 The owner's brief: one central library of assets for all the games to draw from, so that art isn't generated again for each game, while each game keeps its own style. Agreed: building blocks only (no finished art in one look), for new games only, with an index and a gallery.

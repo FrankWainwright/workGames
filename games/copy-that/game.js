@@ -518,6 +518,7 @@ WorkGames.registerGame('copy-that', {
         else if (root.dataset.screen === 'shop') showTitle();
       }
     });
+    const pad = kit.pad(signal, { stick: 'none', y: 'KeyC', back: 'KeyM' });
     kit.onHide(signal, () => pause());
 
     let dragging = false;
@@ -567,7 +568,7 @@ WorkGames.registerGame('copy-that', {
         layout();
         if (state === 'play' || state === 'demo') {
           if (state === 'play') {
-            const dir = keys.isDown('ArrowRight', 'KeyD') - keys.isDown('ArrowLeft', 'KeyA');
+            const dir = keys.isDown('ArrowRight', 'KeyD') - keys.isDown('ArrowLeft', 'KeyA') || pad.x * 1.3;
             if (dir) G.targetX = clamp(G.targetX + dir * 620 * dt, -(G.court - 24), G.court - 24);
           }
           acc = Math.min(acc + dt, 0.25);

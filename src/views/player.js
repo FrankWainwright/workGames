@@ -78,7 +78,7 @@
       ),
       h('span', { class: 'player__title' }, game.title),
     );
-    const root = h('div', { class: 'player' }, bar, stage);
+    const root = h('div', { class: 'player', 'data-game': game.id }, bar, stage);
     outlet.append(root);
 
     // Auto-hiding top bar, like a video player.
@@ -102,6 +102,7 @@
             else unmount = result;
           }
           if (!disposed && !stage.contains(document.activeElement)) stage.focus({ preventScroll: true });
+          if (!disposed) WG.pad.fallback(signal);
         });
       })
       .catch((error) => {

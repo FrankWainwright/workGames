@@ -909,6 +909,9 @@ WorkGames.registerGame('chess', {
         showMarks();
       } else if ((event.code === 'Enter' || event.code === 'Space') && cursor >= 0 && !event.repeat) press(cursor);
     });
+    const PAD = { a: 'Enter', x: 'KeyU', y: 'KeyH', lb: 'KeyF', rb: 'KeyN' };
+    const PAD_CHOOSER = { stick: 'menu', within: chooser, b: 'Escape' };
+    kit.pad(signal, () => (chooser.hidden ? PAD : PAD_CHOOSER));
     kit.onHide(signal, () => {
       // A clock shouldn't run while nobody is looking.
       if (playing() && game.minutes && game.moves.length && !game.over) pause();

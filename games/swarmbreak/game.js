@@ -2253,6 +2253,14 @@ WorkGames.registerGame('swarmbreak', {
       } else if (e.code === 'KeyT' && t) cycleTarget(t);
       else if ((e.code === 'Delete' || e.code === 'Backspace') && t) sellTower(t);
     });
+    const nextTower = (by) => () => {
+      const list = TOWER_IDS.filter((id) => game.unlocked.has(id));
+      const at = list.indexOf(game.build);
+      if (list.length) toggleBuild(list[at < 0 ? (by > 0 ? 0 : list.length - 1) : (at + by + list.length) % list.length]);
+    };
+    const PAD = { stick: 'pointer', b: () => select(null), x: 'KeyU', y: 'Space', lb: nextTower(-1), rb: nextTower(1), rt: 'KeyF', lt: 'KeyT', start: () => pause() };
+    const PAD_MENU = { stick: 'menu', b: () => { const back = menu.querySelector('.sb-head .btn'); if (back) back.click(); } };
+    kit.pad(signal, () => (state === 'menu' ? PAD_MENU : PAD));
     kit.onHide(signal, () => {
       if (state === 'play') pause();
     });

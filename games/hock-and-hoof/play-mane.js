@@ -83,6 +83,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'pointer', x: 'Space', y: 'Digit3', lb: 'Digit1', rb: 'Digit2' },
       paused: 'The knots will still be there.',
       get c() { return c; },
       get part() { return part; },

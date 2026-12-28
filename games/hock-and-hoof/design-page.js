@@ -42,7 +42,7 @@
     let drag = null;
     let late = 0; // a slow look at it is due
     let shown = '';
-    const plan = h('canvas', { class: 'hh-board', tabindex: '0', role: 'application', 'aria-label': 'Plan of the ring. Drag the fences. Arrow keys move the picked one, comma and full stop turn it, Delete takes it away' });
+    const plan = h('canvas', { class: 'hh-board', tabindex: '0', 'data-pad-keys': 'lb:Comma rb:Period x:Delete', role: 'application', 'aria-label': 'Plan of the ring. Drag the fences. Arrow keys move the picked one, comma and full stop turn it, Delete takes it away' });
     const note = h('p', { class: 'hh-note', role: 'status' });
     const tools = h('div', { class: 'hh-kit' });
 

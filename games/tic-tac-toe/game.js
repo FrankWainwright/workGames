@@ -313,6 +313,9 @@ WorkGames.registerGame('tic-tac-toe', {
       if (digit) humanMove(Number(digit[2]) - 1);
       else if ((event.code === 'Enter' || event.code === 'Space') && result) newRound();
     });
+    const PAD = { stick: 'menu' };
+    const PAD_OVER = { stick: 'menu', a: 'Space' };
+    kit.pad(signal, () => (result ? PAD_OVER : PAD));
 
     wear();
     showStart();

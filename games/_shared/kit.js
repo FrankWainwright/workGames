@@ -10,6 +10,7 @@
 //   kit.looks(root, ctx, opts)             two ways to draw one game: a new look and Classic
 //   kit.loop(signal, step)                 requestAnimationFrame loop, step(dt) in seconds
 //   kit.keyboard(signal, onKey)            held-key tracking + keydown callback
+//   kit.pad(signal, map)                   what a game controller does in this game (see src/pad.js)
 //   kit.swipe(el, signal, onSwipe)         touch swipe → 'up' | 'down' | 'left' | 'right'
 //   kit.onHide(signal, fn)                 tab hidden / window blurred (auto-pause)
 //   kit.overlay(root)                      start / pause / game-over panel with options
@@ -275,6 +276,15 @@
     };
   }
 
+  /**
+   * What a game controller does while this game is played. The map gives a key to each button, and says what the sticks
+   * are for; menus work without it. What comes back reads the sticks and triggers as they are, for the games where a
+   * little should be less than a lot. How the map is written is at the top of src/pad.js.
+   */
+  function pad(signal, map) {
+    return WG.pad.use(signal, map);
+  }
+
   function swipe(el, signal, onSwipe, threshold = 24) {
     let start = null;
     el.style.touchAction = 'none';
@@ -328,6 +338,8 @@
    */
   function overlay(root) {
     const panel = h('div', { class: 'kit-panel', role: 'dialog', 'aria-modal': 'false' });
+    const player = root.closest('.player');
+    const entry = player && WG.catalog.getGame(player.dataset.game);
     const el = h('div', { class: 'kit-overlay', hidden: true }, panel);
     root.append(el);
 
@@ -403,6 +415,8 @@
                 ),
               ),
             ),
+          // Shown only while a controller is being used.
+          entry && entry.pad && h('p', { class: 'kit-padhelp' }, entry.pad),
         ];
         panel.replaceChildren(...parts.filter((part) => part instanceof Node));
         el.hidden = false;
@@ -475,5 +489,5 @@
     return array;
   }
 
-  WG.kit = { css, script, images, screen, viewport, looks, loop, keyboard, swipe, onHide, overlay, hud, toast, best, formatTime, randInt, shuffle };
+  WG.kit = { css, script, images, screen, viewport, looks, loop, keyboard, pad, swipe, onHide, overlay, hud, toast, best, formatTime, randInt, shuffle };
 })(window.WorkGames);

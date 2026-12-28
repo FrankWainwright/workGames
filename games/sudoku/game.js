@@ -132,6 +132,7 @@ WorkGames.registerGame('sudoku', {
     const padButtons = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) =>
       h('button', { class: 'sd-key', type: 'button', onclick: () => enter(v) }, h('span', {}, v), h('small', { class: 'sd-left' })),
     );
+    const keypad = h('div', { class: 'sd-pad' }, padButtons);
     const notesBtn = h('button', { class: 'sd-tool', type: 'button', 'aria-pressed': 'false', onclick: () => setNoteMode(!noteMode) }, 'Notes');
     const eraseBtn = h('button', { class: 'sd-tool', type: 'button', onclick: () => erase() }, 'Erase');
     const undoBtn = h('button', { class: 'sd-tool', type: 'button', onclick: () => undo() }, 'Undo');
@@ -143,7 +144,7 @@ WorkGames.registerGame('sudoku', {
         'div',
         { class: 'sd' },
         grid,
-        h('div', { class: 'sd-pad' }, padButtons),
+        keypad,
         h('div', { class: 'sd-tools' }, notesBtn, eraseBtn, undoBtn, hintBtn, newBtn),
       ),
     );
@@ -431,6 +432,25 @@ WorkGames.registerGame('sudoku', {
       else if (event.code === 'KeyH') hint();
       else if (event.code === 'KeyZ' || event.code === 'KeyU') undo();
     });
+    // With a controller: A on a square goes to the digits, and the digit picked there goes into the square.
+    let picking = false;
+    let digitAt = 4; // the digit it was on last
+    const done = () => (picking = false);
+    const pick = () => {
+      if (!game || finished || game.puzzle[selected]) return;
+      picking = true;
+      padButtons[digitAt].focus({ preventScroll: true });
+    };
+    const write = () => {
+      const i = padButtons.indexOf(document.activeElement);
+      if (i < 0) return;
+      digitAt = i;
+      enter(i + 1);
+      if (!noteMode) picking = false; // notes come in twos and threes
+    };
+    const PAD = { a: pick, b: () => erase(), x: 'KeyN', y: 'KeyH', lb: 'KeyU' };
+    const PAD_DIGITS = { stick: 'menu', within: keypad, a: write, b: done, x: 'KeyN' };
+    kit.pad(signal, () => (picking && !overlay.visible ? PAD_DIGITS : PAD));
     kit.onHide(signal, () => timing && pause());
 
     let saveTimer = 0;

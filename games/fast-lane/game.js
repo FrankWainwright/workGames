@@ -1324,6 +1324,7 @@ WorkGames.registerGame('fast-lane', {
         toast(`Camera: ${VIEW_NAMES[prefs.view]}`);
       }
     });
+    const pad = kit.pad(signal, { stick: 'none', a: 'Space', b: 'Space', x: 'Space', y: 'KeyC', back: 'KeyM' });
     kit.onHide(signal, () => state === 'running' && pause());
 
     // ================================================================ simulation
@@ -1359,8 +1360,8 @@ WorkGames.registerGame('fast-lane', {
       } else {
         if (keys.isDown('ArrowLeft', 'KeyA')) input -= 1;
         if (keys.isDown('ArrowRight', 'KeyD')) input += 1;
-        input = clamp(input + touch.steer, -1, 1);
-        brake = keys.isDown('ArrowDown', 'KeyS', 'Space') || touch.brake;
+        input = clamp(input + touch.steer + pad.x, -1, 1);
+        brake = keys.isDown('ArrowDown', 'KeyS', 'Space') || touch.brake || pad.lt > 0.3;
       }
       r.brake = brake;
       const base = baseSpeed(r.s);

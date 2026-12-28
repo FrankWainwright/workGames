@@ -187,6 +187,10 @@ WorkGames.registerGame('blackseam', {
       return previousWeapon;
     }
     const keys = kit.keyboard(signal, onKey);
+    const pad = kit.pad(signal, {
+      stick: 'none', a: 'Space', x: 'KeyE', rt: 'KeyF', b: 'KeyQ', y: 'Tab', back: 'Tab', lb: () => cycleWeapon(-1), rb: () => cycleWeapon(1),
+    });
+    const LOOK = 3.6; // radians a second with the right stick all the way over
     canvas.addEventListener(
       'pointerdown',
       (e) => {
@@ -457,10 +461,10 @@ WorkGames.registerGame('blackseam', {
     function buildCmd() {
       const k = keys;
       const cmd = {
-        fwd: (k.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (k.isDown('KeyS', 'ArrowDown') ? 1 : 0),
-        side: (k.isDown('KeyD') ? 1 : 0) - (k.isDown('KeyA') ? 1 : 0),
+        fwd: (k.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (k.isDown('KeyS', 'ArrowDown') ? 1 : 0) || -pad.y,
+        side: (k.isDown('KeyD') ? 1 : 0) - (k.isDown('KeyA') ? 1 : 0) || pad.x,
         turn: (k.isDown('ArrowRight') ? 1 : 0) - (k.isDown('ArrowLeft') ? 1 : 0),
-        run: k.isDown('ShiftLeft', 'ShiftRight') !== settings.alwaysRun,
+        run: pad.x || pad.y ? true : k.isDown('ShiftLeft', 'ShiftRight') !== settings.alwaysRun, // a stick pushed half way walks
         fire: latch.fire || mouse.fire || k.isDown('KeyF'),
         use: latch.use || mouse.use || k.isDown('KeyE'),
         jump: latch.jump || k.isDown('Space'),
@@ -497,10 +501,13 @@ WorkGames.registerGame('blackseam', {
     }
     function applyMouse(dt) {
       const p = sim.player;
-      const turn = mouse.dx * 0.0026 * settings.sens;
-      const tilt = mouse.dy * 0.0026 * settings.sens * (settings.invert ? 1 : -1);
-      if ((mouse.dx || mouse.dy) && !p.dead && sim.state === 'play') {
-        keyAim = false;
+      // The stick is slow near its middle, for aiming, and quick at the edge, for turning round.
+      const { rx, ry } = pad;
+      const far = Math.hypot(rx, ry) * LOOK * settings.sens * dt;
+      const turn = mouse.dx * 0.0026 * settings.sens + rx * far;
+      const tilt = (mouse.dy * 0.0026 * settings.sens + ry * far * 0.6) * (settings.invert ? 1 : -1);
+      if ((mouse.dx || mouse.dy || far) && !p.dead && sim.state === 'play') {
+        keyAim = !!far; // the rules help a stick with up and down, as they do the keys
         p.angle = BS.normAngle(p.angle + turn);
         p.pAngle += turn;
         const to = clamp(p.pitch + tilt, -1.5, 1.5);
