@@ -3716,6 +3716,10 @@ WorkGames.registerGame('brinkhold', {
       if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(1.2);
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(1 / 1.2);
     });
+    kit.pad(signal, {
+      stick: 'pointer', right: 'wasd', lt: 'zoom-', rt: 'zoom+', b: () => M && cancelAction(), x: 'KeyX', y: 'KeyT', lb: 'Space', rb: 'Tab', back: 'KeyR',
+      start: () => M && openMenu(),
+    });
 
     // ================================================================ events from the sim
     let raidToastAt = 0;

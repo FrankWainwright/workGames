@@ -255,11 +255,13 @@ WorkGames.registerGame('pip-roll', {
       if ((k === 'Space' || k === 'ArrowUp' || k === 'KeyW') && !event.repeat && ball) ball.jumpBuffer = JUMP_BUFFER;
     });
     kit.onHide(signal, () => state === 'playing' && pause());
+    // The stick only rolls: pushed a little upwards it must not jump.
+    const pad = kit.pad(signal, { stick: 'none', a: 'Space', b: 'Space', y: 'KeyR' });
     let bot = null; // debug autoplay sets { dir, jump }
 
     function controls() {
       if (bot) return { dir: bot.dir, jumpHeld: bot.jump };
-      const dir = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0);
+      const dir = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0) || pad.x;
       return { dir, jumpHeld: keys.isDown('Space', 'ArrowUp', 'KeyW') };
     }
 
@@ -385,9 +387,9 @@ WorkGames.registerGame('pip-roll', {
       }
       // Rolling and steering.
       const acc = b.grounded > 0 ? ACC_GROUND : ACC_AIR;
-      if (dir && b.vx * dir < MAX_V) b.vx += dir * acc * dt;
+      if (dir && b.vx * Math.sign(dir) < MAX_V) b.vx += dir * acc * dt;
       if (!dir && b.grounded > 0) b.vx *= Math.exp(-ROLL_DRAG * dt);
-      if (dir) b.look = dir;
+      if (dir) b.look = Math.sign(dir);
       b.vy += GRAV * dt;
       // Jumping (with coyote time, a buffer, and a shorter hop if you let go early).
       b.jumpBuffer = Math.max(0, b.jumpBuffer - dt);

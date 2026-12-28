@@ -244,6 +244,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'pointer', x: 'Digit1', b: 'Digit2', y: 'Digit3' },
       paused: 'The barrow can wait.',
       get s() { return s; },
       get turned() { return turned; },

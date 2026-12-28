@@ -228,7 +228,7 @@
 
 .bs[data-screen='title'] .kit-panel {
   display: grid;
-  grid-template: '. mine' 1fr 'kicker mine' auto 'title mine' auto 'text mine' auto 'level mine' auto 'options mine' auto 'buttons mine' auto '. mine' 1fr / minmax(0, calc(var(--u) * 240)) auto;
+  grid-template: '. mine' 1fr 'kicker mine' auto 'title mine' auto 'text mine' auto 'level mine' auto 'options mine' auto 'buttons mine' auto 'pad mine' auto '. mine' 1fr / minmax(0, calc(var(--u) * 240)) auto;
   align-content: center;
   justify-content: center;
   column-gap: clamp(20px, 5vw, 88px);
@@ -275,6 +275,10 @@
 
 .bs[data-screen='title'] .kit-buttons {
   grid-area: buttons;
+}
+
+.bs[data-screen='title'] .kit-padhelp {
+  grid-area: pad;
 }
 
 .bs[data-screen='title'] .btn--primary {
@@ -359,7 +363,7 @@
 /* Narrow: the mine goes under the name */
 @media (max-width: 859px) {
   .bs[data-screen='title'] .kit-panel {
-    grid-template: 'kicker' auto 'title' auto 'text' auto 'options' auto 'buttons' auto 'level' auto 'mine' auto / minmax(0, 480px);
+    grid-template: 'kicker' auto 'title' auto 'text' auto 'options' auto 'buttons' auto 'pad' auto 'level' auto 'mine' auto / minmax(0, 480px);
   }
 
   .bs-mine {

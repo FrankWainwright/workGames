@@ -328,6 +328,7 @@ WorkGames.registerGame('word-scramble', {
       else if (event.code === 'Space') shuffleRack();
       else if (/^Key[A-Z]$/.test(event.code) && playing) typeLetter(event.code.slice(3).toLowerCase());
     });
+    kit.pad(signal, { stick: 'menu', b: 'Backspace', x: 'Space', y: 'Enter' });
     kit.onHide(signal, () => playing && MODES[prefs.mode].seconds > 0 && pause());
 
     kit.loop(signal, (dt) => {

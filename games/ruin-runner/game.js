@@ -514,6 +514,7 @@ WorkGames.registerGame('ruin-runner', {
       else if (k === 'ArrowDown' || k === 'KeyS') slide();
     });
     void keys;
+    kit.pad(signal, { a: 'ArrowUp', b: 'ArrowDown', x: 'ArrowDown', lb: 'ArrowLeft', rb: 'ArrowRight' });
     kit.swipe(canvas, signal, (dir) => {
       if (dir === 'left') steer(-1);
       else if (dir === 'right') steer(1);

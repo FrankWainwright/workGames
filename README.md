@@ -26,6 +26,7 @@ src/
   store.js                 My List, Continue Playing, per-game saved data (localStorage)
   catalog.js               reads games/registry.js, validates it, builds the rows
   router.js                #/ (menu) and #/play/<id> (game)
+  pad.js                   a game controller, for the menu and every game (see "With a game controller")
   components/              nav, hero billboard, rows/tiles, hover preview, details modal
   skins.js                 menu styles: registry, the "Style" picker, helpers they share
   views/home.js            the Classic menu style (the default)
@@ -59,6 +60,7 @@ games/
      players: '1 Player',
      playtime: '2 min',
      controls: 'Arrow keys',
+     pad: 'Stick or d-pad moves.', // the same with a game controller
    },
    ```
    This registry entry is plain data: the menu reads it to show your game. Optional flags are `isNew`, `featured` (the big billboard), `trending` (the Trending Now row) and `rank: 1–5` (the Top 5 row).
@@ -99,6 +101,7 @@ WorkGames.registerGame('my-game', {
 | `kit.images({ name: 'games/my-game/x.webp' })` | Load pictures (`await` it in `mount`) |
 | `kit.loop(signal, step)` | Animation loop that calls `step(dt)` every frame and stops when the game closes |
 | `kit.keyboard(signal, onKey)` / `kit.swipe(el, signal, fn)` | Keyboard and touch input |
+| `kit.pad(signal, map)` | What a game controller does in the game (see "With a game controller") |
 | `kit.screen(root, ...children)` | Centred layout for board/card games built from HTML |
 | `kit.css('games/my-game/style.css')` | Load a stylesheet for your game (`await` it in `mount`) |
 | `kit.script('games/_shared/vendor/x.js')` | Load a plain-script library once (`await` it in `mount`) |
@@ -112,6 +115,25 @@ The rules exist because the page runs straight from disk:
 - **No network.** Don't use CDN scripts, web fonts or remote images. Put assets in the game's folder and reference them as `games/my-game/sprite.png`.
 - **No `fetch()` of local files.** It is blocked on `file://`. Put data in JS instead, e.g. `const LEVELS = [...]`.
 - Keep game state inside `mount()`. The script loads once, but `mount` runs on every play.
+
+### With a game controller
+
+Plug one in and press a button on it: browsers keep quiet about a controller until then. It works in the menu, in every menu style, and in every game. A ring shows what is picked. The stick or the d-pad moves it, A picks, B goes back and Start pauses. The details of each game say what the buttons do, and so do the game's own panels while a controller is in use. Touch the mouse or a key and the ring and the pointer go away again.
+
+Buttons go by place, so "A" is the lowest of the four: the cross on a PlayStation controller, B on a Nintendo one. If the browser doesn't know the layout of a controller, WorkGames asks once which button is which and remembers it.
+
+`src/pad.js` does all of it. While a panel is open it moves the ring. While a game is played it presses the game's own keys, or moves a pointer for the games that need a mouse, as the game asks for with `kit.pad`:
+
+```js
+kit.pad(signal, { a: 'Space', b: 'KeyH' });                     // the stick and the d-pad press the arrow keys
+kit.pad(signal, { stick: 'pointer', x: 'right', rt: 'zoom+' }); // a mouse game: A clicks and drags
+const pad = kit.pad(signal, { stick: 'none', a: 'Space' });     // read the stick itself, for steering
+const steer = keys.isDown('ArrowRight') - keys.isDown('ArrowLeft') || pad.x;
+```
+
+The first line is enough for a game with arrow keys and one or two buttons. In the third, `pad.x` runs from -1 to 1, so that half a push is half a turn. The top of `src/pad.js` lists everything a map can hold. A game without a map gets a pointer.
+
+The limits: a controller can't type, so text fields still need a keyboard. A browser may not allow sound until there has been one click or key press.
 
 ## The asset library
 

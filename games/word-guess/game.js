@@ -213,6 +213,7 @@ WorkGames.registerGame('word-guess', {
       else if (event.code === 'Backspace') press('Backspace');
       else if (/^Key[A-Z]$/.test(event.code)) press(event.code.slice(3).toLowerCase());
     });
+    kit.pad(signal, { stick: 'menu', within: keyboard, b: 'Backspace', x: 'Backspace', y: 'Enter' });
 
     // ---------------------------------------------------------------- persistence & stats
     function save() {

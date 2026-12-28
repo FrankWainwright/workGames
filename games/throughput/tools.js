@@ -816,6 +816,10 @@
       const t = TP.TOOLS.find((q) => q && 'Key' + q.key === e.code);
       if (t) T.pick(t.id);
     });
+    kit.pad(signal, {
+      stick: 'pointer', right: 'wasd', lt: 'zoom-', rt: 'zoom+', lb: 'KeyQ', rb: 'KeyE', b: () => T.cancel(), x: 'Space', y: 'KeyZ', ls: 'PageDown', rs: 'PageUp', back: 'KeyF',
+      start: () => G.menuOpen() || G.pauseMenu(),
+    });
     // The shared helper leaves Ctrl combinations alone, so undo gets its own listener.
     window.addEventListener(
       'keydown',

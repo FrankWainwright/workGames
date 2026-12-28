@@ -166,6 +166,7 @@
 
     const play = {
       hands: true, // no reins: the mouse works, not the keys
+      pad: { stick: 'pointer', x: 'Space', y: 'Digit4', b: 'Digit3', lb: 'Digit1', rb: 'Digit2' },
       paused: 'The horse does not mind waiting.',
       get g() { return g; },
       get side() { return side; },

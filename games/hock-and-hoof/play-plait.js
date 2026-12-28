@@ -41,6 +41,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'arrows', lb: 'ArrowLeft', rb: 'ArrowRight', y: 'Digit4' },
       paused: 'Keep hold of the end.',
       get s() { return s; },
       again: () => ({ fresh: true }),

@@ -252,6 +252,7 @@ WorkGames.registerGame('memory-match', {
       deck.forEach((card) => (card.el.tabIndex = card === target ? 0 : -1));
       target.el.focus({ preventScroll: true });
     });
+    kit.pad(signal, { ring: true });
     kit.onHide(signal, () => playing && !overlay.visible && pause());
 
     kit.loop(signal, (dt) => {

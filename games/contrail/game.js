@@ -6811,6 +6811,23 @@ WorkGames.registerGame('contrail', {
     const AIM_SENS = { low: 0.0012, med: 0.002, high: 0.0032 };
     const AIM_PITCH = 1.35; // the aim stays within about 77° of level
     const aim = { yaw: 0, pitch: 0, dir: V(0, 0, 1) };
+    // The left stick of a controller leads the nose: the further it is pushed, the further off the nose the aim is and
+    // the harder the jet turns. Along the other axis the aim stays where it was, so a turn keeps its height.
+    const lean = { x: 0, y: 0 };
+    const LEAN = { x: 0.7, y: 0.6 }; // radians off the nose
+    function aimWithStick(dt) {
+      const ease = Math.min(1, dt * 9);
+      const nose = { yaw: Math.atan2(player.fwd.x, player.fwd.z), pitch: Math.asin(clamp(player.fwd.y, -1, 1)) };
+      const back = prefs.pitch === 'flight' ? 1 : -1;
+      for (const [axis, to] of [['x', pad.x], ['y', pad.y * back]]) {
+        if (!to && !lean[axis]) continue;
+        lean[axis] += (to * LEAN[axis] - lean[axis]) * ease;
+        if (!to && Math.abs(lean[axis]) < 0.01) lean[axis] = 0;
+        if (axis === 'x') aim.yaw = nose.yaw - lean.x;
+        else aim.pitch = clamp(nose.pitch + lean.y, -AIM_PITCH, AIM_PITCH);
+      }
+      setAimDir();
+    }
     function setAimDir() {
       const c = Math.cos(aim.pitch);
       aim.dir.set(Math.sin(aim.yaw) * c, Math.sin(aim.pitch), Math.cos(aim.yaw) * c);
@@ -6969,6 +6986,10 @@ WorkGames.registerGame('contrail', {
         aim.pitch = clamp(aim.pitch - mouse.dy * k, -AIM_PITCH, AIM_PITCH);
         setAimDir();
       }
+      aimWithStick(dt);
+      // The right stick flies by hand: loops and rolls.
+      if (!pitch) pitch = pad.ry * (prefs.pitch === 'flight' ? 1 : -1);
+      if (!roll) roll = pad.rx;
       mouse.dx = mouse.dy = 0;
       const byHand = !!debugStick || pitch !== 0 || roll !== 0;
       if (debugStick) ({ pitch = 0, roll = 0, yaw = 0 } = debugStick);
@@ -10081,6 +10102,9 @@ WorkGames.registerGame('contrail', {
       }
     }
     const keys = kit.keyboard(signal, onKey);
+    const PAD = { stick: 'none', dpad: 'wasd', rt: 'KeyW', lt: 'KeyS', rb: 'KeyJ', lb: 'KeyF', a: 'Space', b: 'KeyR', x: 'KeyT', y: 'KeyC' };
+    const PAD_BASE = { stick: 'menu', right: 'scroll', start: () => showTitle() }; // the contract board and the hangar are a page, not a panel
+    const pad = kit.pad(signal, () => (state === 'base' || state === 'brief' ? PAD_BASE : PAD));
     canvas.addEventListener(
       'pointerdown',
       (e) => {
@@ -10139,7 +10163,7 @@ WorkGames.registerGame('contrail', {
     }
     const prefOptions = () => [
       { id: 'mouse', label: 'Mouse speed', value: prefs.mouse, choices: [{ value: 'low', label: 'Low' }, { value: 'med', label: 'Medium' }, { value: 'high', label: 'High' }] },
-      { id: 'pitch', label: 'Arrow keys', value: prefs.pitch, choices: [{ value: 'flight', label: '↓ pulls up' }, { value: 'arcade', label: '↑ pulls up' }] },
+      { id: 'pitch', label: 'Arrow keys, sticks', value: prefs.pitch, choices: [{ value: 'flight', label: '↓ pulls up' }, { value: 'arcade', label: '↑ pulls up' }] },
       { id: 'sound', label: 'Sound', value: prefs.sound, choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
       { id: 'quality', label: 'Graphics', value: prefs.quality, choices: [{ value: 'high', label: 'High' }, { value: 'low', label: 'Fast' }] },
       { id: 'shake', label: 'Camera shake', value: prefs.shake, choices: [{ value: 'off', label: 'Off' }, { value: 'low', label: 'Low' }, { value: 'full', label: 'Full' }] },

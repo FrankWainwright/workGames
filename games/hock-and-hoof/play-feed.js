@@ -231,6 +231,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'pointer', b: 'Backspace', y: 'Enter' },
       paused: 'It will not go cold.',
       get s() { return s; },
       get hand() { return hand; },

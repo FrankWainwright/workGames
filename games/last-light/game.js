@@ -165,6 +165,7 @@ WorkGames.registerGame('last-light', {
         if (code === 'KeyR') reroll();
       }
     });
+    const pad = kit.pad(signal, { stick: 'none', a: 'Space', b: 'Space', rb: 'Space', rt: 'Space' });
     over.addEventListener(
       'pointerdown',
       (e) => {
@@ -211,6 +212,11 @@ WorkGames.registerGame('last-light', {
     function steer() {
       let x = (keys.isDown('ArrowRight', 'KeyD') ? 1 : 0) - (keys.isDown('ArrowLeft', 'KeyA') ? 1 : 0);
       let y = (keys.isDown('ArrowDown', 'KeyS') ? 1 : 0) - (keys.isDown('ArrowUp', 'KeyW') ? 1 : 0);
+      if (!x && !y) {
+        // A stick is never longer than 1, so half a push is a slow walk.
+        x = pad.x;
+        y = pad.y;
+      }
       if (!x && !y && pointer.on) {
         const [cx, cy] = pointer.touch ? [pointer.x0, pointer.y0] : [root.clientWidth / 2, root.clientHeight / 2];
         const dx = pointer.x - cx;

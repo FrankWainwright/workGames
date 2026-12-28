@@ -970,6 +970,9 @@ WorkGames.registerGame('ace-high', {
         renderTable();
       }
     });
+    const PAD = { stick: 'menu', right: 'arrows', x: 'KeyD', y: 'Enter', b: 'Backspace', back: 'KeyS' };
+    const PAD_SHOP = { stick: 'menu', x: 'KeyR', y: 'Enter' };
+    kit.pad(signal, () => (mode === 'shop' ? PAD_SHOP : PAD));
 
     new ResizeObserver(() => {
       if (signal.aborted) return;

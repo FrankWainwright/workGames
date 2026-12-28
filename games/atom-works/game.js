@@ -3353,6 +3353,7 @@ WorkGames.registerGame('atom-works', {
         else if (k === 'Delete' || k === 'Backspace') removePart(selected);
       }
     });
+    kit.pad(signal, { stick: 'pointer', right: 'wheel', x: 'right', y: 'Space', b: 'Escape', lb: () => undo(), rb: 'KeyQ', lt: 'Minus', rt: 'Equal', back: 'KeyS' });
 
     // ================================================================ loop
     let frame = 0;

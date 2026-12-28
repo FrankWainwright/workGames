@@ -25,6 +25,9 @@ WorkGames.paddleBall.centre = function centre(root, { signal, storage, exit, loo
       else if (state === 'paused') resume();
     } else if (MOVE.includes(event.code)) mouse = null;
   });
+  // Two controllers play each other; one plays against whoever has the arrow keys.
+  const pad = kit.pad(signal, { stick: 'none' });
+  const swings = (p) => ({ hard: p.down('a') || p.down('rb') || p.rt > 0.4, soft: p.down('b') || p.down('x') || p.down('lb') });
   kit.onHide(signal, () => state === 'play' && pause());
 
   const point = (event) => {
@@ -50,19 +53,25 @@ WorkGames.paddleBall.centre = function centre(root, { signal, storage, exit, loo
   view.canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
 
   const axis = (less, more) => (keys.isDown(...more) ? 1 : 0) - (keys.isDown(...less) ? 1 : 0);
+  /** What the keys ask for, and what a controller adds to it. */
+  function also(act, p) {
+    const { hard, soft } = swings(p);
+    return { ...act, x: act.x || p.x, y: act.y || p.y, hard: act.hard || hard, soft: act.soft || soft };
+  }
   function acts() {
     if (prefs.mode === '2p') {
       return [
         { x: axis(['KeyA'], ['KeyD']), y: axis(['KeyW'], ['KeyS']), hard: keys.isDown('KeyF', 'Space'), soft: keys.isDown('KeyG') },
         { x: axis(['ArrowLeft'], ['ArrowRight']), y: axis(['ArrowUp'], ['ArrowDown']), hard: keys.isDown('KeyL', 'Enter', 'NumpadEnter'), soft: keys.isDown('KeyK') },
-      ];
+      ].map((act, i) => also(act, pad.seat(i)));
     }
-    const act = {
+    const act = also({
       x: axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']),
       y: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
       hard: keys.isDown('Space', 'KeyF', 'Enter', 'NumpadEnter'),
       soft: keys.isDown('KeyE', 'KeyG'),
-    };
+    }, pad);
+    if (pad.on) mouse = null;
     if (mouse) {
       act.to = { x: mouse.x, y: mouse.y };
       act.aim = Math.max(-1, Math.min(1, (mouse.y - (match.phase === 'toss' ? H / 2 : match.players[0].y)) / (match.phase === 'toss' ? 170 : 60)));

@@ -64,6 +64,7 @@ WorkGames.registerGame('snake', {
       const next = DIRS[event.code];
       if (next && state === 'playing') turn(next);
     });
+    kit.pad(signal);
     kit.swipe(root, signal, (direction) => {
       if (state !== 'playing') return;
       turn({ up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[direction]);

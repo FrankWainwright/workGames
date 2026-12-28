@@ -264,6 +264,7 @@ WorkGames.registerGame('sliding-puzzle', {
       if (KEY_DIRECTIONS[event.code]) moveDirection(KEY_DIRECTIONS[event.code]);
     });
     kit.swipe(board, signal, moveDirection);
+    kit.pad(signal);
     kit.onHide(signal, () => playing && !overlay.visible && pause());
 
     kit.loop(signal, (dt) => {

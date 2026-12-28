@@ -56,6 +56,7 @@
 
     const play = {
       hands: true,
+      pad: { stick: 'pointer', x: 'Space', y: 'Digit4' },
       paused: 'It will remember.',
       get s() { return s; },
       get tricks() { return tricks; },
