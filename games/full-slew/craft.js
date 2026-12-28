@@ -1,9 +1,11 @@
-// Full Slew: the cars. They have no wheels: they hang a hand's breadth over the road on four lifters. Four bodies, and two
-// coats of paint for each. All of them drive the same; which one you take is only looks.
+// Full Slew: the cars. They have no wheels: they hang a hand's breadth over the road on four lifters. Eight bodies with
+// two coats of paint each. Four are here and four in craft-more.js, which has to be loaded first. How each of them drives
+// is in car.js (`CARS`), not here.
 //
 //   const C = FullSlew.crafts(WorkGames.library);
-//   const { mesh, jets, lifts } = C.car(FullSlew.LIVERIES[0]);    // jets: [x, y, z, radius]; lifts: [x, y, z, size]
-//   const canvas = C.decals(FullSlew.LIVERIES[0]);                // stripes, numbers and panel lines, laid over the paint
+//   const { mesh, jets, lifts } = C.car(FullSlew.coatsOf('castor')[0]);    // jets: [x, y, z, radius]; lifts: [x, y, z, size]
+//   const canvas = C.decals(FullSlew.coatsOf('castor')[0]);       // stripes, numbers and panel lines, laid over the paint
+//   FullSlew.grid('castor', 1)                                    // who wears what in a race, by car: yours first
 //
 // Cars face +z, x is to their left, and they are drawn as they hang: nothing is lower than y = 0.2. They are built from
 // `hull` (outlines at places along z, smoothly joined), `sweep` (a tube that follows a path) and the library's foil.
@@ -15,20 +17,26 @@
   // tag is its colour on the map and in the results, where a black car would not show.
   const LIVERIES = [
     { craft: 'razorbill', main: '#c9cdd6', second: '#1b1d2b', accent: '#7fd4ff', dark: '#15161d', glow: '#5cc8ff', number: '07', word: 'SLEW' },
+    { craft: 'razorbill', main: '#16171e', second: '#ff7a14', accent: '#ff9a3a', dark: '#101116', glow: '#ff7a1f', number: '07', word: 'SLEW', tag: '#ffb02e' },
     { craft: 'halcyon', main: '#2358b8', second: '#0d1c4a', accent: '#ffd83a', dark: '#14161f', glow: '#ffc53a', number: '3', word: 'VOSS' },
+    { craft: 'halcyon', main: '#e9e4d2', second: '#0f5c46', accent: '#18b98a', dark: '#14161a', glow: '#3affb4', number: '3', word: 'VOSS' },
     { craft: 'castor', main: '#d3121c', second: '#f3efe8', accent: '#14151c', dark: '#17151a', glow: '#2ff0ff', number: '22', word: 'HALE' },
+    { craft: 'castor', main: '#1a1b22', second: '#c79a3a', accent: '#c79a3a', dark: '#121318', glow: '#b06bff', number: '22', word: 'HALE', tag: '#b06bff' },
     { craft: 'lamprey', main: '#ff5a14', second: '#3a1410', accent: '#ffd23a', dark: '#1a1618', glow: '#7dff3a', number: '221', word: 'TARN' },
-    { craft: 'razorbill', main: '#16171e', second: '#ff7a14', accent: '#ff9a3a', dark: '#101116', glow: '#ff7a1f', number: '16', word: 'FINK', tag: '#ffb02e' },
-    { craft: 'halcyon', main: '#e9e4d2', second: '#0f5c46', accent: '#18b98a', dark: '#14161a', glow: '#3affb4', number: '9', word: 'QUILL' },
-    { craft: 'castor', main: '#1a1b22', second: '#c79a3a', accent: '#c79a3a', dark: '#121318', glow: '#b06bff', number: '81', word: 'PARK', tag: '#b06bff' },
-    { craft: 'lamprey', main: '#dfe6ee', second: '#0e6f86', accent: '#ff2f7d', dark: '#15181f', glow: '#ff4f9a', number: '40', word: 'TULL' },
+    { craft: 'lamprey', main: '#dfe6ee', second: '#0e6f86', accent: '#ff2f7d', dark: '#15181f', glow: '#ff4f9a', number: '221', word: 'TARN' },
   ];
   const CRAFTS = {
     razorbill: { name: 'Razorbill', about: 'All blades: a formula nose, a halo and a wing on tall plates.' },
-    halcyon: { name: 'Halcyon', about: 'An old grand prix car that lost its wheels: open cockpit, bare engine, four hooked floats.' },
+    halcyon: { name: 'Halcyon', about: 'An old grand prix car that lost its wheels, with its engine out in the air.' },
     castor: { name: 'Castor', about: 'A needle between two jet barrels.' },
     lamprey: { name: 'Lamprey', about: 'One long shell with a glass back, gills and armour at the tail.' },
   };
+  for (const [craft, { name, about, coats }] of Object.entries(FS.MORE)) {
+    CRAFTS[craft] = { name, about };
+    for (const coat of coats) LIVERIES.push({ craft, ...coat });
+  }
+  /** The two coats of paint of a car. */
+  const coatsOf = (craft) => LIVERIES.filter((l) => l.craft === craft);
 
   // The decal picture is 8 × 8 m at 128 pixels a metre: from above, then the left side (upside down), then the right one.
   const PX = 128;
@@ -120,7 +128,7 @@
       m.add(solid(S.lathe([[r * 0.3, 0], [r * 0.24, r * 0.35], [0, r * 0.8]], { sides: 10, colour: dark }), STUFF.metal), { at: [x, y, z + r * 0.82], rot: BACKWARDS });
     }
 
-    // ================================================================ the four bodies
+    // ================================================================ the bodies
     const bodies = {
       razorbill(m, { main, second, accent, dark, glow }) {
         const steel = '#aeb4c2';
@@ -350,10 +358,12 @@
       },
     };
 
+    const tools = { S, STUFF, wearing, between, solid, hull, sweep, blade, span, plate, mirrored, rod, bar, both, nozzle, BACKWARDS };
+
     /** A whole car: its mesh, where the flames come out, and where the four lifters hang. */
     function car(livery) {
       const mesh = S.mesh();
-      const { jets, lifts } = bodies[livery.craft](mesh, livery);
+      const { jets, lifts } = (bodies[livery.craft] || FS.MORE[livery.craft].body)(mesh, livery, tools);
       return { mesh, jets, lifts: lifts.flatMap(([x, y, z, size]) => [[x, y, z, size], [-x, y, z, size]]) };
     }
 
@@ -489,26 +499,26 @@
       canvas.width = canvas.height = 8 * PX;
       const g = canvas.getContext('2d');
       g.lineJoin = 'round';
-      coats[livery.craft](pens(g), livery);
+      (coats[livery.craft] || FS.MORE[livery.craft].coat)(pens(g), livery, { twice, LINE });
       return canvas;
     }
 
     return { car, lift, decals };
   }
 
-  /** Who drives what: the player's choice for car 0, and the other coats of paint, in order, for the rest. */
+  /** Who wears what in a race, by car: yours in the paint you picked, then every driver of race.js in their own car. */
   const grids = {};
-  function grid(craft) {
-    const mine = LIVERIES.findIndex((l) => l.craft === craft);
-    if (mine < 1) return LIVERIES;
-    if (grids[craft]) return grids[craft];
-    // The rival whose car you took drives the one you left; numbers and names stay with the driver.
-    const swap = (paint, driver) => ({ ...paint, number: driver.number, word: driver.word });
-    const list = [...LIVERIES];
-    list[0] = swap(LIVERIES[mine], LIVERIES[0]);
-    list[mine] = swap(LIVERIES[0], LIVERIES[mine]);
-    return (grids[craft] = list);
+  function grid(craft, coat = 0) {
+    const key = `${craft} ${coat}`;
+    if (grids[key]) return grids[key];
+    const [me] = LIVERIES;
+    // Numbers and names stay with the driver, also when they have to drive another car because you took theirs.
+    const rivals = FS.DRIVERS.map((d) => {
+      const own = coatsOf(d.craft)[0];
+      return d.craft === craft ? { ...coatsOf(FS.SPARE)[0], number: own.number, word: own.word } : own;
+    });
+    return (grids[key] = [{ ...coatsOf(craft)[coat % 2], number: me.number, word: me.word }, ...rivals]);
   }
 
-  Object.assign(FS, { LIVERIES, CRAFTS, DECALS, crafts, grid });
+  Object.assign(FS, { LIVERIES, CRAFTS, DECALS, coatsOf, crafts, grid });
 })();

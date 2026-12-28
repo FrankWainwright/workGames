@@ -18,7 +18,7 @@ WorkGames.registerGame('full-slew', {
     const at = 'games/full-slew/';
     await Promise.all([kit.css(`${at}style.css`), kit.script('games/_shared/vendor/three.min.js'), kit.script('games/_shared/library/core.js'), kit.script(`${at}track.js`)]);
     const L = WorkGames.library;
-    await Promise.all([L.load('shapes', 'textures', 'three'), kit.script(`${at}car.js`).then(() => Promise.all([kit.script(`${at}race.js`), kit.script(`${at}cups.js`)])), ...['paint', 'sky', 'craft', 'models', 'places', 'place-hadal', 'place-thunderhead', 'place-crucible', 'place-rime', 'place-gloamwood', 'look', 'sound'].map((f) => kit.script(`${at}${f}.js`)), L.font('bebas-neue'), L.font('barlow-condensed')]);
+    await Promise.all([L.load('shapes', 'textures', 'three'), kit.script(`${at}car.js`).then(() => Promise.all([kit.script(`${at}race.js`), kit.script(`${at}cups.js`)])), kit.script(`${at}craft-more.js`).then(() => kit.script(`${at}craft.js`)), ...['paint', 'sky', 'models', 'places', 'place-hadal', 'place-thunderhead', 'place-crucible', 'place-rime', 'place-gloamwood', 'look', 'sound'].map((f) => kit.script(`${at}${f}.js`)), L.font('bebas-neue'), L.font('barlow-condensed')]);
     if (signal.aborted) return null;
     const FS = window.FullSlew;
     const LAPS = 3;
