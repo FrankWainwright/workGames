@@ -7,6 +7,7 @@
 //   scene.add(ink.sky);                         // painted sky dome; keep it centred on the camera
 //   ink.render(scene, camera, { speed: 0..1 }); // draws the scene, then outlines, blur, speed lines
 //   if (ink.pacing()) resize();                 // multiply the pixel ratio by ink.scale
+//   ink.bold = 1.5;                             // how heavy the outlines are: 1 is what the look asks for, 0 is none
 //
 // How it works. The scene is drawn once. Each material writes flat, two-tone colour and puts a small
 // part number in the alpha channel. A full-screen pass then draws an ink line wherever the part
@@ -372,7 +373,7 @@
     varying vec2 vUv;
     uniform sampler2D tC, tD, uPat;
     uniform vec2 px;
-    uniform float uNear, uFar, uLine, uWob, uBoil, uFade, uFarLine, uKpx;
+    uniform float uNear, uFar, uLine, uWob, uBoil, uFade, uFarLine, uKpx, uBold;
     uniform vec3 uInkFar;
     ${FINISH}
     float invz(vec2 v) { return (uFar - texture2D(tD, v).x * (uFar - uNear)) / (uNear * uFar); }
@@ -410,7 +411,7 @@
         e += max(fold * max(seam, 0.4), part);
       }
       float nd = 1.0 / nq;
-      float line = smoothstep(0.0, 2.0, e) * max(1.0 - smoothstep(uFade * 0.3, uFade, nd), uFarLine * step(nd, 2700.0));
+      float line = min(1.0, uBold * smoothstep(0.0, 2.0, e) * max(1.0 - smoothstep(uFade * 0.3, uFade, nd), uFarLine * step(nd, 2700.0)));
       vec3 col = mix(rgb, mix(uInk, uInkFar, smoothstep(12.0, uFade * 0.75, nd)), line);
       #ifdef LAST
         if (uSpeed > 0.01 && hero < 0.5) col = mix(col, uStreak, speedLines(vUv) * 0.8);
@@ -894,7 +895,7 @@
     const pass = (fragmentShader, uniforms, defines = {}) => keep(new THREE.ShaderMaterial({ vertexShader: FULL_VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false }));
     const inkUniforms = () => ({
       ...finishUniforms(), tD: { value: null }, uPat: { value: pat }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uLine: { value: 2 }, uWob: { value: 0 }, uBoil: { value: 0 },
-      uFade: { value: 300 }, uFarLine: { value: 0.3 }, uKpx: { value: 0.002 }, uInkFar: { value: col('#444') },
+      uFade: { value: 300 }, uBold: { value: 1 }, uFarLine: { value: 0.3 }, uKpx: { value: 0.002 }, uInkFar: { value: col('#444') },
     });
     const inkMat = pass(INK_FRAG, inkUniforms(), { TAPS: 4, LAYERS: 2 });
     const lastMat = pass(INK_FRAG, inkUniforms(), { TAPS: 2, LAYERS: 1, LAST: 1 });
@@ -942,6 +943,7 @@
       rt = inked = glowA = glowB = null;
     }
 
+    let bold = 1;
     /** Draw a frame. speed (0..1) drives the blur and the speed lines; center is the vanishing point. */
     function render(scene, camera, { speed = 0, blur = speed * 0.2, lines = speed, center = null } = {}) {
       targets();
@@ -960,7 +962,9 @@
       u.px.value.set(1 / size.x, 1 / size.y);
       u.uNear.value = camera.near;
       u.uFar.value = camera.far;
-      u.uLine.value = Math.max(0.8, look.line * scale);
+      u.uLine.value = Math.max(0.8, look.line * scale * bold);
+      // Widths are whole pixels: under one a line gets fainter instead, and over it the faint ones get darker as well.
+      u.uBold.value = bold < 1 ? Math.min(1, bold * 2) : bold;
       u.uWob.value = low ? 0 : look.wobble * scale;
       u.uBoil.value = look.boil ? Math.floor(time * look.boil) % 97 : 0;
       u.uKpx.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / size.y;
@@ -1139,6 +1143,12 @@
       /** Share of the full resolution to draw at (see pacing). */
       get scale() {
         return STEPS[pace.step];
+      },
+      get bold() {
+        return bold;
+      },
+      set bold(v) {
+        bold = Math.max(0, v);
       },
       get look() {
         return look;

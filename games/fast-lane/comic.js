@@ -455,6 +455,18 @@
       if (radioText) cockpit.radio(radioText);
       cockpit.dial(dialMax);
     }
+    /** Show what the radio is on. */
+    function tune() {
+      radioText = G.radio;
+      cockpit.radio(radioText);
+    }
+    // How heavy the ink is and how many speed lines there are, next to what the look asks for (the camera menu).
+    let streaks = 1;
+    function setLines({ ink: bold, speed }) {
+      ink.bold = bold;
+      streaks = speed;
+      root.style.setProperty('--ck-bold', Math.min(1.6, bold)); // the interior; any heavier and its small parts fill up
+    }
     /** Put a rider who came off back in the saddle. */
     function seat() {
       const { rider, body } = player;
@@ -1378,8 +1390,7 @@
         MAT.sea.uniforms.uB.value.set(SCENES[m.theme].sea[1]);
       }
       MAT.floor.uniforms.uColor.value.set(SCENES[m.theme].land[0]);
-      radioText = m.radio;
-      cockpit.radio(m.radio);
+      tune();
       setDial(m.maxKmh);
       // Road texture: flat tarmac, darker tyre tracks and the lane lines. The brush marks are added
       // by the material, so they never repeat.
@@ -1686,7 +1697,7 @@
       ink.render(scene, camera, {
         speed: rush,
         blur: G.calm ? 0 : (view === 'cockpit' ? 0.17 : 0.21) * Math.pow(rush, 1.2) + r.fovKick * 0.05,
-        lines: rush > 0 ? clamp(rush * 0.95 - 0.12 + r.fovKick * 0.35, 0, 1) * (G.calm ? 0.3 : 1) : 0,
+        lines: rush > 0 ? clamp(clamp(rush * 0.95 - 0.12 + r.fovKick * 0.35, 0, 1) * (G.calm ? 0.3 : 1) * streaks, 0, 1) : 0,
       });
       if (G.adapt && G.state === 'running' && ink.pacing()) G.applyQuality();
       const live = view === 'cockpit' && G.prefs.quality !== 'low';
@@ -1747,6 +1758,20 @@
         return cockpit.mirror;
       },
       mirrorGap: 26,
+      setLines,
+      tune,
+      /** What can be worked with the mouse, and the two things that then move. */
+      get handles() {
+        return cockpit.handles;
+      },
+      get dice() {
+        return cockpit.dice;
+      },
+      vent: (i, to) => cockpit.vent(i, to),
+      /** How much of the window the dash takes up at the bottom. */
+      get dashHigh() {
+        return cockpit.dash;
+      },
       /** How far under the road the flat floor lies, if this road has one. */
       get floor() {
         return sea && sea.userData.follow != null ? sea.userData.follow : null;

@@ -190,7 +190,7 @@ const menu = () =>
             return [...F.camera.position.toArray(), ...F.camera.quaternion.toArray(), F.camera.fov];
           };
           const out = [];
-          for (const row of document.querySelectorAll('.fl-cam-rows [data-field]')) {
+          for (const row of document.querySelectorAll('.fl-cam-rows:not(.fl-cam-lines) [data-field]')) {
             const range = row.querySelector('input[type=range]');
             const was = range.value;
             const go = (v) => {

@@ -426,18 +426,247 @@
   display: none;
 }
 
-@media (max-width: 1040px) {
-  .fl-help {
-    bottom: 80px;
+/* Nobody smokes with a helmet on. */
+.fl[data-ride="bike"] :is([data-tool="smoke"], [data-tool="drink"]) {
+  display: none;
+}
+
+/* No keys to name where there are none. */
+@media (hover: none) and (pointer: coarse) {
+  .fl-tool kbd {
+    display: none;
   }
 }
 
+@media (max-width: 1040px) {
+  /* Beside the buttons, where it leaves the dials alone; over the speed where that is in the corner. */
+  .fl-help {
+    right: 10px;
+    left: auto;
+    max-width: calc(100% - 340px);
+    white-space: normal;
+    transform: none;
+  }
+
+  /* Over the speed. */
+  .fl:not([data-view="cockpit"]) .fl-help {
+    bottom: 140px;
+  }
+}
+
+/* A phone held upright. The dash is small, so the buttons go just over it. */
 @media (max-width: 620px) {
   .fl-tools {
-    bottom: 10px;
+    bottom: 106px;
     left: 10px;
-    flex-wrap: wrap;
-    max-width: 170px;
+  }
+
+  .fl:not([data-view="cockpit"]) .fl-help {
+    bottom: 164px;
+  }
+
+  .fl[data-view="cockpit"] .fl-tools {
+    bottom: calc(var(--fl-dash, 0px) + 10px);
+  }
+
+  /* And what is going on under the mirror. */
+  .fl[data-view="cockpit"]:not([data-ride="bike"]) .fl-combo {
+    top: calc(var(--fl-pill, 72px) + 4px);
+  }
+
+  .fl[data-view="cockpit"]:not([data-ride="bike"]) .fl-pops {
+    top: max(24%, calc(var(--fl-pill, 72px) + 84px));
+  }
+
+  .fl[data-view="cockpit"] .fl-help {
+    right: auto;
+    bottom: calc(var(--fl-dash, 0px) + 74px);
+    left: 10px;
+  }
+
+  .fl-help {
+    max-width: calc(100% - 20px);
+    font-size: 0.72rem;
+  }
+}
+
+/* A phone on its side: between the buttons and the speed, or it would cover the car. */
+@media (max-height: 480px) and (min-width: 621px) {
+  .fl:not([data-view="cockpit"]) .fl-help {
+    right: auto;
+    bottom: 12px;
+    left: 290px;
+    max-width: calc(100% - 510px);
+    font-size: 0.7rem;
+    white-space: normal;
+  }
+}
+
+/* Things in the car the mouse can work. */
+.fl-reach {
+  display: none;
+}
+
+.fl.is-playing[data-view="cockpit"] .fl-reach {
+  display: block;
+}
+
+.fl-hold {
+  position: absolute;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.fl-hold:is([data-reach="dice"], [data-reach^="vent"]) {
+  cursor: grab;
+}
+
+.fl-hold:active {
+  cursor: grabbing;
+}
+
+.fl-hold[data-reach="horn"] {
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.fl-hold:hover {
+  box-shadow: 0 0 0 2px var(--ink-hi);
+}
+
+/* ---------------------------------------------------------------- keys menu */
+.kit-panel:has(.fl-keys) {
+  width: min(560px, 100%);
+}
+
+.kit-panel:has(.fl-keys) .kit-content {
+  max-height: none;
+  overflow: visible;
+}
+
+.fl-key-rows {
+  display: grid;
+  gap: 5px;
+}
+
+.fl-key-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.fl-key-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 5.6rem);
+  gap: 6px;
+}
+
+.fl-key {
+  min-height: 30px;
+  padding: 2px 4px;
+  overflow: hidden;
+  border: 2px solid var(--ink-ink);
+  border-radius: 3px;
+  background: var(--ink-paper);
+  color: var(--ink-text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fl-key:hover:not(:disabled) {
+  background: var(--ink-hi);
+  color: var(--ink-onhi);
+}
+
+.fl-key.is-waiting {
+  background: var(--ink-a);
+  color: #fff;
+}
+
+.fl-key.is-missing {
+  border-color: var(--ink-a);
+  border-style: dashed;
+}
+
+.fl-key:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fl-key-note {
+  min-height: 2.6em;
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+/* Two columns where the window is too low for twelve rows. */
+@media (max-height: 760px) and (min-width: 640px) {
+  .kit-panel:has(.fl-keys) {
+    width: min(860px, 100%);
+    padding: 0.8rem 1.2rem;
+  }
+
+  .fl-key-rows {
+    grid-template-rows: repeat(6, auto);
+    grid-auto-flow: column;
+    gap: 5px 22px;
+  }
+
+  .fl-key-slots {
+    grid-template-columns: repeat(3, 4.4rem);
+  }
+
+  .fl-key-row {
+    font-size: 0.8rem;
+  }
+}
+
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .kit-overlay:has(.fl-keys) {
+    padding-top: 40px;
+    padding-bottom: 6px;
+  }
+
+  .kit-panel:has(.fl-keys) .kit-title {
+    margin-bottom: 0.3rem;
+    font-size: 1.2rem;
+  }
+
+  .kit-panel:has(.fl-keys) .kit-content {
+    margin-bottom: 0.4rem;
+  }
+
+  .fl-key {
+    min-height: 26px;
+  }
+
+  .fl-key-note {
+    min-height: 1.3em;
+    margin-top: 5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .fl-key-slots {
+    grid-template-columns: repeat(3, 3.9rem);
+    gap: 4px;
+  }
+
+  .fl-key-row {
+    font-size: 0.8rem;
+  }
+
+  .fl-key {
+    font-size: 0.74rem;
   }
 }
 
@@ -679,10 +908,6 @@
     grid-auto-flow: column;
     align-items: center;
     gap: 8px;
-  }
-
-  .fl-help {
-    display: none;
   }
 }
 
@@ -1152,6 +1377,34 @@
   margin-top: 0.6rem;
 }
 
+/* How the ink and the speed lines are drawn, for every camera. */
+.fl-cam-lines {
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 14px;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--ink-soft);
+}
+
+.fl-cam-lines .fl-ed-row {
+  grid-template-columns: 1fr 44px;
+  white-space: nowrap;
+}
+
+/* Two to a row, so there is no room for the little arrows. */
+.fl-cam-lines input[type="number"] {
+  padding-inline: 4px;
+  appearance: textfield;
+}
+
+.fl-cam-lines input[type="range"] {
+  outline-offset: 0;
+}
+
+.fl-cam-lines input[type="number"]::-webkit-inner-spin-button {
+  display: none;
+}
+
 .fl-cam-foot .fl-ed-chip:disabled {
   opacity: 0.45;
   cursor: default;
@@ -1177,6 +1430,24 @@
 
   .fl-cam-rows {
     gap: 2px;
+  }
+
+  .fl-cam-lines {
+    gap: 2px 14px;
+    margin-top: 0.25rem;
+    padding-top: 0.25rem;
+  }
+
+  .fl-cam-rows .fl-ed-row {
+    gap: 0 8px;
+  }
+
+  .fl-cam-rows input[type="range"] {
+    height: 13px;
+  }
+
+  .fl-cam-rows input[type="number"] {
+    padding-block: 0;
   }
 
   .fl-cam-foot {
