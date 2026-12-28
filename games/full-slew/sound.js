@@ -182,6 +182,7 @@
         if (name === 'tick') note('triangle', 1250, 1100, 0.05, 0.1, 0, parts.bell);
         else if (name === 'light') note('square', 440, 440, 0.16, 0.12);
         else if (name === 'go' || name === 'line') note('square', 880, 880, 0.5, 0.14);
+        else if (name === 'hunt') [740, 740].forEach((f, i) => note('square', f, f * 0.94, 0.09, 0.1, i * 0.14));
         else if (name === 'boost') burst(400, 5000, 0.35, 0.4);
         else if (name === 'dry') note('sine', 300, 110, 0.25, 0.12);
         else if (name === 'pad') {

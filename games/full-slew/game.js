@@ -4,7 +4,8 @@
 // the readouts and what is saved. The rest:
 //   track.js       the road: circuits as lists of pieces, either way round, and what the road is like at any place
 //   car.js         how a car drives (SPEC has the numbers to tune, CARS what each car is good at)
-//   race.js        the start, laps, places, rivals, wakes, bumps, slams, and flying laps
+//   rivals.js      who the rivals are, and how each of them drives
+//   race.js        the start, laps, places, wakes, bumps, slams, and flying laps
 //   cups.js        cups, points, what they open; and the ghost of a lap
 //   keys.js        which key does what, and changing that
 //   menu.js        every page of the menus
@@ -14,8 +15,9 @@
 //   models.js      what stands beside the road
 //   places.js      lays the road, and puts up the first three places; place-<id>.js has the others
 //   look.js        draws a race
+//   radio.js       names over the cars, who comes from behind, and what the rivals say
 //   sound.js       makes the sounds, music.js the music
-// The first four and keys.js have no page code and also run in Node: dev/tests/full-slew-driver.cjs drives them.
+// The first five and keys.js have no page code and also run in Node: dev/tests/full-slew-driver.cjs drives them.
 WorkGames.registerGame('full-slew', {
   async mount(root, { signal, storage, exit }) {
     const { kit, h } = WorkGames;
@@ -25,9 +27,9 @@ WorkGames.registerGame('full-slew', {
     const L = WorkGames.library;
     await Promise.all([
       L.load('shapes', 'textures', 'three'),
-      own('car').then(() => own('race', 'cups')),
+      own('car').then(() => own('rivals')).then(() => own('race', 'cups')),
       own('craft-more').then(() => own('craft')),
-      own('paint', 'sky', 'models', 'places', 'place-hadal', 'place-thunderhead', 'place-crucible', 'place-rime', 'place-gloamwood', 'look', 'sound', 'music', 'keys', 'menu'),
+      own('paint', 'sky', 'models', 'places', 'place-hadal', 'place-thunderhead', 'place-crucible', 'place-rime', 'place-gloamwood', 'look', 'sound', 'music', 'keys', 'radio', 'menu'),
       L.font('bebas-neue'), L.font('barlow-condensed'),
     ]);
     if (signal.aborted) return null;
@@ -74,6 +76,8 @@ WorkGames.registerGame('full-slew', {
     const loading = h('div', { class: 'fs-loading', role: 'status', hidden: true });
     const hudBox = h('div', { class: 'fs-hud', hidden: true }, dials, map, help);
     root.append(canvas, hudBox, call);
+    const signs = h('div', { class: 'fs-signs' }); // under the readouts
+    canvas.after(signs);
     const hud = kit.hud(root, [
       { id: 'place', label: 'Place', value: '–' },
       { id: 'lap', label: 'Lap', value: '–' },
@@ -105,6 +109,7 @@ WorkGames.registerGame('full-slew', {
     let liveries = []; // who wears what, by car
     const chip = (i) => liveries[i].tag || liveries[i].main; // its colour on the map and in the results; a black car needs another
     let track = null;
+    const radio = FS.makeRadio({ h, root: signs, view, chip });
     let results = 0; // seconds until the next page comes up
     let helpFor = 0;
     let tape = null; // the lap that is being driven, see cups.js
@@ -147,6 +152,7 @@ WorkGames.registerGame('full-slew', {
       view.enter(track, race.cars, liveries);
       view.haunt(null);
       spirit = tape = null;
+      radio.quiet();
       chart();
     }
 
@@ -208,7 +214,7 @@ WorkGames.registerGame('full-slew', {
         if (run !== now) return;
         run.stage = stage;
         const { level, seed, laps, craft, coat, times } = run;
-        enter(craft, coat, stage === 'race' ? { level, seed, laps, rivals: 7, grid: times && times.map((t) => t.id) } : { level, seed, rivals: 0, flying: true, laps: stage === 'lap' ? 1 : Infinity });
+        enter(craft, coat, stage === 'race' ? { level, seed, laps, rivals: 7, grid: times && times.map((t) => t.id), chase: run.cup ? run.cup.points[0] - run.cup.points[FS.SHADOW] : 0 } : { level, seed, rivals: 0, flying: true, laps: stage === 'lap' ? 1 : Infinity });
         mode = 'drive';
         results = 0;
         helpFor = 14;
@@ -260,6 +266,8 @@ WorkGames.registerGame('full-slew', {
 
     function hear(name, data, car) {
       view.hear(name, data, car);
+      if (run.stage === 'race') radio.hear(name, data, car, race);
+      if (name === 'mood' && data === 'hunt' && !race.minds[car.id].on && mode === 'drive') sound.hear('hunt');
       if (car.id !== 0 || mode !== 'drive') return; // after the finish the car drives itself, and has nothing more to say
       sound.hear(name, data);
       if (name === 'light') say(String(data), 0.9, 'count');
@@ -311,6 +319,7 @@ WorkGames.registerGame('full-slew', {
     /** What comes after the finish. */
     function after() {
       say('');
+      radio.quiet();
       hudBox.hidden = hud.el.hidden = true;
       sound.hush();
       if (run.stage === 'lap') return menu.grid(run.times);
@@ -510,6 +519,7 @@ WorkGames.registerGame('full-slew', {
       draw(dt);
       if (mode !== 'menu') {
         readouts();
+        if (run.stage === 'race') radio.frame(dt, race);
         sound.frame(me);
         helpFor -= dt;
         help.classList.toggle('is-gone', helpFor < 0 || mode === 'done');
@@ -561,7 +571,7 @@ WorkGames.registerGame('full-slew', {
     loop.start();
     if (DEBUG) {
       window.__fullSlew = {
-        FS, view, loop, frame, prefs, menu, sound, begin, drive, backdrop,
+        FS, view, loop, frame, prefs, menu, sound, radio, begin, drive, backdrop,
         get race() { return race; },
         get track() { return track; },
         get mode() { return mode; },

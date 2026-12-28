@@ -1,6 +1,6 @@
 // Full Slew's rules in Node: the circuits both ways round, how a car drives and how the cars differ, races at every level
 // with scripted hands on the keys, qualifying, slams, cups and what they open, and the ghost of a lap.
-//   node dev/tests/t-full-slew-rules.cjs [word …]     about half a minute; with words, only the checks that have one in their
+//   node dev/tests/t-full-slew-rules.cjs [word …]     about a minute; with words, only the checks that have one in their
 //                                                     name, and of the slow ones only the circuits that are named, if any
 const assert = require('assert');
 const fs = require('fs');
@@ -22,7 +22,7 @@ const check = (name, fn) => {
 };
 
 check('no luck in the rules', () => {
-  for (const f of ['track', 'car', 'race', 'cups', 'keys']) {
+  for (const f of ['track', 'car', 'rivals', 'race', 'cups', 'keys']) {
     const src = fs.readFileSync(path.join(__dirname, `../../games/full-slew/${f}.js`), 'utf8');
     assert(!/Math\.random|\bwindow\b|\bdocument\b/.test(src), `${f}.js uses Math.random or the page`);
   }
@@ -182,18 +182,18 @@ check('nothing beats driving: not weaving down the straights for boost, not hold
 check('races: better hands are faster, leaning on the rails is not, and the levels are in order', () => {
   const [fairs, goods, gains] = [[], [], []];
   for (const t of some) {
-    const run = (skill, level) => {
-      const all = [1, 2, 3, 4].map((seed) => race({ circuit: t.id, skill, level, seed }));
+    const run = (skill, level, n = 4) => {
+      const all = Array.from({ length: n }, (_, i) => race({ circuit: t.id, skill, level, seed: i + 1 }));
       for (const a of all) assert(a.r.over && a.time < 200, `${t.id}: ${skill} did not get home`);
       return { place: mean(all.map((a) => a.place)), lap: mean(all.flatMap((a) => a.laps)), slewing: mean(all.map((a) => a.slewing)) };
     };
     const poor = run('poor', 'easy');
-    const fair = run('fair', 'normal');
-    const good = run('good', 'normal');
+    const fair = run('fair', 'normal', 8);
+    const good = run('good', 'normal', 8);
     const hard = run('good', 'hard');
     console.log(`    ${t.id}: laps ${[poor, fair, good].map((x) => x.lap.toFixed(1)).join(' / ')} s, places poor on Easy ${poor.place}, fair on Normal ${fair.place}, good on Normal ${good.place}, good on Hard ${hard.place}`);
-    // Over 24 races good hands are 0.2 to 0.8 s a lap faster than fair ones on every circuit. Four races are not that sure
-    // (give or take 0.4 s), so here a circuit may be off by that much, but not all of them together.
+    // Over 24 races good hands are 0.2 to 1.1 s a lap faster than fair ones on every circuit, 0.6 s on average. Eight races
+    // are not that sure (give or take 0.25 s), so here a circuit may be off by that much, but not all of them together.
     assert(poor.lap > fair.lap + 0.6 && fair.lap > good.lap - 0.3, `${t.id}: skill does not pay`);
     gains.push(fair.lap - good.lap);
     assert(good.slewing > 0.2, `${t.id}: a good driver slews only ${(good.slewing * 100).toFixed(0)}% of the time`);
@@ -323,6 +323,137 @@ check('a slam: a tail that swings into a car throws it aside, a heavy one less, 
   const hits = mean([1, 2, 3, 4, 5, 6].map((seed) => race({ circuit: 'carousel', skill: 'fair', seed }).me.hits));
   console.log(`    a fair driver lands ${hits.toFixed(1)} slams a race without trying`);
   assert(hits < 12, 'too many slams');
+});
+
+// A straight road with no end, for scenes with two cars.
+const flat = { ...road(), key: 'made up', half: 16, length: 40000, step: 2, N: 20000, gap: new Uint8Array(20000), spot: () => [0, 0, 0] };
+flat.at = (s, o = {}) => Object.assign(road().at(s, o), { half: 16 });
+/** You and one rival on it; the others are parked far behind. you(me, foe, t, log) gives your keys; log: [t, car, name, data]. */
+const scene = (id, level, foe, you, seconds, more = {}) => {
+  const r = FS.makeRace({ track: flat, level, seed: 1, craft: 'razorbill', ...more });
+  r.time = 20;
+  const me = r.cars[0];
+  r.cars.forEach((c, i) => i && i !== id && Object.assign(c, { s: -3000 - i * 40, base: 0 }));
+  Object.assign(me, { s: 2000, x: 0, v: 255, energy: 0.5 });
+  Object.assign(r.cars[id], { s: 2000, x: 0, v: 255, energy: 0.5, ...foe });
+  const log = [];
+  r.tell = (name, data, car) => (car.id === id || !car.id) && log.push([r.time - 20, car.id, name, data]);
+  for (let t = 0; t < seconds; t += DT) r.step(DT, you(me, r.cars[id], t, log));
+  return { me, foe: r.cars[id], log, at: (name, data, car = id) => (log.find((l) => l[1] === car && l[2] === name && (data === undefined || l[3] === data)) || [NaN])[0] };
+};
+/** The keys that keep a car at x metres from the middle. */
+const lane = (me, x) => ({ steer: Math.max(-1, Math.min(1, ((Math.atan2(x - me.x, me.v * 0.75) - me.dir) * me.v * 2.4) / 100)) });
+const LEVELS = Object.keys(FS.LEVELS);
+
+check('rivals, the Hammer: it says so, comes across and hits; whoever brakes when it is level is missed', () => {
+  for (const level of LEVELS) {
+    const still = scene(7, level, { s: 1980, x: 6 }, (me) => lane(me, 0), 4);
+    const [hunt, swing, hit] = [still.at('mood', 'hunt'), still.at('mood', 'swing'), still.at('hit')];
+    assert(hit > swing && swing > hunt + FS.LEVELS[level].slow * 0.7, `${level}: hunts at ${hunt}, swings at ${swing}, hits at ${hit}`);
+    assert(still.at('struck', undefined, 0) === hit, `${level}: you are not told`);
+    let level2 = null; // when it was first beside you
+    const brakes = scene(7, level, { s: 1980, x: 6 }, (me, foe, t) => {
+      if (level2 === null && Math.abs(foe.s - me.s) < 6) level2 = t;
+      return { ...lane(me, 0), brake: level2 !== null && t > level2 + 0.35 && t < level2 + 1 ? 1 : 0 };
+    }, 4);
+    assert(Number.isNaN(brakes.at('hit')) && brakes.at('mood', 'missed') > 0, `${level}: braking does not help`);
+  }
+});
+
+check('rivals, the Wall: nobody gets straight through, one move is enough on Easy, and on Hard it takes a feint', () => {
+  /** Behind the Wall for a second and a half, then boost. How many of 15 get past, and how many of them without a bump. */
+  const past = (level, plan) => {
+    const out = { past: 0, clean: 0 };
+    for (const x of [-5, -2, 0.1, 2, 5]) for (const gap of [35, 50, 65]) {
+      let done = null;
+      const { at } = scene(5, level, { s: 2000 + gap, x }, (me, foe, t) => {
+        if (t <= 1.5) Object.assign(me, { v: (foe.v = 250), s: foe.s - gap, energy: 1, boosting: false });
+        if (done === null && me.s > foe.s + 3) done = t;
+        return { ...lane(me, t > 1.5 ? plan(t - 1.5, x, -Math.sign(x)) : x), boost: t > 1.5 };
+      }, 4.7);
+      if (done === null) continue;
+      out.past++;
+      if (!(at('bump', undefined, 0) < done)) out.clean++;
+    }
+    return out;
+  };
+  const move = (t, x, way) => x + way * 9;
+  const feint = (t, x, way) => (t < 0.4 ? x + way * 9 : x - way * 7);
+  const got = Object.fromEntries(LEVELS.map((level) => [level, { still: past(level, (t, x) => x), move: past(level, move), feint: past(level, feint) }]));
+  console.log(`    past the Wall, of 15 (without a bump): ${LEVELS.map((l) => `${l} ${Object.entries(got[l]).map(([k, v]) => `${k} ${v.past} (${v.clean})`).join(', ')}`).join('; ')}`);
+  for (const level of LEVELS) {
+    assert(got[level].still.clean === 0 && got[level].still.past < 8, `${level}: it does not block`);
+    assert(got[level].feint.past === 15, `${level}: a feint does not work`);
+  }
+  assert(got.easy.move.past === 15 && got.easy.move.clean > got.hard.move.clean + 4 && got.hard.move.past < 15, 'one move works as well on Hard as on Easy');
+});
+
+check('rivals, the Nerves: they crack when you sit behind, and not when you leave them alone', () => {
+  const close = scene(6, 'normal', { s: 2018 }, (me, foe, t, log) => {
+    if (log.some((l) => l[3] === 'crack')) return lane(me, foe.x > 0 ? -8 : 8); // now past
+    return { ...lane(me, foe.x), throttle: foe.s - me.s < 14 ? 0 : 1, brake: foe.s - me.s < 10 ? 0.3 : 0 };
+  }, 4);
+  assert(close.at('mood', 'nervous') < close.at('mood', 'crack') && close.at('mood', 'crack') < 3, 'you behind and no mistake');
+  assert(close.foe.s < close.me.s, 'the mistake does not let you past');
+  assert(Number.isNaN(scene(6, 'normal', { s: 2090 }, () => ({ throttle: 0 }), 5).at('mood', 'crack')), 'a mistake with nobody near');
+});
+
+check('rivals, the Rocket fades, and the Showman turns over every leap and lands it', () => {
+  const lapsOf = [[], []];
+  const shows = { turns: 0, bad: 0, leaps: 0 };
+  for (const t of some) {
+    const r = FS.makeRace({ track: t, level: 'normal', seed: 2, demo: true });
+    r.tell = (name, data, car) => {
+      if (name !== 'land' || car.id !== 4) return;
+      shows.leaps++;
+      shows.turns += data.turns;
+      if (!data.clean) shows.bad++;
+    };
+    while (r.cars.some((c) => !c.done) && r.time < 200) r.step(DT, {});
+    // Against everybody else's, since a first lap has a start in it.
+    for (const i of [0, 2]) lapsOf[i / 2].push(r.cars[2].laps[i] / mean(r.cars.filter((c) => c.id && c.id !== 2 && c.laps[i]).map((c) => c.laps[i])));
+  }
+  assert(mean(lapsOf[1]) > mean(lapsOf[0]) + 0.01, `the first lap ${mean(lapsOf[0]).toFixed(3)} of the others', the last ${mean(lapsOf[1]).toFixed(3)}`);
+  assert(shows.leaps > some.length * 2 && shows.turns > shows.leaps * 1.4 && shows.bad <= shows.leaps * 0.05, JSON.stringify(shows));
+});
+
+check('rivals in a race: each finds you, and the Shadow stays with you and comes sooner when you lead the cup', () => {
+  const seen = {};
+  let races = 0;
+  let near = 0;
+  const attacks = { 0: [], 8: [] };
+  for (const t of some) for (const chase of [0, 8]) {
+    races++;
+    const r = FS.makeRace({ track: t, level: 'normal', seed: races, craft: 'razorbill', chase });
+    const press = hands('fair', races);
+    const me = r.cars[0];
+    let attack = null;
+    r.tell = (name, data, car) => {
+      if (name !== 'mood' || r.minds[car.id].on) return;
+      seen[data] = (seen[data] || 0) + 1;
+      if (data === 'attack' && attack === null) attack = me.s / t.length;
+    };
+    while (!r.over && r.time < 200) {
+      r.step(DT, press(me, t));
+      const gap = me.s - r.cars[FS.SHADOW].s;
+      if (gap > 0 && gap < 100) near += DT / 100;
+    }
+    if (attack !== null) attacks[chase].push(attack);
+  }
+  console.log(`    a race, against you: ${Object.entries(seen).map(([k, n]) => `${k} ${(n / races).toFixed(1)}`).join(', ')}; the Shadow is within 100 m behind you for ${((near / races) * 100).toFixed(0)} s, and attacks after ${mean(attacks[0]).toFixed(2)} laps, or ${mean(attacks[8]).toFixed(2)}`);
+  if (some.length < tracks.length) return;
+  for (const [mood, least] of Object.entries({ block: 0.6, hunt: 1, swing: 0.3, nervous: 0.4, crack: 0.15, chase: 2, attack: 0.4 })) assert(seen[mood] / races >= least, `${mood}: ${((seen[mood] || 0) / races).toFixed(2)} a race`);
+  assert(near / races > 0.2, 'the Shadow loses you');
+  assert(mean(attacks[8]) < mean(attacks[0]) - 0.2 && mean(attacks[0]) > 2.4, 'it does not come sooner');
+});
+
+check('rivals: everybody has something to say, and it is short enough to read at that speed', () => {
+  for (const d of FS.DRIVERS) {
+    assert(FS.WAYS[d.way] && FS.CARS[d.craft] && d.known && d.how && d.beat, d.name);
+    for (const key of ['pass', 'passed', 'struck', 'win']) assert(d.says[key], `${d.name}: ${key}`);
+    for (const line of Object.values(d.says).flat()) assert(line.length <= 28, `${d.name}: ${line}`);
+  }
+  assert.strictEqual(new Set(FS.DRIVERS.map((d) => d.way)).size, 7);
 });
 
 check('cups: three races each, every circuit in three of them, points, and what they open', () => {
