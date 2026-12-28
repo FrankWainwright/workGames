@@ -211,7 +211,7 @@
         const best = done[cup.id] || {};
         return [cup.id, [
           h('span', { class: 'fs-card__strips' }, cup.races.map((race) => h('span', { class: 'fs-card__strip', style: `background-image: ${picture(race[0])}` }, smallMap(wayOf(race))))),
-          h('span', { class: 'fs-card__name' }, cup.name),
+          h('span', { class: 'fs-card__name' }, cup.name.replace(' Cup', '')), // the page is called Play cup already
           h('span', { class: 'fs-card__foot' }, locked(cup.id) ? 'Locked' : Object.keys(FS.LEVELS).map((l) => medal(best[l], l))),
         ], { class: `fs-card ${locked(cup.id) ? 'is-locked' : ''}`, 'aria-label': `${cup.name}: ${cup.races.map(nameOf).join(', ')}${locked(cup.id) ? '. Locked' : ''}` }];
       });

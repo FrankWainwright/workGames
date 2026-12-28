@@ -122,6 +122,16 @@ run('full-slew', async (page, { shot }) => {
   await pill(page, 'No: start last');
   await pill(page, /^Easy$/);
   await fits('cups');
+  // Names and medals share a line: with all of them open and in a narrow window they have to stay apart.
+  await page.setViewportSize({ width: 960, height: 540 });
+  const tight = await page.evaluate(() => [...document.querySelectorAll('.fs-cup')].filter((c) => {
+    const range = document.createRange();
+    range.selectNodeContents(c.querySelector('.fs-card__name'));
+    const medals = c.querySelector('.fs-card__foot').getBoundingClientRect();
+    return range.getBoundingClientRect().right > medals.right - 74;
+  }).map((c) => c.textContent));
+  assert.deepStrictEqual(tight, [], 'names of cups under their medals');
+  await page.setViewportSize({ width: 1280, height: 720 });
   await shot('cups');
   await button(page, 'Choose a car');
   await settle(page, 'menu');
