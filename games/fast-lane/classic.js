@@ -173,8 +173,8 @@
       </svg>`;
     }
     const BONNETS = {
-      // Seen over the dash: the blower of the muscle car, and the round nose of the small one.
-      muscle: '<path d="M250 640C420 560 640 548 800 547C960 548 1180 560 1350 640Z" fill="#2a46b0"/><path d="M740 548H860L880 600H720Z" fill="#e9e6dc"/><path d="M716 556L724 500Q800 484 876 500L884 556Z" fill="#9aa0a6"/><path d="M724 500Q800 484 876 500L868 470Q800 456 732 470Z" fill="#b5322b"/><path d="M742 492L746 476Q800 466 854 476L858 492Q800 482 742 492Z" fill="#111214"/>',
+      // Seen over the dash: the low scoop of the muscle car (the road ends right over it), and the round nose of the small one.
+      muscle: '<path d="M250 640C420 560 640 548 800 547C960 548 1180 560 1350 640Z" fill="#2a46b0"/><path d="M664 556H706L690 600H640ZM894 556H936L960 600H910Z" fill="#e9e6dc"/><path d="M690 600L708 550Q714 540 730 539Q800 535 870 539Q886 540 892 550L910 600Z" fill="#b5322b"/><path d="M724 562L729 550Q800 545 871 550L876 562Q800 557 724 562Z" fill="#111214"/>',
       micro: '<path d="M360 650C420 574 620 556 800 555C980 556 1180 574 1240 650Z" fill="#2f9c84"/><path d="M452 604C452 560 556 560 560 600ZM1148 604C1148 560 1044 560 1040 600Z" fill="#38ad93"/>',
     };
     function cockpitSvg(id) {
@@ -196,7 +196,7 @@
           <radialGradient id="flDial" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#16232d"/><stop offset="1" stop-color="#04070a"/></radialGradient>
           <linearGradient id="flSleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4a63"/><stop offset="1" stop-color="#1d2533"/></linearGradient>
         </defs>
-        ${BONNETS[id] || ''}
+        <g data-part="bonnet">${BONNETS[id] || ''}</g>
         <path d="M${-l} ${-u}H${1600 + l}V${40 - u}Q800 ${64 - u} ${-l} ${40 - u}Z" fill="#131417"/>
         <path d="M790 ${40 - u}h20v26h-20z" fill="#0d0e10"/>
         <path d="M${-l} ${40 - u}L${92 - l} ${44 - u}L${352 - l} 606L${246 - l} 640L${-l} 640Z" fill="url(#flPilL)"/>

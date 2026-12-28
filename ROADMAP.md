@@ -485,6 +485,7 @@ Done:
 - [x] Smoke (Q) and drink (E), from keys or buttons. A cigarette makes the near-miss chain run out at half speed, but it takes a hand off the wheel and fills the car with haze. A can adds half of all points, and brings blur, double vision, a swaying picture and a car that wanders; up to three at once. Not on the motorbike
 - [x] Road maker: turning speed, from 30 to 300 %. Codes and records of older roads stay as they were
 - [x] The cockpits fit windows of every shape, from 32:9 to 4:3 and phones both ways up: interiors and mirrors move and grow with the window, and the buttons and hints keep clear of the mirror and the speed, in the other cameras too
+- [x] Bruiser's bonnet has a low scoop in the cockpit view instead of the tall blower, which stood right in front of the road
 - [x] Keys: every key but Esc can be changed, from the start screen or the pause screen. A key that is taken swaps places. The hints and the buttons show the keys you picked, and a controller is never affected
 - [x] Ink lines (0 to 150 %) and speed lines (0 to 200 %), next to the camera settings. Comic only
 - [x] Hands on the dash, with the mouse: click or scroll the radio, drag a vent to aim it and click to shut it, hold the horn, and flick the dice in Comic. Six radio stations, one for each road, written as notes in `radio.js`; R changes station, and one step is off. Touch still steers everywhere, so a phone has no hands on the dash

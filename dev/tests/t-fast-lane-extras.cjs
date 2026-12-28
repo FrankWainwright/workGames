@@ -336,7 +336,8 @@ const sight = (look) => () =>
       await until('a drink should blur the view from behind the car', (x) => x.back && x.blur > 2 && !x.dash);
       await shot('behind');
       await page.evaluate(() => (window.__fastLane.run.drunk = 0));
-      await until('it never clears', (x) => !x.back && !x.front, 120);
+      // It fades a little every frame, and without a graphics chip there may be only a few of those a second.
+      await until('it never clears', (x) => !x.back && !x.front, 240);
 
       // 6. A new run starts sober, and so does the start screen.
       await page.evaluate(() => (window.__fastLane.run.drunk = 3));
