@@ -179,7 +179,7 @@ const rules = () =>
       if (both.comicPaints !== both.paints || both.classicPaints !== both.paints) throw new Error('a look has a different number of paints from the rules');
 
       // 2. Classic draws every road from every camera.
-      for (const id of ['pinewood', 'saltmarsh', 'redmesa', 'frostline', 'neon']) {
+      for (const id of ['pinewood', 'saltmarsh', 'redmesa', 'cargo', 'frostline', 'neon']) {
         for (const view of ['cockpit', 'roof', 'bumper', 'chase', 'top']) {
           await page.evaluate(([id, view]) => {
             const F = window.__fastLane;

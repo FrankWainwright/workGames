@@ -35,6 +35,12 @@
         hemiSky: 0xffd9b0, hemiGround: 0x8a4a2a, hemi: 0.85, sun: 0xffb070, sunI: 0.95, sunDir: [0.08, 0.1, -1],
         asphalt: '#55504c', sprite: { color: '255,179,92', size: 620 },
       },
+      docks: {
+        ui: ['#d98a5c', '#3f6f7c'],
+        skyTop: 0x47698f, skyMid: 0xd39a7c, horizon: 0xf7d2a2, below: 0x6f8288, fog: 0xe9c6a2,
+        hemiSky: 0xffe6cc, hemiGround: 0x6a6a62, hemi: 0.85, sun: 0xffc890, sunI: 0.85, sunDir: [-0.75, 0.32, -0.55],
+        asphalt: '#4b4c50', sprite: { color: '255,205,140', size: 420 },
+      },
       alpine: {
         ui: ['#b8c4cf', '#4a5560'],
         skyTop: 0x8a98a8, skyMid: 0xb8c4cf, horizon: 0xdfe6ec, below: 0xd5dce2, fog: 0xdde4ea,
@@ -51,27 +57,38 @@
 
     // ================================================================ interior
     const cockpit = h('div', { class: 'fl-cockpit', 'aria-hidden': 'true' });
-    cockpit.innerHTML = cockpitSvg();
-    const wheelEl = cockpit.querySelector('.fl-wheel');
-    const needleEl = cockpit.querySelector('.fl-needle');
-    const dialLabels = cockpit.querySelector('.fl-dial-labels');
+    // Found again whenever setRide puts another interior in.
+    let wheelEl;
+    let needleEl;
+    let dialLabels;
+    let digEl;
+    let radioEl;
+    let radioText = 'FM';
     let dialMax = 400;
+    let onBike = false;
+    function furnish(id) {
+      onBike = id === 'bike';
+      cockpit.innerHTML = onBike ? bikeSvg() : cockpitSvg(id);
+      [wheelEl, needleEl, dialLabels, digEl, radioEl] = ['wheel', 'needle', 'dial-labels', 'dig', 'radio'].map((c) => cockpit.querySelector(`.fl-${c}`));
+      if (radioEl) radioEl.textContent = radioText;
+      labelDial();
+    }
     /** The dial reads to 400 km/h, or further on a faster custom road. */
     function setDial(maxKmh) {
       const top = maxKmh <= 380 ? 400 : Math.ceil((maxKmh * 1.05) / 200) * 200;
       if (top === dialMax) return;
       dialMax = top;
+      labelDial();
+    }
+    function labelDial() {
       let labels = '';
       for (let k = 0; k <= 40; k += 10) {
         const a = ((-120 + (240 * k) / 40) * Math.PI) / 180;
-        labels += `<text x="${(Math.sin(a) * 44).toFixed(1)}" y="${(-Math.cos(a) * 44 + 5).toFixed(1)}">${Math.round((top * k) / 40)}</text>`;
+        labels += `<text x="${(Math.sin(a) * 44).toFixed(1)}" y="${(-Math.cos(a) * 44 + 5).toFixed(1)}">${Math.round((dialMax * k) / 40)}</text>`;
       }
       dialLabels.innerHTML = labels;
     }
-    const digEl = cockpit.querySelector('.fl-dig');
-    const radioEl = cockpit.querySelector('.fl-radio');
-    function cockpitSvg() {
-      // Right-hand drive: the camera sits in the right seat, so the near A-pillar is the thick one.
+    function dialSvg() {
       let ticks = '';
       let labels = '';
       for (let k = 0; k <= 40; k++) {
@@ -80,6 +97,48 @@
         ticks += `M${(Math.sin(a) * r0).toFixed(1)} ${(-Math.cos(a) * r0).toFixed(1)}L${(Math.sin(a) * 72).toFixed(1)} ${(-Math.cos(a) * 72).toFixed(1)}`;
         if (k % 10 === 0) labels += `<text x="${(Math.sin(a) * 44).toFixed(1)}" y="${(-Math.cos(a) * 44 + 5).toFixed(1)}">${k * 10}</text>`;
       }
+      return `<g transform="translate(800 742)">
+          <circle r="80" fill="url(#flDial)" stroke="#2f343c" stroke-width="5"/>
+          <path d="${ticks}" stroke="#cfe8f2" stroke-width="2.5"/>
+          <g class="fl-dial-labels" text-anchor="middle">${labels}</g>
+          <g class="fl-needle"><path d="M-3.5 10L0 -70L3.5 10Z" fill="#ff5a36"/></g>
+          <circle r="8" fill="#1c2026"/>
+          <text class="fl-dig" y="48" text-anchor="middle">0</text>
+          <text class="fl-dig-u" y="63" text-anchor="middle">km/h</text>
+        </g>`;
+    }
+    /** What the rider of the motorbike sees: the edge of a visor, a screen, the clocks and the bars. */
+    function bikeSvg() {
+      const glove = `<path d="M1060 806L1196 794L1200 820L1062 832Z" fill="#24272c"/><path d="M1190 762C1240 742 1330 752 1336 800C1338 846 1290 862 1236 856C1186 850 1168 782 1190 762Z" fill="#1b1a19" stroke="#34312e" stroke-width="3"/><path d="M1300 846L1440 940H1320L1262 856Z" fill="url(#flSleeve)"/><path d="M1206 772q18 -8 36 0M1212 792q18 -8 36 0M1218 812q18 -8 36 0" stroke="#3a3632" stroke-width="3" fill="none"/>`;
+      return `
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <radialGradient id="flDial" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#16232d"/><stop offset="1" stop-color="#04070a"/></radialGradient>
+          <linearGradient id="flSleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4a63"/><stop offset="1" stop-color="#1d2533"/></linearGradient>
+          <linearGradient id="flTank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8bd2c"/><stop offset="1" stop-color="#9c7a10"/></linearGradient>
+        </defs>
+        <path d="M0 0H1600V900H1560C1590 620 1570 250 1480 120C1200 40 400 40 120 120C30 250 10 620 40 900H0Z" fill="#101114"/>
+        <path d="M520 690C560 560 680 520 800 516C920 520 1040 560 1080 690Z" fill="#dfeef5" opacity=".16"/>
+        <path d="M520 690C560 560 680 520 800 516C920 520 1040 560 1080 690" fill="none" stroke="#1b1d22" stroke-width="5"/>
+        <path d="M1130 742L1240 612L1262 622L1168 752Z" fill="#16181c"/>
+        <path d="M436 900L520 716C560 676 640 664 800 662C960 664 1040 676 1080 716L1164 900Z" fill="url(#flTank)"/>
+        <path d="M640 690Q800 660 960 690L990 830Q800 852 610 830Z" fill="#0a0b0e" stroke="#25282e" stroke-width="3"/>
+        ${dialSvg()}
+        <g class="fl-wheel">
+          <path d="M700 842C740 822 860 822 900 842L890 880H710Z" fill="#24272c"/>
+          <path d="M880 836L1070 806L1072 830L890 862ZM720 836L530 806L528 830L710 862Z" fill="#3b3f47"/>
+          ${glove}<g transform="translate(1600 0) scale(-1 1)">${glove}</g>
+        </g>
+      </svg>`;
+    }
+    const BONNETS = {
+      // Seen over the dash: the blower of the muscle car, and the round nose of the small one.
+      muscle: '<path d="M250 640C420 560 640 548 800 547C960 548 1180 560 1350 640Z" fill="#2a46b0"/><path d="M740 548H860L880 600H720Z" fill="#e9e6dc"/><path d="M716 556L724 500Q800 484 876 500L884 556Z" fill="#9aa0a6"/><path d="M724 500Q800 484 876 500L868 470Q800 456 732 470Z" fill="#b5322b"/><path d="M742 492L746 476Q800 466 854 476L858 492Q800 482 742 492Z" fill="#111214"/>',
+      micro: '<path d="M360 650C420 574 620 556 800 555C980 556 1180 574 1240 650Z" fill="#2f9c84"/><path d="M452 604C452 560 556 560 560 600ZM1148 604C1148 560 1044 560 1040 600Z" fill="#38ad93"/>',
+    };
+    function cockpitSvg(id) {
+      // Right-hand drive: the camera sits in the right seat, so the near A-pillar is the thick one.
+      const band = { muscle: '#2a46b0', micro: '#2f9c84' }[id];
       return `
       <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
         <defs>
@@ -89,6 +148,7 @@
           <radialGradient id="flDial" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#16232d"/><stop offset="1" stop-color="#04070a"/></radialGradient>
           <linearGradient id="flSleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4a63"/><stop offset="1" stop-color="#1d2533"/></linearGradient>
         </defs>
+        ${BONNETS[id] || ''}
         <path d="M0 0H1600V40Q800 64 0 40Z" fill="#131417"/>
         <path d="M790 40h20v26h-20z" fill="#0d0e10"/>
         <path d="M0 40L92 44L352 606L246 636L0 636Z" fill="url(#flPilL)"/>
@@ -96,6 +156,7 @@
         <path d="M0 626C300 598 520 586 800 588C1080 590 1300 602 1600 640V900H0Z" fill="url(#flDash)"/>
         <path d="M0 626C300 598 520 586 800 588C1080 590 1300 602 1600 640" fill="none" stroke="#3b3f47" stroke-width="3"/>
         <path d="M640 640Q800 606 960 640L948 690Q800 664 652 690Z" fill="#0a0b0e"/>
+        ${band ? `<path d="M0 706C300 682 480 676 600 674L592 698C480 700 300 706 0 730ZM1600 720C1300 688 1120 678 1000 676L1008 700C1120 702 1300 712 1600 744Z" fill="${band}"/>` : ''}
         <g fill="#0d0e11" stroke="#25282e" stroke-width="2">
           <rect x="190" y="652" width="130" height="38" rx="9"/>
           <rect x="1290" y="664" width="110" height="36" rx="9"/>
@@ -103,15 +164,7 @@
         <g stroke="#1d2025" stroke-width="3"><path d="M200 664H310M200 676H310M1300 676H1390M1300 688H1390"/></g>
         <rect x="222" y="746" width="210" height="58" rx="7" fill="#07090b" stroke="#2c3036" stroke-width="2"/>
         <text class="fl-radio" x="327" y="783" text-anchor="middle">FM</text>
-        <g transform="translate(800 742)">
-          <circle r="80" fill="url(#flDial)" stroke="#2f343c" stroke-width="5"/>
-          <path d="${ticks}" stroke="#cfe8f2" stroke-width="2.5"/>
-          <g class="fl-dial-labels" text-anchor="middle">${labels}</g>
-          <g class="fl-needle"><path d="M-3.5 10L0 -70L3.5 10Z" fill="#ff5a36"/></g>
-          <circle r="8" fill="#1c2026"/>
-          <text class="fl-dig" y="48" text-anchor="middle">0</text>
-          <text class="fl-dig-u" y="63" text-anchor="middle">km/h</text>
-        </g>
+        ${dialSvg()}
         <g class="fl-wheel">
           <path d="M392 920L470 812L560 830L520 920Z" fill="url(#flSleeve)"/>
           <path d="M1208 920L1130 812L1040 830L1080 920Z" fill="url(#flSleeve)"/>
@@ -337,6 +390,10 @@
       backdrop: keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })),
       backdropWin: keep(new THREE.MeshBasicMaterial({ map: winTex, vertexColors: true, fog: false })),
       indicator: keep(new THREE.MeshBasicMaterial({ color: 0xffa31a })),
+      pickup: keep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x333333 })),
+      beam: keep(new THREE.MeshBasicMaterial({ map: poolTex, color: 0xfff3c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })),
+      halo: Object.fromEntries(Object.entries({ nitro: 0x35a8ff, armour: 0xffffff, double: 0xffc821 }).map(([k, color]) => [k, keep(new THREE.MeshBasicMaterial({ map: poolTex, color, transparent: true, depthWrite: false }))])),
+      flame: keep(new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })),
       shadow: keep(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })),
       cone: keep(new THREE.MeshLambertMaterial({ vertexColors: true })),
       worksSign: keep(new THREE.MeshBasicMaterial({ map: worksSignTex })),
@@ -352,6 +409,9 @@
       arrow: keep(new THREE.PlaneGeometry(1.7, 1.7)),
       indicator: keep(new THREE.BoxGeometry(0.22, 0.12, 0.05)),
       shadow: keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
+      beam: keep(new THREE.PlaneGeometry(1.8, 1.8).rotateY(Math.PI)), // seen by whoever is in front
+      halo: keep(new THREE.PlaneGeometry(3.6, 3.6).rotateX(-Math.PI / 2)),
+      flame: keep(new THREE.ConeGeometry(1, 1, 8).rotateX(Math.PI / 2).translate(0, 0, 0.5)),
     };
     function meshesFrom(B, group, mats = MAT) {
       const geos = [];
@@ -577,6 +637,109 @@
       }
       plates(B, L, 0.5, 0.42);
     }
+    /** A lorry on four tall legs with its container in between, high enough to drive under. */
+    function mStilt(B, P, Q) {
+      const { w: W, l: L, legs } = VEH.stilt;
+      const belly = 2.75;
+      for (const x of [-legs.x, legs.x]) {
+        for (const [a, b] of legs.spans) {
+          const mid = -(a + b) / 2;
+          for (let i = -1; i <= 1; i++) wheel(B, x, mid + i * ((b - a) / 2 - 0.52), 0.5, legs.hw * 2);
+          box(B, 'solid', x, 1.15, mid, legs.hw * 2, 0.3, b - a - 0.1, K.chassis);
+          for (const z of [-1, 1]) box(B, 'solid', x, 1.95, mid + z * 1.2, legs.hw * 2, 1.7, 0.36, P);
+          for (const z of [-1, 1]) for (let i = 0; i < 4; i++) box(B, 'solid', x, 0.65 + i * 0.18, mid + z * ((b - a) / 2 - 0.02), legs.hw * 2, 0.18, 0.08, i % 2 ? K.black : C(0xe8c020));
+        }
+        box(B, 'solid', x, belly + 0.17, 0, legs.hw * 2, 0.34, L - 0.4, P);
+        for (let z = -L / 2 + 1; z < L / 2 - 0.8; z += 1.8) box(B, 'glow', x * 0.88, belly - 0.02, z, 0.1, 0.08, 0.4, K.head);
+      }
+      box(B, 'solid', 0, belly + 0.3, 0, legs.x * 2, 0.12, L - 0.6, K.chassis);
+      for (const z of [-1, 1]) for (let i = 0; i < 8; i++) box(B, 'solid', -1.4 + i * 0.4, belly + 0.17, z * (L / 2 - 0.2), 0.4, 0.32, 0.1, i % 2 ? K.black : C(0xe8c020));
+      box(B, 'solid', 0, belly + 1.6, 1.15, 2.5, 2.4, L - 2.7, Q);
+      box(B, 'solid', 0, belly + 1.6, L / 2 - 0.18, 0.05, 2.2, 0.04, K.trim);
+      box(B, 'solid', 0, belly + 1.25, -L / 2 + 1.15, 2.4, 1.8, 2, P);
+      box(B, 'solid', 0, belly + 1.6, -L / 2 + 0.13, 2.1, 0.8, 0.04, K.glass);
+      for (const x of [-legs.x, legs.x]) {
+        box(B, 'glow', x, 1.55, L / 2 - 0.08, 0.24, 0.3, 0.04, K.tail);
+        box(B, 'glow', x, 1.5, -L / 2 + 0.08, 0.24, 0.2, 0.04, K.head);
+      }
+      box(B, 'solid', 0, belly - 0.02, L / 2 - 0.12, 0.52, 0.12, 0.03, K.plateR);
+      void W;
+      return { ind: [legs.x, 1.95, L / 2 - 0.06] };
+    }
+    /** A motorbike and whoever is on it. `into` takes the rider, when that has to be a mesh of its own. */
+    function mBike(B, P, into = B, L = VEH.bike.l) {
+      const F = -L / 2;
+      for (const z of [F + 0.34, L / 2 - 0.34]) wheel(B, 0, z, 0.33, 0.14);
+      box(B, 'solid', 0, 0.52, 0.05, 0.3, 0.42, 0.62, K.trim);
+      addGeo(B, 'solid', T.box, 0, 0.84, -0.2, 0.32, 0.26, 0.62, 0, P, 0.12);
+      box(B, 'solid', 0, 0.8, F + 0.42, 0.34, 0.4, 0.3, P);
+      box(B, 'solid', 0, 1.1, F + 0.52, 0.24, 0.24, 0.04, K.glass);
+      box(B, 'solid', 0, 0.84, L / 2 - 0.36, 0.22, 0.14, 0.56, P);
+      box(B, 'solid', 0, 0.93, 0.3, 0.26, 0.08, 0.5, K.black);
+      box(B, 'solid', 0, 1.02, F + 0.66, 0.68, 0.05, 0.06, K.black);
+      for (const x of [-0.16, 0.16]) box(B, 'solid', x, 0.42, L / 2 - 0.45, 0.09, 0.12, 0.6, K.chrome);
+      box(B, 'glow', 0, 0.84, L / 2 - 0.06, 0.2, 0.1, 0.03, K.tail);
+      box(B, 'glow', 0, 0.82, F + 0.26, 0.2, 0.14, 0.03, K.head);
+      box(B, 'solid', 0, 0.62, L / 2 - 0.08, 0.2, 0.12, 0.03, K.plateR);
+      const suit = C(0x23262d);
+      addGeo(into, 'solid', T.box, 0, 1.22, 0.1, 0.42, 0.6, 0.3, 0, suit, -0.45);
+      box(into, 'solid', 0, 1.24, 0.27, 0.14, 0.4, 0.03, P);
+      for (const x of [-1, 1]) {
+        addGeo(into, 'solid', T.box, x * 0.29, 1.2, -0.28, 0.12, 0.12, 0.56, 0, suit, -0.35);
+        addGeo(into, 'solid', T.box, x * 0.23, 0.82, 0.1, 0.15, 0.17, 0.52, 0, suit, 0.25);
+        box(into, 'solid', x * 0.24, 0.52, 0.2, 0.12, 0.5, 0.15, K.black);
+      }
+      addGeo(into, 'solid', T.ico, 0, 1.64, -0.14, 0.18, 0.2, 0.2, 0, K.white);
+      box(into, 'solid', 0, 1.65, -0.31, 0.22, 0.11, 0.05, K.glass);
+      return { ind: [0.2, 0.84, L / 2 - 0.1] };
+    }
+    function mMuscle(B) {
+      const L = 4.8;
+      const W = 2;
+      const P = C(0x2a46b0);
+      const stripe = C(0xe9e6dc);
+      box(B, 'solid', 0, 0.58, 0, W, 0.5, L, P);
+      box(B, 'solid', 0, 0.86, -1.3, W - 0.1, 0.1, 2.1, P);
+      box(B, 'solid', 0, 0.88, 1.75, W - 0.08, 0.14, 1.2, P);
+      box(B, 'solid', 0, 1.06, 0.55, W - 0.28, 0.4, 1.7, K.glass);
+      box(B, 'solid', 0, 1.28, 0.55, W - 0.4, 0.06, 1.3, P);
+      for (const x of [-0.26, 0.26]) {
+        box(B, 'solid', x, 0.915, -1.3, 0.24, 0.012, 2.1, stripe);
+        box(B, 'solid', x, 1.315, 0.55, 0.24, 0.012, 1.3, stripe);
+        box(B, 'solid', x, 0.955, 1.75, 0.24, 0.012, 1.2, stripe);
+      }
+      box(B, 'solid', 0, 1.02, -1.15, 0.5, 0.28, 0.6, K.chrome);
+      box(B, 'solid', 0, 1.22, -1.2, 0.62, 0.16, 0.5, C(0xb5322b));
+      for (const z of [-1, 1]) box(B, 'solid', 0, 0.46, z * (L / 2), W + 0.02, 0.16, 0.12, K.chrome);
+      box(B, 'solid', 0, 0.72, L / 2 + 0.005, W - 0.1, 0.24, 0.02, K.black);
+      for (const x of [-1, 1]) {
+        for (const i of [0, 1, 2]) box(B, 'glow', x * (0.42 + i * 0.2), 0.72, L / 2 + 0.02, 0.15, 0.16, 0.03, K.tail);
+        box(B, 'glow', x * 0.68, 0.66, -L / 2 - 0.01, 0.4, 0.14, 0.03, K.head);
+        addGeo(B, 'solid', T.cylZ, x * 0.6, 0.3, L / 2 + 0.04, 0.07, 0.07, 0.2, 0, K.chrome);
+        wheel(B, x * (W / 2 - 0.12), -1.45, 0.37, 0.3);
+        wheel(B, x * (W / 2 - 0.12), 1.4, 0.42, 0.36);
+      }
+      plates(B, L, 0.54, 0.4);
+    }
+    function mMicro(B) {
+      const L = 3.2;
+      const W = 1.48;
+      const P = C(0x2f9c84);
+      box(B, 'solid', 0, 0.6, 0, W, 0.56, L, P);
+      box(B, 'solid', 0, 1.12, 0.22, W - 0.14, 0.5, 2.1, K.glass);
+      box(B, 'solid', 0, 1.4, 0.24, W - 0.18, 0.08, 1.9, C(0xf1efe8));
+      box(B, 'solid', 0, 1.12, 0.3, W - 0.12, 0.5, 0.12, P);
+      box(B, 'solid', 0, 0.62, 0, W + 0.02, 0.08, L - 0.3, C(0xf1efe8));
+      for (const x of [-0.42, 0.42]) box(B, 'solid', x, 1.48, 0.25, 0.06, 0.1, 1.2, K.trim);
+      box(B, 'solid', 0, 1.62, 0.25, 0.9, 0.22, 0.7, C(0x9a5a34));
+      for (const x of [-1, 1]) {
+        addGeo(B, 'glow', T.cylZ, x * 0.5, 0.74, -L / 2 - 0.02, 0.15, 0.15, 0.06, 0, K.head);
+        addGeo(B, 'glow', T.cylZ, x * 0.55, 0.72, L / 2 + 0.01, 0.1, 0.1, 0.05, 0, K.tail);
+        for (const z of [-1.02, 1.02]) wheel(B, x * (W / 2 - 0.1), z, 0.3, 0.22);
+      }
+      for (const z of [-1, 1]) box(B, 'solid', 0, 0.38, z * L / 2, W, 0.12, 0.1, K.chrome);
+      plates(B, L, 0.52, 0.5);
+    }
     const MODELS = {
       car: (B, P) => mCar(B, 'car', P),
       hatch: (B, P) => mCar(B, 'hatch', P),
@@ -591,6 +754,8 @@
       tanker: (B, P) => mLorry(B, P, K.chrome, true),
       coach: mCoach,
       caravan: mCaravan,
+      stilt: mStilt,
+      bike: (B, P) => mBike(B, P),
     };
     // Paint is picked by number, so a car keeps its place in the list whichever look draws it.
     const CAR_PAINT = [0xc9ced4, 0xf2f2ee, 0x1d1f24, 0x1f3f7a, 0xb3202a, 0x5c6168, 0x2e7d7a, 0x2f5d3a, 0xd9b23a, 0x7a2340, 0x3a76c4, 0xe86a1c];
@@ -631,27 +796,115 @@
         arrow.position.set(v.arrow[0], v.arrow[1], v.arrow[2] + 0.08);
         group.add(arrow);
       }
+      const beam = new THREE.Group();
+      for (const x of def.legs ? [-def.legs.x, def.legs.x] : type === 'bike' ? [0] : [-def.w / 2 + 0.3, def.w / 2 - 0.3]) {
+        const m = new THREE.Mesh(PLANE.beam, MAT.beam);
+        m.position.set(x, def.legs ? 1.5 : def.big ? 1.0 : 0.75, -def.l / 2 - 0.12);
+        beam.add(m);
+      }
+      beam.visible = false;
+      group.add(beam);
       scene.add(group);
-      return { group, ind, arrow };
+      return { group, ind, arrow, beam };
     }
 
-    // Player car.
-    const player = (() => {
+    // ---------------------------------------------------------------- things to pick up
+    const PICK = {
+      nitro(B) {
+        const blue = C(0x2a86d8);
+        addGeo(B, 'solid', T.pole, 0, 0, 0, 0.34, 1, 0.34, 0, blue);
+        addGeo(B, 'solid', T.pole, 0, 0, 0, 0.35, 0.3, 0.35, 0, K.white);
+        addGeo(B, 'solid', T.ico, 0, 0.5, 0, 0.34, 0.24, 0.34, 0, blue);
+        addGeo(B, 'solid', T.pole, 0, 0.76, 0, 0.1, 0.24, 0.1, 0, K.chrome);
+        box(B, 'solid', 0, 0.9, 0, 0.4, 0.08, 0.12, C(0xff5a1f));
+      },
+      armour(B) {
+        for (const x of [-1, 1]) addGeo(B, 'solid', T.box, x * 0.26, 0.12, 0, 0.56, 0.9, 0.12, x * -0.25, x < 0 ? C(0x8ea2b8) : C(0xb9c6d4));
+        for (const x of [-1, 1]) addGeo(B, 'solid', T.box, x * 0.17, -0.42, 0, 0.42, 0.42, 0.12, x * -0.25, x < 0 ? C(0x8ea2b8) : C(0xb9c6d4), 0, x * 0.55);
+        box(B, 'solid', 0, 0.12, 0, 0.12, 1.0, 0.3, C(0x5c6f84));
+      },
+      double(B) {
+        addGeo(B, 'solid', T.cylZ, 0, 0, 0, 0.62, 0.62, 0.16, 0, C(0xe8b62a));
+        for (const f of [-1, 1]) {
+          const z = f * 0.1;
+          for (const t of [-0.75, 0.75]) addGeo(B, 'solid', T.box, -0.22 * f, 0, z, 0.09, 0.42, 0.05, 0, K.black, 0, t);
+          for (const [x, y, w, hh] of [[0.2, 0.26, 0.34, 0.09], [0.33, 0.13, 0.09, 0.2], [0.2, 0, 0.34, 0.09], [0.07, -0.13, 0.09, 0.2], [0.2, -0.26, 0.34, 0.09]]) box(B, 'solid', x * f, y, z, w, hh, 0.05, K.black);
+        }
+      },
+    };
+    const pickGeo = {};
+    /** One pickup. game.js turns and bobs `spin`. */
+    function pickup(kind) {
+      if (!pickGeo[kind]) {
+        const B = builder();
+        PICK[kind](B);
+        pickGeo[kind] = keep(geoFrom(B.solid));
+      }
+      const group = new THREE.Group();
+      const spin = new THREE.Group();
+      const thing = new THREE.Mesh(pickGeo[kind], MAT.pickup);
+      thing.scale.setScalar(1.2);
+      spin.add(thing);
+      const halo = new THREE.Mesh(PLANE.halo, MAT.halo[kind]);
+      halo.position.y = 0.05;
+      group.add(halo, spin);
+      scene.add(group);
+      return { group, spin };
+    }
+
+    // The player's rides, each built when it is first used.
+    const garage = new Map();
+    function buildRide(id) {
+      const { pw, pl } = G.RIDES[id];
+      const bike = id === 'bike';
       const B = builder();
-      mPlayer(B);
+      const on = builder();
+      if (bike) mBike(B, C(0xe8bd2c), on);
+      else ({ street: mPlayer, muscle: mMuscle, micro: mMicro })[id](B);
       const group = new THREE.Group();
       group.rotation.order = 'YXZ';
       const body = new THREE.Group();
       body.rotation.order = 'YXZ';
       group.add(body);
       for (const g of meshesFrom(B, body)) keep(g);
+      let rider = null;
+      if (bike) body.add((rider = new THREE.Mesh(keep(geoFrom(on.solid)), MAT.solid)));
+      // Armour: striped bars front and back, and a plate down each side.
+      const A = builder();
+      const w = bike ? 0.3 : pw;
+      for (const z of [-pl - 0.1, pl + 0.08]) for (let i = 0; i < 6; i++) box(A, 'solid', (-w * 5) / 6 + (i * w) / 3, 0.56, z, w / 3, 0.22, 0.1, i % 2 ? K.black : C(0xe8c020));
+      for (const x of [-1, 1]) box(A, 'solid', x * (bike ? 0.26 : pw + 0.01), 0.52, 0, 0.06, bike ? 0.22 : 0.32, pl, C(0x8a939c));
+      const armour = new THREE.Mesh(keep(geoFrom(A.solid)), MAT.solid);
+      const flames = new THREE.Group();
+      for (const x of bike ? [0.18] : [-pw * 0.5, pw * 0.5]) {
+        const f = new THREE.Mesh(PLANE.flame, MAT.flame);
+        f.position.set(x, bike ? 0.44 : 0.34, pl);
+        flames.add(f);
+      }
+      armour.visible = flames.visible = false;
+      body.add(armour, flames);
       const shadow = new THREE.Mesh(PLANE.shadow, MAT.shadow);
-      shadow.scale.set(2.2, 1, 4.8);
+      shadow.scale.set(2 * pw + 0.36, 1, 2 * pl + 0.5);
       shadow.position.y = 0.03;
       group.add(shadow);
+      group.visible = false;
       scene.add(group);
-      return { group, body };
-    })();
+      return { group, body, rider, armour, flames };
+    }
+    let rideId = null;
+    let player = null;
+    /** Get into something else: the car on the road, and the one you sit in. */
+    function setRide(id) {
+      if (player) {
+        player.group.visible = false;
+        if (player.rider) player.rider.visible = true;
+      }
+      if (!garage.has(id)) garage.set(id, buildRide(id));
+      player = garage.get(id);
+      player.group.visible = true;
+      if (id !== rideId) furnish(id);
+      rideId = id;
+    }
 
     // Cones live in one instanced mesh so a lane closure is a single draw call.
     const coneGeo = (() => {
@@ -923,6 +1176,79 @@
         },
       },
     };
+    const BOXES = [0xa8452f, 0x2f5f86, 0xd0a03a, 0x4a7a5a, 0x8a8f96, 0xc46a2c, 0x35474f, 0xd8d4c8].map(C);
+    const BERTH = 26; // metres of quay between the road and the water
+    THEMES.docks = {
+      D: [0, 2, 8, BERTH - 0.05, BERTH, 50, 90, 150, 230, 340],
+      height: (side, d, s) => (side < 0 && d >= BERTH ? SEA_Y - 3 - ry(s) : d < 2 ? -0.05 : -0.2),
+      color(side, d, hgt, slope, s) {
+        if (slope > 3) return C(0x7d7a72);
+        return mix(C(0x9a958a), C(0x878278), hash2(Math.floor(s / 10) + side * 3, Math.floor(d / 8)));
+      },
+      median: C(0x9a958a),
+      decor(B, s0, s1, rnd, dens) {
+        const stack = (p, yaw, n) => {
+          for (let j = 0; j < n; j++) box(B, 'solid', p[0], p[1] + j * 2.62 + 1.3, p[2], 2.44, 2.56, 12.1, BOXES[Math.floor(rnd() * BOXES.length)], yaw);
+        };
+        for (let s = Math.ceil(s0 / 10) * 10; s < s1; s += 10) {
+          const p = ground(-1, BERTH - 1.2, s);
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 0.4, p[2], 0.32, 0.8, 0.32, 0, K.black);
+        }
+        // Ships along the quay, and the cranes over them.
+        for (let s = Math.ceil(s0 / 200) * 200; s < s1; s += 200) {
+          if (hash2(s, 11) > 0.75) continue;
+          const yaw = yawAt(s + 70);
+          const o = at(s + 70, X.uL - 0.35 - BERTH - 17, 0);
+          const put = (along, off, y, w, hh, l, col) => box(B, 'solid', o[0] + Math.sin(yaw) * along + Math.cos(yaw) * off, SEA_Y + y, o[2] + Math.cos(yaw) * along - Math.sin(yaw) * off, w, hh, l, col, yaw);
+          put(0, 0, 6, 22, 15, 124, hash2(s, 13) < 0.5 ? C(0x25435a) : C(0x7a2f28));
+          put(0, 0, 0.6, 22.2, 2.6, 124.2, C(0x5a2420));
+          put(-46, 0, 24, 20, 22, 9, C(0xe6e4dc));
+          put(-41.4, 0, 32, 20.4, 2, 0.6, K.glass);
+          for (let k = 0; k < 6; k++) for (let i = 0; i < 4; i++) for (let j = 0, n = 1 + Math.floor(rnd() * 4); j < n; j++) put(-30 + k * 13.6, -7.7 + i * 5.13, 14.8 + j * 2.6, 5, 2.5, 12.3, BOXES[Math.floor(rnd() * BOXES.length)]);
+        }
+        for (let s = Math.ceil(s0 / 120) * 120; s < s1; s += 120) {
+          if (hash2(s, 17) > 0.7) continue;
+          const yaw = yawAt(s + 50);
+          const col = hash2(s, 19) < 0.5 ? C(0x2f5f86) : C(0xb5522f);
+          const put = (ds, d, y, w, hh, l, c = col) => {
+            const p = at(s + 50 + ds, X.uL - 0.35 - d, y);
+            box(B, 'solid', p[0], p[1], p[2], w, hh, l, c, yaw);
+          };
+          for (const ds of [-7, 7]) {
+            for (const d of [7, 21]) put(ds, d, 16, 1, 32, 1);
+            put(ds, 14, 13, 14, 0.9, 0.8);
+            put(ds, 14, 31.5, 16, 1.3, 1);
+          }
+          for (const ds of [-2.2, 2.2]) put(ds, 28, 33.4, 60, 1.5, 0.7);
+          put(0, 10, 41, 0.9, 15, 5);
+          put(0, 4, 36, 8, 4, 5, C(0xe6e4dc));
+        }
+        // The container yard, with sheds in some places instead.
+        const shed = hash2(Math.floor(s0 / 160), 29) < 0.4;
+        for (const [row, d] of [11, 17, 33, 39, 58, 64, 90, 96].entries()) {
+          if ((row > 5 && dens < 1) || (shed && d > 30 && d < 80)) continue;
+          for (let s = Math.ceil(s0 / 13.4) * 13.4; s < s1; s += 13.4) {
+            const q = hash2(Math.floor(s / 67) + row * 3, 31);
+            if (q > 0.24) stack(ground(1, d, s), yawAt(s), Math.round(q * 3.4 + rnd() * 1.6 + (d > 30 ? 1 : 0)));
+          }
+        }
+        if (shed) {
+          const p = ground(1, 54, s0 + 20);
+          box(B, 'solid', p[0], p[1] + 5, p[2], 38, 10, 38, C(0xb9b2a4), yawAt(s0 + 20));
+          box(B, 'solid', p[0], p[1] + 10.4, p[2], 39, 0.9, 39, C(0x5c6168), yawAt(s0 + 20));
+        }
+        for (let i = 0; i < 2 * dens; i++) {
+          const p = ground(1, 125 + rnd() * 120, s0 + rnd() * CHUNK);
+          const w = 8 + rnd() * 8;
+          addGeo(B, 'solid', T.mesa, p[0], p[1] + 7, p[2], w, 14, w, rnd(), C(0xd8d4c8));
+        }
+        for (let s = Math.ceil(s0 / 100) * 100; s < s1; s += 100) {
+          const p = ground(s % 200 ? 1 : -1, 4.6, s);
+          addGeo(B, 'solid', T.pole, p[0], p[1] + 12, p[2], 0.25, 24, 0.25, 0, C(0x4a4d54));
+          box(B, 'glow', p[0], p[1] + 23.8, p[2], 2.6, 0.4, 2.6, C(0xfff0c8));
+        }
+      },
+    };
     let THEME = THEMES.forest;
 
     // ---------------------------------------------------------------- the road, a stretch at a time
@@ -1153,7 +1479,7 @@
     }
 
     // ---------------------------------------------------------------- fork scenery
-    const ISLAND = { forest: C(0x5f8f3e), coast: C(0x7aa356), desert: C(0xd8955a), alpine: C(0xe7e4da), city: C(0x1b1c22) };
+    const ISLAND = { forest: C(0x5f8f3e), coast: C(0x7aa356), desert: C(0xd8955a), alpine: C(0xe7e4da), city: C(0x1b1c22), docks: C(0x928d82) };
     /**
      * Everything in a fork's gap between s = a and b: tarmac and hatching before the island,
      * shoulders, kerbs, barriers and scenery on it, and the crash cushion at its nose. Built in
@@ -1259,7 +1585,13 @@
         const w = widthAt(s + 10);
         const env = clamp(Math.min(s - f.sN - 40, f.sT - 40 - s) / 120, 0, 1);
         const hz = hash2(f.seed % 1000, Math.floor(s / 20));
-        if (theme === 'desert' && w > 22 && env > 0) {
+        if (theme === 'docks' && w > 12 && env > 0) {
+          const wide = Math.min(6, Math.floor((w - 7) / 2.7));
+          for (let i = 0; i < wide; i++) {
+            const p = at(s + 10, f.uB + (i - (wide - 1) / 2) * 2.7, 0.1);
+            for (let j = 0, high = Math.round(env * 5 * hash2(f.seed % 641 + i, Math.floor(s / 60))); j < high; j++) box(B, 'solid', p[0], p[1] + j * 2.62 + 1.3, p[2], 2.44, 2.56, 12.1, BOXES[Math.floor(rnd() * BOXES.length)], yawAt(s + 10));
+          }
+        } else if (theme === 'desert' && w > 22 && env > 0) {
           const H = env * (18 + 26 * hash2(f.seed % 977, Math.floor(s / 60)));
           const p = at(s + 10, f.uB, 0);
           box(B, 'solid', p[0], p[1] + H / 2, p[2], w - 12, H, 20.5, mix(C(0xa0503a), C(0x8c4230), hz), yawAt(s + 10));
@@ -1294,7 +1626,7 @@
           const half = theme === 'city' ? Math.min(w - 8, 26) / 2 + 1 : (w - 12) / 2 + 1;
           if (Math.abs(u - f.uB) < half) continue;
         }
-        if (theme === 'city') continue;
+        if (theme === 'city' || theme === 'docks') continue;
         const p = at(s, u, 0.15);
         if (theme === 'forest') pine(B, p, 8 + rnd() * 9, PINES[Math.floor(rnd() * PINES.length)]);
         else if (theme === 'alpine') {
@@ -1387,7 +1719,8 @@
       sun.color.setHex(L.sun);
       sun.position.set(L.sunDir[0], L.sunDir[1], L.sunDir[2]);
       sun.target.position.set(0, 0, 0);
-      radioEl.textContent = m.radio;
+      radioText = m.radio;
+      if (radioEl) radioEl.textContent = radioText;
       setDial(m.maxKmh);
       // Road texture: asphalt, lane lines, and an emissive copy of the lines for night driving.
       const drawRoad = (lines) => (g, w, hgt) => {
@@ -1514,6 +1847,23 @@
           addGeo(B, 'solid', T.peak, bx, SEA_Y + 6, bz, 2.5, 9, 0.3, 0, C(0xfafafa));
         }
         sea = new THREE.Mesh(keepMap(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2)), keepMap(new THREE.MeshPhongMaterial({ color: 0x2a7ea8, shininess: 90, specular: 0x9fd6ff })));
+        sea.position.y = SEA_Y;
+        scene.add(sea);
+      } else if (m.theme === 'docks') {
+        ring(26, 1500, 2200, (x, z, f) => {
+          if (x > -300) addGeo(B, 'solid', T.peak, x, 20, z, 420 + rnd() * 300, 130 + rnd() * 130, 340, rnd() * 3, mix(C(0x5f6f76), hz, 0.45 + f * 0.25));
+        });
+        ring(34, 700, 1300, (x, z) => {
+          const col = mix(C(0x4f5f68), hz, 0.45);
+          const H = 60 + rnd() * 50;
+          if (x < -120) {
+            if (rnd() < 0.45) box(B, 'solid', x, SEA_Y + 8, z, 90 + rnd() * 90, 18, 24, col, rnd() * 3);
+            return;
+          }
+          for (const q of [-14, 14]) box(B, 'solid', x + q, H / 2 - 20, z, 3, H, 3, col);
+          box(B, 'solid', x, H - 20, z, 110, 4, 4, col);
+        });
+        sea = new THREE.Mesh(keepMap(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2)), keepMap(new THREE.MeshPhongMaterial({ color: 0x4a7f8c, shininess: 80, specular: 0xffc890 })));
         sea.position.y = SEA_Y;
         scene.add(sea);
       } else if (m.theme === 'desert') {
@@ -1721,6 +2071,8 @@
       const scale = Math.max(W / 1600, H / 900);
       const ox = (W - 1600 * scale) / 2;
       const oy = H - 900 * scale;
+      // The bike's is out on the right-hand bar, kept on screen when the window is narrow.
+      if (onBike) return { x: Math.min(ox + 1130 * scale, W - 268 * scale), y: oy + 548 * scale, w: 260 * scale, h: 68 * scale };
       const w = 320 * scale;
       const hh = 78 * scale;
       return { x: ox + 640 * scale, y: Math.max(8, oy + 66 * scale), w, h: hh };
@@ -1780,18 +2132,62 @@
     }
 
     /** Body roll. game.js has already put the car on the road. */
-    function poseCar() {
+    let puffT = 0;
+    let flown = null;
+    function poseCar(dt) {
       const r = G.run;
-      player.body.rotation.z = r.crash ? r.crash.roll : -r.steer * GRIP * 0.0012;
+      const c = r.crash;
+      const lean = onBike ? r.steer * (0.25 + 0.4 * clamp(r.speed / 60, 0, 1)) : r.steer * GRIP * 0.0012;
+      player.body.rotation.z = c ? c.roll + (onBike ? clamp(c.t * 3, 0, 1) * 1.35 : 0) : -lean;
+      player.armour.visible = r.armour > 0;
+      player.flames.visible = r.boostT > 0 && !c;
+      for (const f of player.flames.children) f.scale.set(0.14, 0.14, 0.9 + Math.random() * 0.9);
+      if (player.rider) throwRider(c, dt);
+      // Smoke out of the driver's window.
+      if (r.smokeT > 0 && !c && (puffT -= dt) <= 0) {
+        puffT = 0.12;
+        const p = at(r.s - 0.3, r.u + G.ride.pw + 0.1, 1.2);
+        particles.emit(particles.smoke, p[0], p[1], p[2], 0.8, 0.4, -r.speed * 0.6, 0.4);
+      }
+    }
+    /** The rider keeps the speed the bike has just lost, and lands somewhere up the road. */
+    function throwRider(c, dt) {
+      const { rider, body, group } = player;
+      if (!c || c.t > 5) {
+        flown = null;
+        if (rider.parent !== body) body.add(rider);
+        rider.position.set(0, 0, 0);
+        rider.rotation.set(0, 0, 0);
+        return;
+      }
+      if (!flown) {
+        group.updateMatrixWorld(true);
+        scene.attach(rider);
+        flown = { v: [rand() * 3, 6, -(c.kmh / 3.6) * 0.5 - 4], w: -8 };
+      }
+      const { v } = flown;
+      v[1] -= 16 * dt;
+      rider.position.x += v[0] * dt;
+      rider.position.y += v[1] * dt;
+      rider.position.z += v[2] * dt;
+      const floor = ry(-rider.position.z) + 0.3;
+      if (rider.position.y < floor) {
+        rider.position.y = floor;
+        v[1] = Math.abs(v[1]) > 2 ? Math.abs(v[1]) * 0.35 : 0;
+        v[0] *= 0.6;
+        v[2] *= 0.6;
+        flown.w *= 0.5;
+      }
+      rider.rotation.x += flown.w * dt;
     }
     /** The car's interior. */
     function dash(view, kmh) {
       cockpit.hidden = view !== 'cockpit';
-      wheelEl.setAttribute('transform', `rotate(${(G.run.steer * 65).toFixed(1)} 800 950)`);
+      wheelEl.setAttribute('transform', `rotate(${(G.run.steer * (onBike ? 8 : 65)).toFixed(1)} 800 950)`);
       needleEl.setAttribute('transform', `rotate(${(-120 + clamp(kmh / dialMax, 0, 1) * 240).toFixed(1)})`);
       digEl.textContent = String(Math.round(kmh));
     }
-    const drawMirror = G.mirror({ renderer, scene, player, keep, before: () => (speedLines.visible = false) });
+    const drawMirror = G.mirror({ renderer, scene, keep, before: () => (speedLines.visible = false) });
     /** Draw the frame. `v` is the speed to show, in m/s: 0 when the car is not being driven. */
     function draw(dt, view, v) {
       const r = G.run;
@@ -1807,7 +2203,8 @@
       const L = LOOK[G.map.theme];
       hemi.intensity = L.hemi * (1 - fade * 0.55);
       sun.intensity = L.sunI * (1 - fade * 0.8);
-      headlight.intensity = G.map.look.night ? 1.6 : fade * 1.2;
+      headlight.intensity = (G.map.look.night ? 1.6 : fade * 1.2) + G.flash * 3;
+      if (player.rider && player.rider.parent === scene) player.rider.visible = player.group.visible;
       const hp = at(r.s + 1.5, r.u, 0.8);
       headlight.position.set(hp[0], hp[1], hp[2]);
       const ht = at(r.s + 40, r.u, 0);
@@ -1826,6 +2223,10 @@
       id: 'classic',
       canvas,
       interior: cockpit,
+      setRide,
+      get ride() {
+        return rideId;
+      },
       camera,
       // Where this look differs from the cameras in game.js (CAM_BASE), in the units of the camera menu.
       // `pull` is how far speed draws the chase camera in and down.
@@ -1837,9 +2238,12 @@
       },
       vignette: [220, 0.75], // km/h over 150 at which the edges are darkest, and how dark
       paints: { car: CAR_PAINT.length, cab: CAB_PAINT.length, box: BOX_PAINT.length },
-      player,
+      get player() {
+        return player;
+      },
       coneMesh,
       vehicle,
+      pickup,
       remove: (mesh) => scene.remove(mesh.group),
       setMap,
       chunk,

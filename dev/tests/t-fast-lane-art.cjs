@@ -12,7 +12,7 @@ run(
     await page.evaluate(() => (location.hash = '/play/fast-lane'));
     await page.waitForSelector('.kit-overlay:not([hidden]) >> text=Fast Lane');
 
-    // 1. Five roads, five styles, and the menus follow.
+    // 1. Six roads, six styles, and the menus follow.
     const roads = await page.evaluate(() => {
       const F = window.__fastLane;
       return F.maps.map((id) => {
@@ -21,7 +21,7 @@ run(
       });
     });
     console.log('styles:', JSON.stringify(roads));
-    if (new Set(roads.map((r) => r.look)).size !== 5) throw new Error('two roads share a drawing style');
+    if (new Set(roads.map((r) => r.look)).size !== 6) throw new Error('two roads share a drawing style');
     if (roads.some((r) => r.look === 'manga')) throw new Error('manga should only be a custom road option');
     for (const r of roads) if (r.theme !== r.look) throw new Error(`${r.id}: the menus are in ${r.theme}, the road in ${r.look}`);
 

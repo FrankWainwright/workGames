@@ -467,7 +467,7 @@ To do:
 Done:
 
 - [x] Endless motorway traffic weaver with a distance-based speed ramp, near-miss chains, scrapes that cost speed and square rear hits that end the run
-- [x] Five roads from Easy to Insane (Pinewood Valley, Saltmarsh Coast, Red Mesa, Frostline Pass, Neon Sprawl), with roadworks and tunnels on the harder ones
+- [x] Six roads from Easy to Insane (Pinewood Valley, Saltmarsh Coast, Red Mesa, Cargo Reach, Frostline Pass, Neon Sprawl), with roadworks and tunnels on the harder ones. Cargo Reach is a container port at sundown, with cranes and ships along the quay and lorries nose to tail
 - [x] Five cameras: cockpit (with a live rear-view mirror), roof (bolted to the car, so it pitches and leans with it), bumper, chase and top-down (like a 2D game; it zooms out with speed, and bridges, sign gantries and tunnel roofs are hidden so the road always shows). Synth sound; touch controls
 - [x] Camera menu, from the start screen or the pause screen: field of view, position, tilt, shake and so on for each camera, saved, with a reset. It sits at the side with nothing dimmed, over the demo drive or your own stopped run, so every change shows at once
 - [x] Manual steering: the car keeps its heading when you let go and runs wide on bends unless you steer
@@ -476,17 +476,24 @@ Done:
 - [x] Sense of speed: ground grit, shorter lane dashes, road studs, overpasses, lower cameras, road buzz and a radial speed blur on High graphics
 - [x] Fixed the flat haze wall on Red Mesa (and Neon Sprawl) downhills: the floor plane now sits under the lowest road in sight
 - [x] Forks: every road now and then splits around an island (trees, a butte, a tower or rock spires by theme) and joins again. Signs warn 480 m ahead, a crash cushion sits at the nose, traffic never changes lanes across the split and heavy vehicles leave the narrow branch
-- [x] Road maker: a custom road on the start screen with every setting the built-in roads use (lanes 1–100, speeds up to 999 km/h, traffic, mix, tunnels, roadworks and forks), presets from the five roads, saved locally, shareable as a text code, with its own best score per set of settings
+- [x] Road maker: a custom road on the start screen with every setting the built-in roads use (lanes 1–100, speeds up to 999 km/h, traffic, mix, tunnels, roadworks and forks), presets from the six roads, saved locally, shareable as a text code, with its own best score per set of settings
 - [x] Look: Comic (the default) or Classic, the graphics from before the comic-book overhaul. It switches at once on the start screen and is remembered. The rules, scores and records are the same in both. Classic was checked pixel by pixel against the old version on every road and camera
+- [x] Four rides: Ember (the hot hatch from before), Bruiser (muscle car, starts with armour), Pip (city car) and Wasp (motorbike, one touch and you are off). Each has its own size, speed, steering and bests, a model in both looks and an interior of its own
+- [x] Pickups on every road: nitro (↑, three seconds of 80 km/h extra), armour (takes one square hit and sends it flying) and double points
+- [x] Lorries on stilts: drive under between the wheels for 400 points and a longer chain. The legs are solid
+- [x] Lights (F) and horn (H): drivers in front make way or hurry up, and brake to spite you if you keep at it; the horn stops a car from moving into you
+- [x] Smoke (Q) and drink (E), from keys or buttons. A cigarette makes the near-miss chain run out at half speed, but it takes a hand off the wheel and fills the car with haze. A can adds half of all points, and brings blur, double vision, a swaying picture and a car that wanders; up to three at once. Not on the motorbike
+- [x] Road maker: turning speed, from 30 to 300 %. Codes and records of older roads stay as they were
 
 To do:
 
-- [ ] **Human balance pass.** Traffic density, speed ramps, steering grip (18 m/s²) and the rear-end threshold (35 km/h closing) were tuned with a debug autopilot, which survives 120 s in about 59 runs out of 60. Nobody has played it by hand yet, so the gap between Easy and Insane is a guess.
+- [ ] **Human balance pass.** Traffic density, speed ramps, steering grip (18 m/s²) and the rear-end threshold (35 km/h closing) were tuned with a debug autopilot, which survives 120 s in about 70 runs out of 72. The numbers in `rides.js` (the rides, the pickups, how much a drink blurs and pays) are first guesses too. Nobody has played it by hand yet, so the gap between Easy and Insane is a guess.
 - [ ] Performance check on a slow office PC. High graphics adds the mirror and a full-screen blur pass; Low drops both, halves the scenery and lowers the resolution. Neither has been measured on real hardware.
 - [ ] Forks were tuned with the autopilot only. A one-lane branch can hold you behind slow traffic for a kilometre; whether that feels unfair needs a human.
 - [ ] Classic does not lower its resolution by itself on a slow PC, as Comic does; Graphics: Low is the only help there.
 - [ ] Classic has no art styles, so a custom road's style is hidden there (it is kept for when you switch back). A new thing on the road has to be drawn twice, once for each look.
-- [ ] In a window under about 630 px high, the start screen runs past the bottom and Drive is cut off until you scroll.
+- [ ] In a window between about 520 and 630 px high, the start screen runs past the bottom and Drive is cut off until you scroll. It also holds a lot now: seven roads, four rides and three options.
+- [ ] Double points and drink make high scores easier than before, but bests from before still stand and are now easier to beat.
 - [ ] Top-down shows about 130 m of road ahead at 360 km/h, far less than the other cameras, so fast roads are harder in it. Zoom out with speed and Road in view give more. Nobody has played it by hand.
 - [ ] In Classic, dark cars on Neon Sprawl's night road are hard to see from above, because their lights face along the road.
 - [ ] From above, Frostline's ground is a patchwork of snow and rock squares: its colours follow the slope, one square at a time, which only shows from up there.

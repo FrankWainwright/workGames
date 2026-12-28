@@ -18,7 +18,7 @@ run(
       return { roads: document.querySelectorAll('.fl-map:not(.fl-map--custom)').length, driveBottom: Math.round(r.bottom), height: innerHeight };
     });
     console.log('start panel:', JSON.stringify(fits));
-    if (fits.roads !== 5) throw new Error('expected 5 roads, got ' + fits.roads);
+    if (fits.roads !== 6) throw new Error('expected 6 roads, got ' + fits.roads);
     if (fits.driveBottom > fits.height) throw new Error('Drive button is below the fold');
 
     // 2. Fairness: the autopilot gets down every road on several seeds. It is a weaker driver than

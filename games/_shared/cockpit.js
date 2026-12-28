@@ -2,6 +2,8 @@
 // and side windows. Load after ink.js, with cockpit.css; the colours come from the look's `cabin`.
 //
 //   const ck = WorkGames.cockpit({ kind: 'street', hand: 'right' });   // or 'race', 'left'
+//   // 'muscle' and 'micro' are the road car with another bonnet, wheel and dash; 'bike' is what a
+//   // motorcyclist sees. `paint` colours the bodywork in view.
 //   parent.append(ck.el);
 //   ck.layout(width, height);              // on every resize, in CSS pixels
 //   ck.set({ speed, frac, rpm, gear, steer, lat, buzz, dark });
@@ -15,12 +17,16 @@
   'use strict';
   const WG = window.WorkGames || (window.WorkGames = {});
 
-  WG.cockpit = function ({ kind = 'street', hand = 'left', unit = 'km/h' } = {}) {
+  WG.cockpit = function ({ kind = 'street', hand = 'left', unit = 'km/h', paint = null } = {}) {
     const race = kind === 'race';
+    const bike = kind === 'bike';
+    const muscle = kind === 'muscle';
+    const micro = kind === 'micro';
     const flip = hand === 'right' ? -1 : 1;
     const el = document.createElement('div');
     el.className = `ck ck--${kind}`;
     el.setAttribute('aria-hidden', 'true');
+    if (paint) el.style.setProperty('--ck-paint', paint);
     const layer = (name) => {
       const d = document.createElement('div');
       d.className = `ck-layer ck-${name}`;
@@ -70,10 +76,34 @@
     }
 
     // ---------------------------------------------------------------- parts both cars share
-    const WX = -300; // the driver's side
-    const GLASS = { w: 296, h: 72, y: 118 };
+    const WX = bike ? 0 : -300; // the driver's side
+    // The mirror glass. A bike has no windscreen to hang one from, so it is out on the right-hand bar.
+    const GLASS = bike ? { w: 276, h: 74, x: 452, y: 548 } : { w: 296, h: 72, x: 0, y: 118 };
 
     function bonnet() {
+      if (muscle)
+        return (
+          // Long and flat, with the blower standing in the way.
+          p('paint', 'M-520 574C-470 520 -240 502 0 500C240 502 470 520 520 574Z') +
+          p('paint-hi n', 'M-452 542C-340 520 -200 512 -110 511L-130 520C-230 522 -340 532 -430 550Z') +
+          both('stripe n', 'M-94 501L-34 500L-46 574L-128 574Z') +
+          both('l3', 'M-216 505C-238 528 -252 548 -262 572') +
+          p('top', 'M-112 520L112 520L128 562L-128 562Z') +
+          p('met', 'M-86 484L86 484L98 526L-98 526Z') +
+          p('l3', 'M-88 496H88M-92 508H92') +
+          p('a', 'M-96 446C-96 436 -88 432 -76 432L76 432C88 432 96 436 96 446L104 486L-104 486Z') +
+          [-58, 0, 58].map((x) => p('ink', `M${x - 22} 446L${x + 22} 446L${x + 24} 476L${x - 24} 476Z`) + p('met n', `M${x - 20} 458L${x + 20} 458L${x + 20} 463L${x - 20} 463Z`)).join('')
+        );
+      if (micro)
+        return (
+          // Short and round: the lamps stand up at the end of it.
+          both('paint', 'M-250 560C-256 512 -236 494 -206 494C-176 494 -158 512 -156 560Z') +
+          both('shine', 'M-236 540C-236 516 -226 506 -210 504L-214 514C-222 518 -226 526 -226 540Z') +
+          p('paint', 'M-380 572C-320 526 -160 514 0 514C160 514 320 526 380 572Z') +
+          p('paint-hi n', 'M-306 546C-220 530 -120 524 -50 523L-66 531C-150 533 -220 540 -290 554Z') +
+          p('l2', 'M0 514L0 566') +
+          p('met', 'M-14 512L14 512L20 526L-20 526Z')
+        );
       return (
         p('paint', 'M-470 566C-400 512 -190 498 0 498C190 498 400 512 470 566Z') +
         p('paint-hi n', 'M-392 536C-300 514 -170 506 -70 505L-90 514C-190 516 -300 524 -372 544Z') +
@@ -105,12 +135,12 @@
       const hole = `M${-a + 12} ${y}H${a - 12}Q${a} ${y} ${a} ${y + 12}V${y + h - 12}Q${a} ${y + h} ${a - 12} ${y + h}H${-a + 12}Q${-a} ${y + h} ${-a} ${y + h - 12}V${y + 12}Q${-a} ${y} ${-a + 12} ${y}Z`;
       const o = a + 15;
       return at(
-        0,
-        0,
-        `<path class="mid" d="M-20 84H20L26 118H-26Z"/>
+        GLASS.x,
+        bike ? 330 : 0,
+        `<g ${bike ? 'transform="translate(0 -330)"' : ''}><path class="mid" d="${bike ? `M-${a - 40} ${y + h}L-${a + 60} ${y + h + 130}L-${a + 26} ${y + h + 130}L-${a - 76} ${y + h}Z` : 'M-20 84H20L26 118H-26Z'}"/>
          <g class="ck-still"><path class="glass n" d="${hole}"/><path class="hide n" opacity=".55" d="M${-a} ${y + h - 26}L-60 ${y + h - 34}L70 ${y + h - 30}L${a} ${y + h - 24}V${y + h}H${-a}Z"/><path class="mid n" d="M-16 ${y + h - 32}L14 ${y + h - 32}L64 ${y + h}H-76Z"/><path class="shine" d="M-96 ${y + h}L-52 ${y}H-26L-70 ${y + h}Z"/></g>
          <path class="top" fill-rule="evenodd" d="M${-o + 16} ${y - 15}H${o - 16}Q${o} ${y - 15} ${o} ${y + 4}L${o - 5} ${y + h}Q${o - 8} ${y + h + 15} ${o - 26} ${y + h + 15}H${-o + 26}Q${-o + 8} ${y + h + 15} ${-o + 5} ${y + h}L${-o} ${y + 4}Q${-o} ${y - 15} ${-o + 16} ${y - 15}Z${hole}"/>
-         <path class="l3 lit-line" d="M${-o + 26} ${y - 8}H${o - 26}"/>`,
+         <path class="l3 lit-line" d="M${-o + 26} ${y - 8}H${o - 26}"/></g>`,
         1,
       );
     }
@@ -175,10 +205,9 @@
         p('l3', 'M150 530L372 540L420 566M150 530L142 560') +
         p('pen', pen(190, 533, 150, 22, 9, 1.4)) +
         p('mid', 'M-556 604C-320 577 -160 572 0 572C160 572 320 577 556 604L540 716C500 770 330 786 0 786C-330 786 -500 770 -540 716Z') +
-        // A leather band and a metal strip run the width of the dash.
-        p('hide', 'M-549 648C-320 624 -160 620 0 620C160 620 320 624 549 648L543 690C320 668 160 664 0 664C-160 664 -320 668 -543 690Z') +
-        p('hide2 n', 'M-545 676C-320 654 -160 650 0 650C160 650 320 654 545 676L543 690C320 668 160 664 0 664C-160 664 -320 668 -543 690Z') +
-        p('stitch', 'M-540 657C-320 634 -160 630 0 630C160 630 320 634 540 657') +
+        // A leather band and a metal strip run the width of the dash. In the small car it is bare paint.
+        p(micro ? 'paint' : 'hide', 'M-549 648C-320 624 -160 620 0 620C160 620 320 624 549 648L543 690C320 668 160 664 0 664C-160 664 -320 668 -543 690Z') +
+        (micro ? '' : p('hide2 n', 'M-545 676C-320 654 -160 650 0 650C160 650 320 654 545 676L543 690C320 668 160 664 0 664C-160 664 -320 668 -543 690Z') + p('stitch', 'M-540 657C-320 634 -160 630 0 630C160 630 320 634 540 657')) +
         p('met', 'M-543 690C-320 668 -160 664 0 664C160 664 320 668 543 690L542 699C320 677 160 673 0 673C-160 673 -320 677 -542 699Z') +
         // Glovebox and shading.
         p('l2', 'M150 692C290 696 400 702 500 712L484 758C400 770 280 776 158 778Z') +
@@ -308,6 +337,36 @@
 
     // ---------------------------------------------------------------- moving layers
     const R = 236; // half the wheel sheet
+    /** Three drilled metal spokes and a wooden rim. */
+    function muscleWheel() {
+      const spoke = (a) => `<g transform="rotate(${a})"><path class="met" d="M-24 -40L-17 -176H17L24 -40Z"/>${circle('ink', 0, -78, 8.5)}${circle('ink', 0, -108, 7.5)}${circle('ink', 0, -136, 6.5)}</g>`;
+      return `<svg viewBox="${-R} ${-R} ${2 * R} ${2 * R}">
+        <circle class="ring-ink" r="190" stroke-width="46"/><circle class="ring-hide" r="190" stroke-width="35"/>
+        <path class="ring-lite" d="M-148 -138A203 203 0 0 1 60 -194"/>
+        <path class="l3" d="M-190 -14H-172M-186 40L-168 36M190 -14H172M186 40L168 36M-60 180L-54 164M60 180L54 164"/>
+        ${spoke(90)}${spoke(-90)}${spoke(180)}
+        <circle class="top" r="58"/><circle class="met" r="44"/><circle class="a" r="34"/><path class="hi" d="M-8 -26L14 -26L2 -5H16L-12 28L-3 3H-16Z"/></svg>`;
+    }
+    /** Big and thin, with two spokes and a horn button like a boiled sweet. */
+    function microWheel() {
+      return `<svg viewBox="${-R} ${-R} ${2 * R} ${2 * R}">
+        <circle class="ring-ink" r="196" style="stroke-width:32px"/><circle class="ring-lite" r="196" style="stroke-width:22px"/>
+        <path class="l3" d="M-178 -86L-190 -78M178 -86L190 -78M-120 160L-112 148M120 160L112 148"/>
+        <path class="lite" d="M-52 6C-104 2 -146 -8 -188 -34L-184 0C-146 26 -104 38 -50 38ZM52 6C104 2 146 -8 188 -34L184 0C146 26 104 38 50 38Z"/>
+        <circle class="met" cy="16" r="62"/><circle class="paint" cy="16" r="48"/><path class="shine" d="M-32 6C-28 -14 -14 -24 4 -24L-2 -12C-14 -12 -20 -4 -22 8Z"/></svg>`;
+    }
+    /** A motorbike's bars, with a gloved hand at each end. */
+    function handlebars() {
+      const glove = `<path class="top" d="M318 18C322 -26 352 -44 398 -42C442 -40 470 -20 470 14C470 52 446 76 402 78C352 80 316 60 318 18Z"/>
+        <path class="mid" d="M452 60C500 86 556 150 590 236L470 250C452 190 420 130 396 84Z"/><path class="a" d="M440 78C470 66 486 70 498 82L522 128C500 118 470 122 452 134Z"/>
+        <path class="l2" d="M338 -30C332 0 334 40 348 66M366 -40C360 -6 362 44 374 74M396 -42C392 -4 394 46 404 76"/><path class="lite n" d="M344 -26C350 -34 360 -36 366 -36L362 -18C354 -18 346 -14 340 -6Z"/>`;
+      return `<svg viewBox="${-R} ${-R} ${2 * R} ${2 * R}">
+        <path class="met" d="M-60 -8C-140 -30 -220 -26 -316 0L-312 34C-220 8 -140 4 -56 24ZM60 -8C140 -30 220 -26 316 0L312 34C220 8 140 4 56 24Z"/>
+        <path class="top" d="M-292 -14L-236 -20L-232 24L-288 30ZM292 -14L236 -20L232 24L288 30Z"/>${circle('a', -262, -26, 9)}${circle('hi', 262, -26, 9)}
+        <path class="l1" d="M-306 -40C-380 -62 -430 -64 -478 -46M306 -40C380 -62 430 -64 478 -46"/>
+        <path class="top" d="M-84 -26C-40 -40 40 -40 84 -26L72 40C30 52 -30 52 -72 40Z"/><circle class="met" cy="6" r="20"/><circle class="ink" cy="6" r="8"/>
+        ${glove}<g transform="scale(-1 1)">${glove}</g></svg>`;
+    }
     function streetWheel() {
       return `<svg viewBox="${-R} ${-R} ${2 * R} ${2 * R}">
         <circle class="ring-ink" r="188" stroke-width="50"/><circle class="ring-top" r="188" stroke-width="39"/>
@@ -378,13 +437,46 @@
       return `<svg viewBox="-50 0 100 130"><path class="l2" d="M0 0L-15 56M0 0L17 74"/>${die(-18, 72, -10, 'hi', [[-1, -1], [1, 1], [0, 0]])}${die(19, 92, 14, 'a', [[-1, -1], [1, -1], [-1, 1], [1, 1]])}</svg>`;
     }
 
+    // ---------------------------------------------------------------- the motorbike
+    /** The edge of the visor, a screen with the clocks behind it, two mirrors and the tank. */
+    function bikeArt() {
+      return (
+        p('glare n', 'M-560 330L-330 60L-250 56L-520 420Z') +
+        // Screen and fairing.
+        p('glare n', 'M-262 640C-214 520 -120 470 0 466C120 470 214 520 262 640Z') +
+        p('l2', 'M-262 640C-214 520 -120 470 0 466C120 470 214 520 262 640') +
+        p('shine', 'M-176 610C-150 548 -110 512 -60 496L-44 500C-92 522 -124 560 -146 612Z') +
+        // A second mirror on the left, too far round to show anything but sky.
+        p('mid', 'M-346 626L-260 760L-300 770L-392 632Z') +
+        p('top', 'M-606 548C-606 534 -596 528 -580 528L-330 528C-312 528 -304 536 -306 550L-316 622C-320 640 -330 646 -346 646L-566 646C-584 646 -592 640 -596 624Z') +
+        p('glass', 'M-590 552C-590 546 -586 542 -578 542L-332 542C-324 542 -320 546 -321 554L-330 618C-332 628 -338 631 -348 631L-564 631C-574 631 -578 628 -580 618Z') +
+        p('shine', 'M-548 631L-500 542L-470 542L-516 631Z') +
+        p('paint', 'M-346 730C-318 660 -290 636 -252 632C-170 622 170 622 252 632C290 636 318 660 346 730L460 940L-460 940Z') +
+        p('paint-hi n', 'M-322 716C-300 668 -278 650 -246 646L-230 656C-262 662 -284 680 -300 716Z') +
+        both('stripe n', 'M-430 884L-338 732L-306 732L-376 884Z') +
+        p('ink', 'M-214 648C-140 636 140 636 214 648L236 800C150 818 -150 818 -236 800Z') +
+        p('top', 'M-190 860L190 860L230 940L-230 940Z') +
+        p('paint', 'M-176 940C-172 880 -112 852 0 852C112 852 172 880 176 940Z') +
+        p('stripe n', 'M-34 853L34 853L46 940L-46 940Z') +
+        at(0, 902, circle('met', 0, 0, 30) + circle('top', 0, 0, 20) + '<path class="l3 lit-line" d="M-10 0H10"/>') +
+        // The visor.
+        p('mid', 'M-840 -40L840 -40L840 128C640 44 330 22 0 22C-330 22 -640 44 -840 128Z') +
+        p('sh n', 'M-840 92C-640 14 -330 -8 0 -8C330 -8 640 14 840 92L840 128C640 44 330 22 0 22C-330 22 -640 44 -840 128Z') +
+        p('l1', 'M-840 128C-640 44 -330 22 0 22C330 22 640 44 840 128') +
+        both('mid', 'M-840 110L-792 92C-744 300 -742 620 -806 940L-840 940Z') +
+        both('l1', 'M-792 92C-744 300 -742 620 -806 940')
+      );
+    }
+
     // ---------------------------------------------------------------- layout
     const cabinArt = () => {
-      const art = race
+      const art = bike
+        ? bikeArt()
+        : race
         ? wingMirrors() + glare() + bonnet() + raceDash() + pillars() + raceDoors() + tube(-726, 60, -470, 640, 38) + tube(726, 60, 470, 640, 38) + raceRoof() + raceBinnacle() + raceStack()
         : wingMirrors() + glare() + bonnet() + streetDash() + pillars() + streetDoors() + streetRoof() + binnacle() + seats() + streetStack();
-      const side = flip < 0 ? `<g transform="translate(${f1(W)} 0) scale(-1 1)">${art}</g>` : art;
-      const words = race ? `<text class="strip" x="${f1(X(-205))}" y="71" transform="rotate(-2 ${f1(X(-205))} 71)">APEX</text><text class="strip" x="${f1(X(205))}" y="71" transform="rotate(2 ${f1(X(205))} 71)">CIRCUIT</text>` : `<text class="radio" x="${f1(X(0) + flip * (10 + 70 * Math.max(0, 1 - kx)))}" y="${f1(Y(682) + 1)}" data-radio></text>`;
+      const side = flip < 0 && !bike ? `<g transform="translate(${f1(W)} 0) scale(-1 1)">${art}</g>` : art;
+      const words = race ? `<text class="strip" x="${f1(X(-205))}" y="71" transform="rotate(-2 ${f1(X(-205))} 71)">APEX</text><text class="strip" x="${f1(X(205))}" y="71" transform="rotate(2 ${f1(X(205))} 71)">CIRCUIT</text>` : bike ? '' : `<text class="radio" x="${f1(X(0) + flip * (10 + 70 * Math.max(0, 1 - kx)))}" y="${f1(Y(682) + 1)}" data-radio></text>`;
       return `<svg viewBox="0 0 ${f1(W)} ${f1(H)}" preserveAspectRatio="none"><defs>
         <pattern id="ckCarbon" width="12" height="12" patternUnits="userSpaceOnUse"><path class="cf1" d="M0 0H12V12H0Z"/><path class="cf2" d="M0 0H6V6H0ZM6 6H12V12H6Z"/></pattern>
         <pattern id="ckDots" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path class="n" fill="#f8f4ea" d="M0 0H7V7H0Z"/><circle class="n" cx="3.500" cy="3.500" r="2.300" fill="#0c0b0e"/></pattern></defs>${side}${words}${mirrorFrame()}</svg>`;
@@ -408,11 +500,11 @@
       const r = cabin.querySelector('[data-radio]');
       if (r) tune(r);
       cabin.classList.toggle('is-still', !mirrorLive);
-      dim.innerHTML = `<svg viewBox="0 0 ${f1(W)} ${f1(H)}" preserveAspectRatio="none"><path d="${D('M-840 -40L840 -40L840 122L722 104L636 98C592 232 524 414 452 552L552 584L840 690L840 940L-840 940L-840 690L-552 584L-452 552C-524 414 -592 232 -636 98L-722 104L-840 122Z')}M${f1(X(-636))} 98C${f1(X(-592))} 232 ${f1(X(-524))} ${f1(Y(414))} ${f1(X(-452))} ${f1(Y(552))}Q${f1(X(0))} ${f1(Y(505))} ${f1(X(452))} ${f1(Y(552))}C${f1(X(524))} ${f1(Y(414))} ${f1(X(592))} 232 ${f1(X(636))} 98Q${f1(X(0))} 60 ${f1(X(-636))} 98Z" fill-rule="evenodd"/></svg>`;
+      dim.innerHTML = bike ? '' : `<svg viewBox="0 0 ${f1(W)} ${f1(H)}" preserveAspectRatio="none"><path d="${D('M-840 -40L840 -40L840 122L722 104L636 98C592 232 524 414 452 552L552 584L840 690L840 940L-840 940L-840 690L-552 584L-452 552C-524 414 -592 232 -636 98L-722 104L-840 122Z')}M${f1(X(-636))} 98C${f1(X(-592))} 232 ${f1(X(-524))} ${f1(Y(414))} ${f1(X(-452))} ${f1(Y(552))}Q${f1(X(0))} ${f1(Y(505))} ${f1(X(452))} ${f1(Y(552))}C${f1(X(524))} ${f1(Y(414))} ${f1(X(592))} 232 ${f1(X(636))} 98Q${f1(X(0))} 60 ${f1(X(-636))} 98Z" fill-rule="evenodd"/></svg>`;
       gauges.innerHTML = race ? raceGauges() : streetGauges();
-      wheel.innerHTML = race ? raceWheel() : streetWheel();
-      lever.innerHTML = race ? raceLever() : streetLever();
-      charm.innerHTML = race ? '' : charmArt();
+      wheel.innerHTML = race ? raceWheel() : bike ? handlebars() : muscle ? muscleWheel() : micro ? microWheel() : streetWheel();
+      lever.innerHTML = bike ? '' : race || muscle ? raceLever() : streetLever();
+      charm.innerHTML = race || bike ? '' : charmArt();
       refs = {
         digits: gauges.querySelector('.digits'), pos: gauges.querySelector('[data-pos]'), gear: gauges.querySelector('.gear'),
         leds: [...gauges.querySelectorAll('.led')], speed: gauges.querySelector('.ck-needle--speed'), rpm: gauges.querySelector('.ck-needle--rpm'), fuel: gauges.querySelector('.ck-needle--fuel'),
@@ -426,12 +518,13 @@
       H = hgt / s;
       kx = W / 1600;
       kr = Math.max(0.8, Math.min(1.06, kx * 1.12));
-      const g = { x: (X(0) - GLASS.w / 2) * s, y: GLASS.y * s, w: GLASS.w * s, h: GLASS.h * s };
+      const g = { x: (X(GLASS.x) - GLASS.w / 2) * s, y: Y(GLASS.y) * s, w: GLASS.w * s, h: GLASS.h * s };
       Object.assign(mirror, g);
       build();
-      place(gauges, WX, race ? 652 : 570 + 90 * kr, 320, 190, 160, 90);
-      place(wheel, WX, (race ? 562 : 542) + 210 * kr, 2 * R, 2 * R, R, R);
-      if (race) place(lever, 0, 872, 120, 210, 60, 190);
+      place(gauges, WX, bike ? 728 : race ? 652 : 570 + 90 * kr, 320, 190, 160, 90);
+      if (bike) place(wheel, 0, 836, 2 * R, 2 * R, R, R, Math.max(0.72, Math.min(1.2, kx * 1.2)));
+      else place(wheel, WX, (race ? 562 : 542) + 210 * kr, 2 * R, 2 * R, R, R);
+      if (race || muscle) place(lever, 0, 872, 120, 210, 60, 190);
       else place(lever, -14, 912, 120, 150, 60, 130);
       place(charm, 0, 190, 100, 130, 50, 0, 1);
       if (!race) {
@@ -458,7 +551,7 @@
      */
     function set({ speed = 0, frac = 0, rpm = 0, gear = 'N', pos = '', steer = 0, lat = 0, buzz = 0, dark = 0, dt = 1 / 60 } = {}) {
       once('speed', String(Math.round(speed)), (v) => (refs.digits.textContent = v));
-      once('steer', (Math.max(-1, Math.min(1, steer)) * (race ? 62 : 48)).toFixed(1), (v) => (wheel.style.transform = `scaleY(0.96) rotate(${v}deg)`));
+      once('steer', (Math.max(-1, Math.min(1, steer)) * (bike ? 7 : race ? 62 : 48)).toFixed(1), (v) => (wheel.style.transform = `scaleY(0.96) rotate(${v}deg)`));
       if (race) {
         once('gear', String(gear), (v) => {
           refs.gear.textContent = v;

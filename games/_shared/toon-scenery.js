@@ -190,6 +190,7 @@
       desert: 'M-4 34H6L9 16H26L29 34H44L47 20H60L64 34H84V60H-4Z',
       alpine: 'M-4 36L12 12L24 30L42 4L62 32L72 20L84 34V60H-4Z',
       city: 'M-4 36V20H8V28H16V8H28V24H36V14H46V30H54V4H66V22H74V16H84V60H-4Z',
+      docks: 'M-4 36V26H10V30H20V6L6 12V9L20 2H23L46 9V12L30 9V30H36V22H50V16H64V26H70V20H84V60H-4Z',
     }[scene];
     return `<svg viewBox="0 0 80 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="80" height="56" fill="${pick2(L.fogHigh, '#e8e8e8')}"/><circle cx="60" cy="14" r="8" fill="${pick2(L.ui.hi, '#ffffff')}"/>

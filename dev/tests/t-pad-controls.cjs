@@ -202,6 +202,24 @@ const CHECKS = {
     await sleep(900);
     await pad.stick(0, 0);
     must(Math.abs((await u()) - from) > 0.05, 'the stick should steer');
+    // The buttons for the rest, and their names on the screen.
+    must((await at(() => document.querySelector('.fl-tool[data-tool="flash"] kbd').textContent)) === 'RB', 'the buttons on the screen should go by the controller');
+    await at(() => {
+      __fastLane.start('pinewood', { seed: 1 });
+      __fastLane.empty();
+      __fastLane.run.nitro = 1;
+    });
+    await pad.tap('a');
+    await pad.tap('rb');
+    await pad.tap('x');
+    await pad.hold('lb', 1);
+    await sleep(300);
+    const did = await at(() => ({ boost: __fastLane.run.boostT > 0, smoke: __fastLane.run.smokeT > 0, flash: __fastLane.run.flashAt > 0, horn: __fastLane.run.horn }));
+    await pad.letGo();
+    must(Object.values(did).every(Boolean), `A nitro, X smoke, RB flash and LB horn: ${JSON.stringify(did)}`);
+    await pad.tap('rs');
+    await sleep(200);
+    must(await at(() => __fastLane.run.sipT > 0 || __fastLane.run.drunk > 0), 'the right stick, pressed, should open a can');
   },
   async 'siege-line'({ pad, at, page, shot }) {
     // The pointer onto the button for a miner, with the stick, and a click.

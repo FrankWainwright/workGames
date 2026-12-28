@@ -60,6 +60,8 @@
 .ck .a { fill: var(--ink-a); }
 .ck .paint { fill: var(--ck-paint, #ff6a14); }
 .ck .paint-hi { fill: #fff; opacity: 0.45; }
+.ck .stripe { fill: var(--ck-stripe, #f6f2e6); }
+.ck--bike { --ck-stripe: #1a1822; }
 .ck .glass { fill: var(--ck-glass); }
 .ck .screen { fill: var(--ck-screen); }
 .ck .carbon { fill: url(#ckCarbon); }

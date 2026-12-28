@@ -96,14 +96,14 @@ WorkGames.games = [
     title: 'Fast Lane',
     cover: 'games/fast-lane/cover.webp',
     description:
-      'Weave through motorway traffic at ever-climbing speed. Skim past lorries for near-miss chains and shrug off a scrape, but hit anything square and the run is over. Brake too hard and the traffic behind runs into you. Five roads, from a quiet forest valley to a neon city at night, with forks that split around an island, plus a road maker for your own.',
+      'Weave through motorway traffic at ever-climbing speed. Skim past lorries for near-miss chains and shrug off a scrape, but hit anything square and the run is over. Brake too hard and the traffic behind runs into you. Pick up nitro and armour, dive between the wheels of lorries on stilts, and flash whoever is in the way. Three cars and a motorbike, and six roads, from a quiet forest valley to a neon city at night, plus a road maker for your own.',
     genre: 'arcade',
     tags: ['Racing', 'Endless', '3D'],
     players: '1 Player',
     playtime: '2–10 min',
     controls:
-      '← → or A D steer, ↓ / S / Space brake, C camera, M sound, Esc pause. Touch: hold the left or right side to steer, both to brake',
-    pad: 'Left stick steers, B or LT brakes, Y changes the camera. Start pauses.',
+      '← → or A D steer, ↓ / S / Space brake, ↑ or W nitro, F flash the lights, H horn, Q smoke, E drink, C camera, M sound, Esc pause. Touch: hold the left or right side to steer, both to brake, and tap the buttons for the rest',
+    pad: 'Left stick steers, B or LT brakes, A or RT nitro, RB flashes the lights, LB horn, X smoke, press the right stick for a drink, Y changes the camera. Start pauses.',
     isNew: true,
     trending: true,
   },

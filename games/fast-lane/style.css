@@ -326,6 +326,121 @@
 }
 
 
+/* Nitro, lights, horn and habits, each with its key; then what is running. Bottom left, which is the
+   passenger's side in the cockpit. */
+.fl-tools {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  display: none;
+  gap: 7px;
+}
+
+.fl.is-playing .fl-tools {
+  display: flex;
+}
+
+.fl-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 3px solid var(--ink-ink);
+  border-radius: 3px;
+  background: var(--ink-paper);
+  box-shadow: 3px 3px 0 var(--ink-ink);
+  color: var(--ink-text);
+  cursor: pointer;
+  touch-action: none;
+  transform: skewX(-6deg);
+}
+
+.fl-tool .fl-icon {
+  width: 27px;
+  height: 27px;
+}
+
+.fl-tool kbd {
+  position: absolute;
+  top: -9px;
+  left: -5px;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--ink-ink);
+  border-radius: 3px;
+  background: var(--ink-hi);
+  color: var(--ink-onhi);
+  font: 800 0.72rem / 1.35 var(--ink-font);
+  text-align: center;
+}
+
+.fl-tool i {
+  position: absolute;
+  right: -5px;
+  bottom: -7px;
+  padding: 0 4px;
+  border: 2px solid var(--ink-ink);
+  background: var(--ink-a);
+  color: #fff;
+  font: italic 900 0.78rem / 1.3 var(--ink-font);
+  white-space: nowrap;
+}
+
+.fl-tool i:empty {
+  display: none;
+}
+
+/* How much of it is left. */
+.fl-tool::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--left, 0) * 100%);
+  height: 5px;
+  background: var(--ink-a);
+}
+
+.fl-tool.is-on {
+  background: var(--ink-hi);
+  color: var(--ink-onhi);
+}
+
+.fl-tool.is-off {
+  opacity: 0.55;
+}
+
+.fl-tool--badge {
+  border-radius: 50%;
+  cursor: default;
+  transform: none;
+}
+
+.fl-tool--badge::after {
+  display: none;
+}
+
+.fl-tool--badge:not(.is-on) {
+  display: none;
+}
+
+@media (max-width: 1040px) {
+  .fl-help {
+    bottom: 80px;
+  }
+}
+
+@media (max-width: 620px) {
+  .fl-tools {
+    bottom: 10px;
+    left: 10px;
+    flex-wrap: wrap;
+    max-width: 170px;
+  }
+}
+
 /* ---------------------------------------------------------------- road picker */
 .kit-panel:has(.fl-maps) {
   width: min(780px, 100%);
@@ -463,6 +578,95 @@
   background: var(--ink-a);
 }
 
+/* ---------------------------------------------------------------- the rides */
+.fl-garage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fl-ride {
+  display: grid;
+  grid-template-columns: minmax(0, 86px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  padding: 3px 9px 6px 6px;
+  border: 3px solid var(--ink-ink);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fl-ride:hover {
+  background: var(--ink-wash);
+}
+
+.fl-ride[aria-checked="true"] {
+  background: var(--ink-hi);
+  color: var(--ink-onhi);
+  box-shadow: 4px 4px 0 var(--ink-ink);
+}
+
+.fl-ride__pic {
+  grid-row: span 2;
+  width: 100%;
+  height: auto;
+  color: var(--ink-ink);
+}
+
+.fl-ride b {
+  align-self: end;
+  font: italic 900 1.05rem / 1.1 var(--ink-font);
+  text-transform: uppercase;
+}
+
+.fl-ride small {
+  align-self: start;
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+.fl-ride__bars {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px 10px;
+  margin-top: 2px;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.fl-ride__bars span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.fl-ride__bars span::after {
+  content: "";
+  flex: 0 0 34px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  background: linear-gradient(90deg, var(--ink-a) calc(var(--n) * 20%), transparent 0);
+}
+
+.fl-garage__note {
+  margin: 5px 0 0.8rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 760px) and (min-height: 521px) {
+  .fl-garage {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 620px) {
   .fl-map {
     grid-template-columns: 48px 1fr;
@@ -514,6 +718,34 @@
   .fl-map__swatch {
     min-height: 38px;
   }
+
+  .fl-garage__note {
+    margin: 3px 0 0.3rem;
+    font-size: 0.78rem;
+  }
+
+  .kit-panel:has(.fl-maps) .kit-options {
+    gap: 0.3rem 1.4rem;
+  }
+
+  .kit-panel:has(.fl-maps) .kit-btn {
+    padding: 0.4em 1.3em;
+  }
+}
+
+/* Room for two columns of roads. */
+@media (min-width: 940px) and (min-height: 521px) {
+  .kit-panel:has(.fl-maps) {
+    width: min(1060px, 100%);
+  }
+
+  .fl-maps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fl-custom {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Short screens (phones in landscape): drop the intro and blurbs so the roads and Drive fit. */
@@ -543,9 +775,36 @@
   }
 
   .fl-maps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .fl-custom {
+    grid-column: span 2;
+  }
+
+  .fl-garage {
+    gap: 4px;
+  }
+
+  .fl-garage .fl-ride {
+    grid-template-columns: 52px 1fr;
+    padding: 1px 6px 1px 4px;
+  }
+
+  .fl-garage .fl-ride__pic {
+    grid-row: 1;
+  }
+
+  .fl-ride small,
+  .fl-ride__bars,
+  .fl-garage__note {
+    display: none;
+  }
+
+  .fl-garage {
+    margin-bottom: 0.45rem;
   }
 
   .fl-map {

@@ -170,10 +170,10 @@ Apex Circuit and Fast Lane share these files in `games/_shared/`. Any three.js g
 
 | File | What it does |
 | --- | --- |
-| `ink.js`, `ink.css` | The cartoon materials, ink outlines, sky, motion blur and speed lines, plus matching menu and HUD styles. `LOOKS` holds the drawing styles (Storybook, Summer Cel, Badlands Ink, Woodblock Frost, Ink & Neon, Manga Splash). `SCENES` holds the colours of each place and says which style it uses. |
+| `ink.js`, `ink.css` | The cartoon materials, ink outlines, sky, motion blur and speed lines, plus matching menu and HUD styles. `LOOKS` holds the drawing styles (Storybook, Summer Cel, Badlands Ink, Woodblock Frost, Ink & Neon, Dockside Riso, Manga Splash). `SCENES` holds the colours of each place and says which style it uses. |
 | `cockpit.js`, `cockpit.css` | The car interiors, drawn as SVG. `hand: 'left'` or `'right'` says which side the wheel is on. |
 | `toon-scenery.js` | Trees, rocks and other props, and the helpers that merge them into a few big meshes. |
-| `toon-cars.js`, `toon-cars-data.js` | The cars. The two player cars are modelled by `dev/models/toon-cars.py`, which writes the data file. Set `CHUNK` to 0 in `toon-cars.js` for normally proportioned traffic; for the player cars, change the numbers in `SPEC` and run the script again. |
+| `toon-cars.js`, `toon-cars-data.js` | The cars. The player cars are modelled by `dev/models/toon-cars.py`, which writes the data file (and `games/fast-lane/rides-data.js`, with Fast Lane's other rides). Set `CHUNK` to 0 in `toon-cars.js` for normally proportioned traffic; for the player cars, change the numbers in `SPEC` and run the script again. |
 
 `node dev/covers/racers.cjs` photographs both games' menu covers.
 

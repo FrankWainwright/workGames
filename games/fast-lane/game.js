@@ -1,17 +1,19 @@
 // Fast Lane: an endless motorway traffic weaver. Thread through cars, vans, lorries and coaches on
 // an infinite motorway that gets faster the further you go. Rubbing panels or clipping a corner
-// costs speed; ploughing square into the back of anything ends the run. Five roads, from a quiet
-// forest valley to a packed elevated city motorway at midnight.
+// costs speed; ploughing square into the back of anything ends the run. Six roads, from a quiet
+// forest valley to a packed elevated city motorway at midnight, and four things to drive on them.
 // Uses three.js (games/_shared/vendor, MIT).
 //
 // This file is the rules, the shape of the road, the traffic, the camera, the sound and the menus.
 // The drawing is in comic.js (the main look) and classic.js (how the game looked before that), and
 // Look on the start screen swaps one for the other. Neither affects the rules or the scores.
+// rides.js has the numbers for the rides, the pickups and the driver's habits; extras.js the small flat
+// pictures both looks use (the garage, the row of controls, the hand with the cigarette or the can).
 WorkGames.registerGame('fast-lane', {
   async mount(root, { signal, storage, exit }) {
     const kit = WorkGames.kit;
     const { h } = WorkGames;
-    let prefs = { map: 'pinewood', view: 'cockpit', sound: 'off', quality: 'high', look: 'comic', ...storage.get('prefs', {}) };
+    let prefs = { map: 'pinewood', ride: 'street', view: 'cockpit', sound: 'off', quality: 'high', look: 'comic', ...storage.get('prefs', {}) };
 
     // Each look has its own stylesheet for the same page, so only one of the two may apply at a time.
     // It loads last: the other look is still on screen until then.
@@ -24,6 +26,7 @@ WorkGames.registerGame('fast-lane', {
             kit.css('games/_shared/cockpit.css'),
             kit.css('games/_shared/ink.css'),
             kit.script('games/_shared/toon-cars-data.js'),
+            kit.script('games/fast-lane/rides-data.js'),
             kit.script('games/_shared/cockpit.js'),
             kit.script('games/_shared/toon-cars.js'),
             kit.script('games/fast-lane/comic.js'),
@@ -40,10 +43,14 @@ WorkGames.registerGame('fast-lane', {
     const LOOK_IDS = Object.keys(LOOK_FILES);
     if (!LOOK_IDS.includes(prefs.look)) prefs.look = 'comic';
     // ink.js is needed for either look: the road maker keeps a custom road's art style.
-    await Promise.all([kit.script('games/_shared/vendor/three.min.js'), kit.script('games/_shared/ink.js'), kit.script('games/_shared/toon-scenery.js')]);
+    await Promise.all(['_shared/vendor/three.min.js', '_shared/ink.js', '_shared/toon-scenery.js', 'fast-lane/rides.js', 'fast-lane/extras.js'].map((f) => kit.script(`games/${f}`)));
     await LOOK_FILES[prefs.look].load();
     if (signal.aborted) return null;
     const { LOOKS, SCENES } = WorkGames.ink;
+    const { RIDES, PICKUPS, PICKUP_GAP, BOOST, HABITS } = WorkGames.fastLaneRides;
+    const pics = WorkGames.fastLaneExtras;
+    const RIDE_IDS = Object.keys(RIDES);
+    if (!RIDES[prefs.ride]) prefs.ride = 'street';
     const THREE = window.THREE;
     const DEBUG = /[?&]debug\b/.test(location.search);
     // Tests and screenshots want a fixed picture size, unless they ask for the adaptive one.
@@ -56,10 +63,12 @@ WorkGames.registerGame('fast-lane', {
     const DASH = 9; // lane-line period (m): a 3 m line and a 6 m gap
     const ROAD_TEX = 18; // the road texture repeats every two dash periods
     const EDGE = 0.9; // tarmac between the outer lane lines and the barriers
-    const PW = 0.92; // player half width
-    const PL = 2.15; // player half length
-    const NEAR = 1.2; // lateral gap (m) that still counts as a near miss
+    // What is being driven: its half width and half length are used everywhere, so they have short names.
+    let ride = RIDES.street;
+    let PW = ride.pw;
+    let PL = ride.pl;
     const REAR_SPIN = 35; // km/h of closing speed at which a hit from behind spins you out
+    const LEG_SQUARE = 0.65; // hitting a leg of a stilt lorry this much of `crashOverlap` is square enough
     const COMBO_TIME = 4; // seconds a near-miss combo survives without another
     const SUB = 1 / 120; // physics step
     const SEA_Y = -14;
@@ -90,7 +99,7 @@ WorkGames.registerGame('fast-lane', {
         ramp: 7000,
         density: 7,
         laneKmh: [85, 122],
-        mix: { car: 26, hatch: 18, estate: 12, suv: 12, van: 10, pickup: 5, box: 6, lorry: 6, coach: 2, caravan: 3 },
+        mix: { car: 26, hatch: 18, estate: 12, suv: 12, van: 10, pickup: 5, box: 6, lorry: 6, coach: 2, caravan: 3, stilt: 5, bike: 4 },
         changeRate: 0.02,
         signal: 1.9,
         changeTime: 2.4,
@@ -123,7 +132,7 @@ WorkGames.registerGame('fast-lane', {
         ramp: 6500,
         density: 9,
         laneKmh: [80, 118],
-        mix: { car: 22, hatch: 18, estate: 10, suv: 10, van: 10, pickup: 3, box: 6, lorry: 6, coach: 6, caravan: 9 },
+        mix: { car: 22, hatch: 18, estate: 10, suv: 10, van: 10, pickup: 3, box: 6, lorry: 6, coach: 6, caravan: 9, stilt: 4, bike: 6 },
         changeRate: 0.035,
         signal: 1.6,
         changeTime: 2.1,
@@ -158,7 +167,7 @@ WorkGames.registerGame('fast-lane', {
         ramp: 6000,
         density: 9.5,
         laneKmh: [80, 120],
-        mix: { car: 14, hatch: 6, estate: 6, suv: 12, van: 8, pickup: 16, box: 8, lorry: 16, tanker: 8, coach: 3, caravan: 3 },
+        mix: { car: 14, hatch: 6, estate: 6, suv: 12, van: 8, pickup: 16, box: 8, lorry: 16, tanker: 8, coach: 3, caravan: 3, stilt: 7, bike: 5 },
         changeRate: 0.035,
         signal: 1.5,
         changeTime: 2.0,
@@ -176,6 +185,40 @@ WorkGames.registerGame('fast-lane', {
         look: { fogNear: 170, fogFar: 720 },
       },
       {
+        id: 'cargo',
+        name: 'Cargo Reach',
+        tier: 'Hard',
+        level: 3,
+        blurb: 'Four lanes through a container port at sundown. Lorries nose to tail, half of them on stilts.',
+        radio: 'QUAYSIDE 93.3',
+        ui: ['#ff5a4a', '#12a5a0'],
+        lanes: 4,
+        laneW: 3.7,
+        median: 'concrete',
+        startKmh: 145,
+        maxKmh: 315,
+        ramp: 6000,
+        density: 9.5,
+        laneKmh: [78, 116],
+        mix: { car: 14, hatch: 8, estate: 6, suv: 8, van: 12, pickup: 6, box: 12, lorry: 14, tanker: 8, coach: 2, stilt: 18, bike: 5 },
+        changeRate: 0.04,
+        signal: 1.45,
+        changeTime: 1.95,
+        cutTime: 2.3,
+        wallGap: 19,
+        freeLanes: 1,
+        crashOverlap: 0.66,
+        bends: { straight: [300, 900], turn: [0.08, 0.2], hmax: 0.2, grip: 0.5 },
+        hill: [[3, 420], [1, 150]],
+        hillBase: -5,
+        tunnels: null,
+        works: { every: [2800, 4600], len: [260, 380] },
+        forks: { every: [2600, 4600], hold: [300, 700], width: [16, 30] },
+        theme: 'docks',
+        signs: [['Berth 9 1', 'Cargo Reach 4', 'Ropewalk 13'], ['Freight Gate 2', 'Tallow Wharf 7'], ['Ferry Port 5', 'Breakwater 16']],
+        look: { fogNear: 130, fogFar: 600 },
+      },
+      {
         id: 'frostline',
         name: 'Frostline Pass',
         tier: 'Very hard',
@@ -191,7 +234,7 @@ WorkGames.registerGame('fast-lane', {
         ramp: 6000,
         density: 10,
         laneKmh: [75, 112],
-        mix: { car: 18, hatch: 12, estate: 14, suv: 18, van: 10, pickup: 4, box: 6, lorry: 10, tanker: 4, coach: 4 },
+        mix: { car: 18, hatch: 12, estate: 14, suv: 18, van: 10, pickup: 4, box: 6, lorry: 10, tanker: 4, coach: 4, stilt: 5, bike: 2 },
         changeRate: 0.05,
         signal: 1.3,
         changeTime: 1.8,
@@ -224,7 +267,7 @@ WorkGames.registerGame('fast-lane', {
         ramp: 5000,
         density: 12,
         laneKmh: [70, 115],
-        mix: { car: 22, hatch: 16, estate: 6, suv: 10, taxi: 14, van: 12, box: 8, lorry: 6, coach: 6 },
+        mix: { car: 22, hatch: 16, estate: 6, suv: 10, taxi: 14, van: 12, box: 8, lorry: 6, coach: 6, stilt: 6, bike: 8 },
         changeRate: 0.08,
         signal: 1.05,
         changeTime: 1.5,
@@ -257,6 +300,10 @@ WorkGames.registerGame('fast-lane', {
       tanker: { name: 'tanker', w: 2.5, l: 14.5, cap: 90, change: 0.3, big: true },
       coach: { name: 'coach', w: 2.55, l: 12.5, cap: 100, change: 0.4, big: true },
       caravan: { name: 'car and caravan', w: 2.2, l: 10.6, cap: 95, change: 0.3, big: true },
+      bike: { name: 'motorbike', w: 0.8, l: 2.2, change: 1.3, pace: 1.1 },
+      // Rides on four tall legs with wheels under them, so there is a lane's worth of room between
+      // them. `legs`: how far out they stand, their half width, and where along the lorry they are.
+      stilt: { name: 'stilt lorry', w: 3.5, l: 13, cap: 95, change: 0.25, big: true, legs: { x: 1.6, hw: 0.15, spans: [[-6.4, -2.6], [2.6, 6.4]] } },
       works: { name: 'roadworks truck', w: 2.4, l: 7.5, change: 0, big: true },
     };
     for (const def of Object.values(VEH)) {
@@ -269,8 +316,11 @@ WorkGames.registerGame('fast-lane', {
     // ================================================================ custom road
     // The road maker exposes the same knobs the built-in roads use, with friendlier units. A
     // custom road borrows its scenery (sky, theme, signs) from one of the built-in roads.
-    const MIX_TYPES = ['car', 'hatch', 'estate', 'suv', 'taxi', 'van', 'pickup', 'box', 'lorry', 'tanker', 'coach', 'caravan'];
-    const MIX_LABEL = { car: 'Saloons', hatch: 'Hatchbacks', estate: 'Estate cars', suv: '4×4s', taxi: 'Taxis', van: 'Vans', pickup: 'Pickups', box: 'Box vans', lorry: 'Lorries', tanker: 'Tankers', coach: 'Coaches', caravan: 'Caravans' };
+    const MIX_TYPES = ['car', 'hatch', 'estate', 'suv', 'taxi', 'van', 'pickup', 'box', 'lorry', 'tanker', 'coach', 'caravan', 'stilt', 'bike'];
+    const MIX_LABEL = { car: 'Saloons', hatch: 'Hatchbacks', estate: 'Estate cars', suv: '4×4s', taxi: 'Taxis', van: 'Vans', pickup: 'Pickups', box: 'Box vans', lorry: 'Lorries', tanker: 'Tankers', coach: 'Coaches', caravan: 'Caravans', stilt: 'Stilt lorries', bike: 'Motorbikes' };
+    // A field with `was` came later than the first road codes. A road that leaves it at that value is
+    // saved without it, so old codes and the bests that go with them stay the same.
+    const MIX_WAS = { stilt: 0, bike: 0 };
     const CUSTOM_FIELDS = [
       { group: 'Road', id: 'lanes', label: 'Lanes', min: 1, max: 100, step: 1 },
       { group: 'Road', id: 'laneW', label: 'Lane width', min: 2.5, max: 6, step: 0.1, unit: 'm' },
@@ -283,6 +333,7 @@ WorkGames.registerGame('fast-lane', {
       { group: 'Speed', id: 'maxKmh', label: 'Top speed', min: 30, max: 999, step: 1, unit: 'km/h' },
       { group: 'Speed', id: 'rampKm', label: 'Speed build-up', min: 0.5, max: 30, step: 0.5, unit: 'km', hint: 'distance to cover most of the climb' },
       { group: 'Speed', id: 'crashOverlap', label: 'Crash overlap', min: 0.3, max: 2, step: 0.05, unit: 'm', hint: 'how square a hit must be to end the run; 2 turns crashes off' },
+      { group: 'Speed', id: 'turning', label: 'Turning speed', min: 30, max: 300, step: 5, unit: '%', was: 100, hint: 'how fast the car turns; 100 is the same as on the built-in roads' },
       { group: 'Traffic', id: 'density', label: 'Density', min: 0, max: 40, step: 0.5, unit: '/lane/km' },
       { group: 'Traffic', id: 'trafficMin', label: 'Slowest lane', min: 10, max: 400, step: 1, unit: 'km/h' },
       { group: 'Traffic', id: 'trafficMax', label: 'Fastest lane', min: 10, max: 400, step: 1, unit: 'km/h' },
@@ -295,8 +346,9 @@ WorkGames.registerGame('fast-lane', {
       { group: 'Features', id: 'forksKm', label: 'Forks every', min: 0, max: 20, step: 0.5, unit: 'km', hint: '0 for none' },
       { group: 'Features', id: 'forkWidth', label: 'Fork split', min: 4, max: 120, step: 1, unit: 'm', hint: 'how far each branch moves out' },
       { group: 'Features', id: 'forkLength', label: 'Fork branch length', min: 100, max: 4000, step: 50, unit: 'm' },
-      ...MIX_TYPES.map((id) => ({ group: 'Traffic mix', id: `mix.${id}`, label: MIX_LABEL[id], min: 0, max: 40, step: 1 })),
+      ...MIX_TYPES.map((id) => ({ group: 'Traffic mix', id: `mix.${id}`, label: MIX_LABEL[id], min: 0, max: 40, step: 1, was: MIX_WAS[id] })),
     ];
+    const FIELD_WAS = Object.fromEntries(CUSTOM_FIELDS.filter((f) => f.was != null).map((f) => [f.id, f.was]));
     // How a custom road is drawn: 'match' uses the style that goes with its scenery.
     const ART = [['match', 'Match the scenery'], ...Object.entries(LOOKS).map(([id, l]) => [id, l.name])];
     const artOf = (m) => (m.art && LOOKS[m.art] ? m.art : SCENES[m.theme].look);
@@ -330,19 +382,21 @@ WorkGames.registerGame('fast-lane', {
         forksKm: m.forks ? (m.forks.every[0] + m.forks.every[1]) / 2000 : 0,
         forkWidth: m.forks ? Math.round((m.forks.width[0] + m.forks.width[1]) / 2) : 20,
         forkLength: m.forks ? Math.round((m.forks.hold[0] + m.forks.hold[1]) / 100) * 50 : 500,
-        mix: Object.fromEntries(MIX_TYPES.map((t) => [t, m.mix[t] || 0])),
+        mix: Object.fromEntries(MIX_TYPES.filter((t) => m.mix[t] || !(t in MIX_WAS)).map((t) => [t, m.mix[t] || 0])),
       };
     }
-    const getField = (c, id) => (id.startsWith('mix.') ? c.mix[id.slice(4)] : c[id]);
+    const getField = (c, id) => (id.startsWith('mix.') ? c.mix[id.slice(4)] : c[id]) ?? FIELD_WAS[id];
     function setField(c, id, v) {
-      if (id.startsWith('mix.')) c.mix[id.slice(4)] = v;
-      else c[id] = v;
+      const [where, key] = id.startsWith('mix.') ? [c.mix, id.slice(4)] : [c, id];
+      if (v === FIELD_WAS[id]) delete where[key];
+      else where[key] = v;
     }
     /** Fill gaps and pull every number into range, whatever was stored or pasted. */
     function cleanCustom(raw) {
       const base = customFrom(raw && MAPS.some((m) => m.id === raw.scenery) ? raw.scenery : MAPS[0].id);
       const c = { ...base, mix: { ...base.mix } };
       if (raw && typeof raw === 'object') {
+        for (const id of Object.keys(FIELD_WAS)) setField(c, id, FIELD_WAS[id]);
         if (raw.art !== 'match' && ART.some(([id]) => id === raw.art)) c.art = raw.art;
         if (typeof raw.name === 'string') c.name = raw.name.replace(/[\u0000-\u001f]/g, '').slice(0, 28);
         const rawMix = raw.mix && typeof raw.mix === 'object' ? raw.mix : {};
@@ -386,9 +440,11 @@ WorkGames.registerGame('fast-lane', {
         wallGap: 20,
         freeLanes: Math.min(c.freeLanes, c.lanes - 1),
         crashOverlap: c.crashOverlap,
+        turning: getField(c, 'turning') / 100,
         bends: b > 0 ? { straight: [lerp(2500, 150, b), lerp(5000, 500, b)], turn: [0.01 * c.bends, 0.025 * c.bends], hmax: 0.03 * c.bends, grip: c.sharpness } : { straight: [1e6, 1e6], turn: [0, 0], hmax: 0, grip: 0.5 },
         hill: c.hillHeight > 0 ? [[c.hillHeight * 0.75, hl], [c.hillHeight * 0.25, hl * 0.3]] : [],
-        hillBase: base.theme === 'coast' ? c.hillHeight + 6 : 0,
+        // Beside the water the lowest dip still has to stay above it.
+        hillBase: base.theme === 'coast' ? c.hillHeight + 6 : base.theme === 'docks' ? c.hillHeight - 9 : 0,
         tunnels: every(c.tunnelsKm) && { every: every(c.tunnelsKm), len: [260, 480] },
         works: every(c.worksKm) && { every: every(c.worksKm), len: [240, 400] },
         forks: every(c.forksKm) && { every: every(c.forksKm), hold: [c.forkLength * 0.7, c.forkLength * 1.3], width: [c.forkWidth * 0.8, c.forkWidth * 1.2], first: 1200 },
@@ -422,7 +478,8 @@ WorkGames.registerGame('fast-lane', {
     let custom = cleanCustom(storage.get('custom', null));
     let customRoad = customMap(custom);
     const mapById = (id) => (id === 'custom' ? customRoad : MAPS.find((x) => x.id === id) || MAPS[0]);
-    const bestKey = (m) => (m.custom ? customKey(custom) : m.id);
+    /** Where the best for a road is kept. Every ride has its own; the first one's are where they always were. */
+    const bestKey = (m, id = prefs.ride) => (m.custom ? customKey(custom) : m.id) + (id === 'street' ? '' : `+${id}`);
 
     // Some people get motion sick from the blur and flashing lines; respect the system setting.
     const calm = !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -511,6 +568,8 @@ WorkGames.registerGame('fast-lane', {
 
     // ================================================================ DOM
     const mirrorEl = h('div', { class: 'fl-mirror', 'aria-hidden': 'true' });
+    const hand = pics.hand();
+    const sight = pics.senses();
     const vignette = h('div', { class: 'fl-vignette' });
     const flashEl = h('div', { class: 'fl-flash' });
     const speedoNum = h('span', { class: 'fl-speedo__num' }, '0');
@@ -524,7 +583,35 @@ WorkGames.registerGame('fast-lane', {
     const brakeEl = h('div', { class: 'fl-brake' }, 'Braking');
     const rearEl = h('div', { class: 'fl-rear', role: 'status' }, 'Traffic closing behind');
     const helpEl = h('div', { class: 'fl-help' }, '← → steer · ↓ or Space brake · C camera · M sound · Esc pause');
-    const app = h('div', { class: 'fl' }, vignette, mirrorEl, speedo, comboEl, popsEl, bannerEl, brakeEl, rearEl, helpEl, flashEl);
+    // What you can do besides steer, at the bottom left: each with its key, and a button for a finger or
+    // the mouse. Behind them, what is running.
+    const TOOL_KEYS = { nitro: ['↑', 'A'], flash: ['F', 'RB'], horn: ['H', 'LB'], smoke: ['Q', 'X'], drink: ['E', 'R3'] }; // on the keyboard, on a controller
+    const tools = {};
+    const tool = (id, label, on, off) => {
+      const btn = h('button', { type: 'button', class: 'fl-tool', tabindex: -1, 'data-tool': id, 'aria-label': label });
+      btn.innerHTML = `<kbd>${TOOL_KEYS[id][0]}</kbd>${pics.icon(id)}<i></i>`;
+      // Steering listens for the same touch, and a button that takes the focus would swallow Space.
+      btn.addEventListener('pointerdown', (event) => (event.preventDefault(), event.stopPropagation(), on()), { signal });
+      if (off) for (const type of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(type, off, { signal });
+      return (tools[id] = btn);
+    };
+    const badge = (id, label) => {
+      const el = h('span', { class: 'fl-tool fl-tool--badge', 'data-tool': id, 'aria-label': label });
+      el.innerHTML = `${pics.icon(id)}<i></i>`;
+      return (tools[id] = el);
+    };
+    const toolsEl = h(
+      'div',
+      { class: 'fl-tools' },
+      tool('nitro', 'Nitro', () => act('boost')),
+      tool('flash', 'Flash the headlights', () => act('flash')),
+      tool('horn', 'Horn', () => (touch.horn = state === 'running'), () => (touch.horn = false)),
+      tool('smoke', 'Smoke', () => act('smoke')),
+      tool('drink', 'Drink', () => act('drink')),
+      badge('armour', 'Armour'),
+      badge('double', 'Double points'),
+    );
+    const app = h('div', { class: 'fl' }, sight.back, vignette, mirrorEl, sight.front, hand.el, speedo, comboEl, popsEl, bannerEl, brakeEl, rearEl, toolsEl, helpEl, flashEl);
     root.append(app);
     const hud = kit.hud(root, [
       { id: 'score', label: 'Score', value: '0' },
@@ -579,6 +666,11 @@ WorkGames.registerGame('fast-lane', {
     // curves: each curve eases the heading h = dx/ds from one value to the next, so the curvature
     // is zero on the straights and rises and falls smoothly through a curve. Hills are sines.
     const GRIP = 18; // m/s² of sideways acceleration at full lock
+    // The road maker can make the car turn faster or slower. A car that turns slower gets gentler bends
+    // too, or it could not hold them; a car that turns faster gets the same bends and an easier time.
+    const turning = () => map.turning || 1;
+    /** Sideways acceleration of this ride on this road at full lock. */
+    const grip = () => GRIP * ride.grip * turning();
     let bends = [];
     let bendEnd = 0;
     let bendH = 0;
@@ -590,7 +682,7 @@ WorkGames.registerGame('fast-lane', {
       const c = map.bends;
       const vmax = ms(map.maxKmh);
       // The tightest curvature, so that holding the line at top speed takes `grip` of full lock.
-      const kMax = (c.grip * GRIP) / (vmax * vmax);
+      const kMax = (c.grip * GRIP * Math.min(1, turning())) / (vmax * vmax);
       while (bendEnd < s) {
         const straight = bends.length ? c.straight[0] + rngRoad() * (c.straight[1] - c.straight[0]) : 350 + rngRoad() * 250;
         const s0 = bendEnd + straight;
@@ -780,7 +872,7 @@ WorkGames.registerGame('fast-lane', {
         const W = Math.max(4, rrF(F.width));
         // Long enough that following a branch at top speed takes under a third of full lock.
         const vmax = ms(map.maxKmh);
-        const L = Math.max(260, Math.sqrt((6 * W * vmax * vmax) / (0.3 * GRIP)));
+        const L = Math.max(260, Math.sqrt((6 * W * vmax * vmax) / (0.3 * GRIP * Math.min(1, turning()))));
         const hold = rrF(F.hold);
         const s0 = clearSpan(nextFork, 2 * L + hold, forkRules());
         const k = 1 + Math.floor(rngFork() * (X.lanes - 1));
@@ -938,6 +1030,10 @@ WorkGames.registerGame('fast-lane', {
         wrecked: false,
         static: false,
         fixed: false,
+        // What flashing and beeping do to a driver: seconds left of hurrying and of braking out of spite.
+        hurry: 0,
+        grump: 0,
+        flashed: 0,
         paint,
         trim,
         ...extra,
@@ -995,6 +1091,7 @@ WorkGames.registerGame('fast-lane', {
         const lane = weighted(lw, rngRun);
         const [lo, hi] = map.laneKmh;
         let kmh = lerp(lo, hi, X.lanes > 1 ? lane / (X.lanes - 1) : 0.5) * (0.92 + rngRun() * 0.16);
+        if (def.pace) kmh *= def.pace;
         if (def.cap) kmh = Math.min(kmh, def.cap * (0.92 + rngRun() * 0.08));
         let s = sMin + rngRun() * (sMax - sMin);
         if (flow && ms(kmh) > run.speed + 1.5) s = run.s - BEHIND + 4 + rngRun() * 16;
@@ -1007,7 +1104,7 @@ WorkGames.registerGame('fast-lane', {
       return false;
     }
     function spawnOncoming(s) {
-      const types = ['car', 'hatch', 'estate', 'suv', 'van', 'box', 'lorry'];
+      const types = ['car', 'hatch', 'estate', 'suv', 'van', 'box', 'lorry', 'bike', 'stilt'];
       const type = types[Math.floor(rngRun() * types.length)];
       const lane = Math.floor(rngRun() * X.lanes);
       const u = X.on0 + EDGE + (lane + 0.5) * X.laneW;
@@ -1019,9 +1116,19 @@ WorkGames.registerGame('fast-lane', {
       oncoming.push(o);
     }
 
+    /** How far off the middle of a stilt lorry the player can be and still go between its wheels. */
+    const roomUnder = (t) => t.def.legs.x - t.def.legs.hw - PW;
+    /** Is the player lined up to go under t? */
+    const linedUp = (t, slack = 0) => !!t.def.legs && Math.abs(t.u - run.u) < roomUnder(t) + slack;
+
     /** Can vehicle t start moving into lane L now? */
     function laneOk(t, L) {
       if (L < 0 || L >= X.lanes) return false;
+      // Nor may a stilt lorry move over while the player is under it, or about to be.
+      if (t.def.legs && run && !run.attract && Math.abs(run.u - t.u) < t.hw + PW) {
+        const gap = Math.abs(run.s - t.s) - t.hl - PL;
+        if (gap < 6 + Math.max(0, (run.speed - t.v) * Math.sign(t.s - run.s)) * map.cutTime) return false;
+      }
       if (laneClosed(L, t.s, 120, 25)) return false;
       if (forks.length && forkBetween(t.lane, L, t.s, t.v * (map.signal + map.changeTime * 1.3) + 40)) return false;
       for (const o of traffic) {
@@ -1075,7 +1182,7 @@ WorkGames.registerGame('fast-lane', {
       let pGap = Infinity;
       if (run && (state === 'running' || state === 'crashing' || state === 'over')) {
         const ds = run.s - t.s;
-        if (ds > 0 && ds < 140 && Math.abs(run.u - t.u) < t.hw + PW + 0.3) pGap = ds - t.hl - PL;
+        if (ds > 0 && ds < 140 && Math.abs(run.u - t.u) < t.hw + PW + 0.3 && !linedUp(t, 0.1)) pGap = ds - t.hl - PL;
       }
       const zone = closedAhead(t.lane, t.s, 700);
       if (zone) {
@@ -1085,7 +1192,7 @@ WorkGames.registerGame('fast-lane', {
           leadV = 0;
         }
       }
-      let target = t.want;
+      let target = t.want + (t.hurry > 0 ? ms(15) : 0);
       const safe = 5 + t.v * 0.9;
       if (gap < safe * 2.2) target = Math.min(target, leadV + (gap - safe) * 0.6);
       if (pGap < safe) target = Math.min(target, run.speed + (pGap - safe * 0.6) * 0.5);
@@ -1101,6 +1208,7 @@ WorkGames.registerGame('fast-lane', {
         else aheadV = Math.min(aheadV, o.v);
       }
       if (walled(set, t.s) && rearmost && aheadV < Infinity) target = Math.min(target, aheadV - 2);
+      if (t.grump > 0) target = Math.min(target, t.want * 0.4);
       t.target = Math.max(0, target);
 
       // Lane changes.
@@ -1145,6 +1253,8 @@ WorkGames.registerGame('fast-lane', {
         }
         if (t.t < 1) t.t = Math.min(1, t.t + dt / (map.changeTime * (t.def.big ? 1.3 : 1)));
         if (t.cool > 0) t.cool -= dt;
+        if (t.hurry > 0) t.hurry -= dt;
+        if (t.grump > 0) t.grump -= dt;
         const dv = t.target - t.v;
         t.v += clamp(dv, -(t.wrecked ? 9 : 7) * dt, 2.2 * dt);
         if (t.v < 0) t.v = 0;
@@ -1163,9 +1273,9 @@ WorkGames.registerGame('fast-lane', {
     let run = null;
     let clock = 0;
     let thinkAcc = 0;
-    const baseSpeed = (s) => ms(map.startKmh + (map.maxKmh - map.startKmh) * (1 - Math.exp(-Math.max(0, s) / map.ramp)));
+    const baseSpeed = (s) => ms(map.startKmh + (map.maxKmh - map.startKmh) * (1 - Math.exp(-Math.max(0, s) / map.ramp))) * ride.top;
     /** Turn rate at full lock: limited by grip at speed, and by the steering at a crawl. */
-    const yawMax = (v) => Math.min(1.2, GRIP / Math.max(1, v));
+    const yawMax = (v) => Math.min(1.2 * turning(), grip() / Math.max(1, v));
     /** Set the sideways speed by turning the car relative to the road. */
     function setVu(vu) {
       const r = run;
@@ -1177,8 +1287,12 @@ WorkGames.registerGame('fast-lane', {
       dropChunks();
       for (const t of traffic) removeTraffic(t);
       for (const o of oncoming) removeTraffic(o);
+      for (const f of flying) removeTraffic(f);
+      for (const k of pickups) art.remove(k.mesh);
       traffic = [];
       oncoming = [];
+      flying = [];
+      pickups = [];
       cones = [];
       tunnels = [];
       works = [];
@@ -1188,6 +1302,7 @@ WorkGames.registerGame('fast-lane', {
     function newRun(m, { attract = false, seed } = {}) {
       setMap(m);
       clearWorld();
+      wearRide(prefs.ride);
       runSeed = seed != null ? seed >>> 0 : (Math.random() * 4294967295) >>> 0;
       rngRun = mulberry(runSeed);
       thinkAcc = 0;
@@ -1202,6 +1317,9 @@ WorkGames.registerGame('fast-lane', {
       nextTunnel = m.tunnels ? 700 + rngRun() * 500 : Infinity;
       nextWorks = m.works ? 1300 + rngRun() * 700 : Infinity;
       rngFork = mulberry((runSeed ^ 0x2545f491) >>> 0);
+      rngPick = mulberry((runSeed ^ 0x3c6ef372) >>> 0);
+      nextPick = 500 + rngPick() * 300;
+      rngMood = mulberry((runSeed ^ 0x1f83d9ab) >>> 0);
       forks = [];
       nextFork = m.forks ? (m.forks.first || 1800) + rngFork() * 900 : Infinity;
       const lane = Math.floor((X.lanes - 1) / 2);
@@ -1235,9 +1353,31 @@ WorkGames.registerGame('fast-lane', {
         slowT: 0,
         passedBy: 0,
         rearTTC: Infinity,
+        rearBy: null, // who that is
         lastHorn: -9,
+        ride: prefs.ride,
+        // Things picked up.
+        nitro: 0,
+        boostT: 0,
+        armour: ride.armour,
+        doubleT: 0,
+        picked: 0,
+        rammed: 0,
+        unders: 0,
+        // Lights and horn.
+        flashAt: -9,
+        horn: false,
+        honkT: 0,
+        // Habits: seconds left of a cigarette, how many lately, seconds left of a sip, how much of it has gone in.
+        smokeT: 0,
+        chain: 0,
+        smokes: 0,
+        sipT: 0,
+        drunk: 0,
+        cans: 0,
       };
       zonesUpTo(0);
+      pickupsUpTo(PICKUP_VIEW);
       // Fill the road ahead with traffic, leaving the first stretch clear.
       const far = spawnFar();
       for (let i = 0; i < MAX_TRAFFIC * 1.5 && liveCount() < targetCount(); i++) spawnTraffic(90, far, 1);
@@ -1274,10 +1414,20 @@ WorkGames.registerGame('fast-lane', {
         return false;
       });
       cones = cones.filter((c) => c.s > r.s - BEHIND && (!c.pos || c.pos[1] > -50));
+      flying = flying.filter((f) => {
+        if (-f.pos[2] > r.s - BEHIND && f.age < 12) return true;
+        removeTraffic(f);
+        return false;
+      });
+      pickups = pickups.filter((k) => {
+        if (k.s > r.s - BEHIND) return true;
+        art.remove(k.mesh);
+        return false;
+      });
     }
 
     // ---------------------------------------------------------------- input
-    const touch = { pointers: new Map(), steer: 0, brake: false };
+    const touch = { pointers: new Map(), steer: 0, brake: false, horn: false };
     function readTouch() {
       let left = 0;
       let right = 0;
@@ -1322,9 +1472,18 @@ WorkGames.registerGame('fast-lane', {
         prefs.view = VIEWS[(VIEWS.indexOf(prefs.view) + 1) % VIEWS.length];
         storage.set('prefs', prefs);
         toast(`Camera: ${VIEW_NAMES[prefs.view]}`);
-      }
+      } else if (ACTION_KEYS[k]) act(ACTION_KEYS[k]);
     });
-    const pad = kit.pad(signal, { stick: 'none', a: 'Space', b: 'Space', x: 'Space', y: 'KeyC', back: 'KeyM' });
+    // The horn is not here: it sounds for as long as H is held.
+    const ACTION_KEYS = { ArrowUp: 'boost', KeyW: 'boost', KeyF: 'flash', KeyQ: 'smoke', KeyE: 'drink' };
+    function act(what) {
+      if (state !== 'running') return;
+      if (what === 'boost') boost();
+      else if (what === 'flash') flashLights();
+      else if (what === 'smoke') smoke();
+      else if (what === 'drink') drink();
+    }
+    const pad = kit.pad(signal, { stick: 'none', a: 'ArrowUp', rt: 'ArrowUp', b: 'Space', x: 'KeyQ', y: 'KeyC', lb: 'KeyH', rb: 'KeyF', rs: 'KeyE', back: 'KeyM' });
     kit.onHide(signal, () => state === 'running' && pause());
 
     // ================================================================ simulation
@@ -1337,6 +1496,7 @@ WorkGames.registerGame('fast-lane', {
       const thinkDt = thinkAcc;
       if (thinkNow) thinkAcc = 0;
       zonesUpTo(r.s + 1800);
+      pickupsUpTo(r.s + PICKUP_VIEW);
       if (state === 'running' || state === 'menu') stepPlayer(dt, thinkNow);
       else stepCrash(dt);
       stepTraffic(dt, thinkNow, thinkDt);
@@ -1344,7 +1504,8 @@ WorkGames.registerGame('fast-lane', {
         collide(dt);
         hitCones();
       }
-      stepCones(dt);
+      if (state === 'running' || state === 'menu') collectPickups();
+      stepLoose(dt);
       if (thinkNow) maintainTraffic();
     }
 
@@ -1364,18 +1525,21 @@ WorkGames.registerGame('fast-lane', {
         brake = keys.isDown('ArrowDown', 'KeyS', 'Space') || touch.brake || pad.lt > 0.3;
       }
       r.brake = brake;
+      stepExtras(dt);
       const base = baseSpeed(r.s);
       // Braking goes below the slowest traffic, so a queue ahead is always escapable; the traffic
       // behind is the price.
-      const want = brake ? Math.min(base, ms(10)) : base;
+      const boosting = r.boostT > 0;
+      const want = brake ? Math.min(base, ms(10)) : base + (boosting ? ms(BOOST.kmh) : 0);
       if (r.speed > want) r.speed = Math.max(want, r.speed - (brake ? 26 : 9) * dt);
-      else r.speed = Math.min(want, r.speed + 7 * dt);
+      else r.speed = Math.min(want, r.speed + (boosting ? BOOST.pull : 7 * ride.pull) * dt);
       // Steering turns the car; nothing straightens it but you. Let go and the wheel centres, but
       // the car keeps its heading, and on a bend the road turns away underneath it.
-      const rate = input === 0 ? 8 : 5;
+      // How fast the wheel turns depends on the ride, the road, and on how many hands are on it.
+      const rate = (input === 0 ? 8 : 5) * ride.quick * Math.sqrt(turning()) * hands();
       r.steer += clamp(input - r.steer, -rate * dt, rate * dt);
       const v = r.speed;
-      r.head = clamp(r.head + (r.steer * yawMax(v) - turnRate(r.s) * v) * dt, -0.5, 0.5);
+      r.head = clamp(r.head + ((r.steer + wander()) * yawMax(v) - turnRate(r.s) * v) * dt, -0.5, 0.5);
       r.vu = v * Math.sin(r.head);
       r.u += r.vu * dt;
       barriers(dt);
@@ -1384,9 +1548,9 @@ WorkGames.registerGame('fast-lane', {
       r.s += wd / stretch(r.s);
       if (state === 'running' && forks.length) forkNose(prevS);
       if (state === 'running') {
-        r.score += (wd * (v * 3.6)) / 100;
+        r.score += ((wd * (v * 3.6)) / 100) * bonus();
         r.top = Math.max(r.top, v);
-        if (r.comboT > 0 && (r.comboT -= dt) <= 0) r.combo = 0;
+        if (r.comboT > 0 && (r.comboT -= dt * (r.smokeT > 0 ? HABITS.smoke.chain : 1)) <= 0) r.combo = 0;
         // Crawling loses the chain.
         if (v < base * 0.6) {
           r.slowT += dt;
@@ -1413,7 +1577,17 @@ WorkGames.registerGame('fast-lane', {
         const ov = PW + FORK_NOSE - Math.abs(r.u - f.uB);
         if (ov <= 0) return;
         const side = r.u < f.uB ? -1 : 1;
-        if (ov > 0.55) {
+        if (ov > 0.55 && r.armour) {
+          spendArmour();
+          r.speed = Math.max(ms(60), r.speed * 0.6);
+          r.u = f.uB + side * (PW + FORK_NOSE);
+          setVu(side * 3);
+          pop('Armour gone!', 'warn');
+          audio.crash();
+          art.sparkBurst(at(r.s + PL, r.u, 0.6), 40, 0);
+          return;
+        }
+        if (ov > 0.55 || ride.fragile) {
           crash({ type: 'cushion', def: { name: 'crash cushion' }, v: 0, nudgeV: 0, static: true, cushion: true }, -side);
           return;
         }
@@ -1437,7 +1611,7 @@ WorkGames.registerGame('fast-lane', {
       const side = f ? forkSide(f, r.autoU) : 0;
       const target = r.autoU + (f ? side * forkO(f, r.s) : 0);
       const wantVu = clamp((target - r.u) * 2.5, -9, 9) + (f ? side * forkD1(f, r.s) * v : 0);
-      const acc = clamp((wantVu - r.vu) * 5 + (f ? side * forkD2(f, r.s) * v * v : 0), -GRIP, GRIP);
+      const acc = clamp((wantVu - r.vu) * 5 + (f ? side * forkD2(f, r.s) * v * v : 0), -grip(), grip());
       return clamp((acc / v + turnRate(r.s) * v) / yawMax(v), -1, 1);
     }
 
@@ -1466,12 +1640,20 @@ WorkGames.registerGame('fast-lane', {
         if (Math.sign(r.vu) === side) r.vu = -side * Math.min(4, impact * 0.35);
       } else if (Math.sign(r.vu) === side) setVu(-side * Math.min(4, impact * 0.35));
       if (state !== 'running') return;
+      if (ride.fragile && impact > 7) {
+        if (!r.armour) {
+          crash({ type: 'barrier', def: { name: 'barrier' }, v: 0, nudgeV: 0, static: true, barrier: true }, side);
+          return;
+        }
+        spendArmour();
+        pop('Armour gone!', 'warn');
+      }
       if (impact > 2.5 && r.grind <= 0) {
-        r.speed -= Math.min(6, impact * 0.5);
+        r.speed -= Math.min(6, impact * 0.5) * ride.hurt;
         r.shake = Math.max(r.shake, 0.5);
         audio.scrape();
       }
-      r.speed = Math.max(ms(60), r.speed - 5 * dt);
+      r.speed = Math.max(ms(60), r.speed - 5 * ride.hurt * dt);
       r.grind = 0.25;
       if (Math.random() < 0.5) {
         const p = at(r.s, r.u + side * PW, 0.4);
@@ -1482,38 +1664,34 @@ WorkGames.registerGame('fast-lane', {
     function collide() {
       const r = run;
       r.rearTTC = Infinity;
+      r.rearBy = null;
       for (const t of traffic) {
         const dx = t.u - r.u;
         const ds = t.s - r.s;
-        const ox = PW + t.hw - Math.abs(dx);
         const oz = PL + t.hl - Math.abs(ds);
-        if (oz > 0 && !t.touched) t.minGap = Math.min(t.minGap, -ox);
-        if (ox > 0 && oz > 0) {
-          const frontal = t.prevOz <= 0;
-          if (frontal && ox > map.crashOverlap) {
-            // Square into the back of something ends the run; something square into the back of
-            // us spins us out if it was much faster, or just shunts us along.
-            if (ds > 0) {
-              crash(t, dx, false);
-              return;
-            }
-            if (t.v - r.speed > ms(REAR_SPIN)) {
-              crash(t, dx, true);
-              return;
-            }
-            shunt(t, t.v - r.speed);
-          } else contact(t, frontal ? 'clip' : 'side', dx, ox, ds);
+        let ox = PW + t.hw - Math.abs(dx);
+        if (t.def.legs) ox = hitLegs(t, dx, ds, oz);
+        else {
+          if (oz > 0 && !t.touched) t.minGap = Math.min(t.minGap, -ox);
+          if (ox > 0 && oz > 0) strike(t, dx, ds, ox, oz, t.prevOz <= 0, map.crashOverlap);
         }
+        if (state !== 'running') return;
         t.prevOx = ox;
         t.prevOz = oz;
         // Warn about anything closing fast from behind in our path.
-        if (ds < 0 && ox > -0.3 && t.v > r.speed + 2) r.rearTTC = Math.min(r.rearTTC, Math.max(0, -ds - PL - t.hl) / (t.v - r.speed));
+        if (ds < 0 && ox > -0.3 && t.v > r.speed + 2) {
+          const ttc = Math.max(0, -ds - PL - t.hl) / (t.v - r.speed);
+          if (ttc < r.rearTTC) {
+            r.rearTTC = ttc;
+            r.rearBy = t;
+          }
+        }
         if (t.wasAhead === false && ds > 0) r.passedBy++;
         t.wasAhead = ds > 0;
         if (!t.passed && ds < -(PL + t.hl)) {
           t.passed = true;
           r.overtakes++;
-          if (!t.touched && t.minGap < NEAR && r.speed - t.v > ms(25)) nearMiss(t, Math.max(0, t.minGap), Math.sign(dx) || 1);
+          if (!t.touched && t.minGap < ride.near && r.speed - t.v > ms(25)) nearMiss(t, Math.max(0, t.minGap), Math.sign(dx) || 1);
         }
       }
       if (r.rearTTC < 1.6 && clock - r.lastHorn > 2.5) {
@@ -1522,9 +1700,92 @@ WorkGames.registerGame('fast-lane', {
       }
     }
 
-    function shunt(t, closing) {
+    /**
+     * We are touching something `dx` to the side of us and `ds` ahead, overlapping by `ox` and `oz`.
+     * `frontal` is true when we met it end on, and `square` is how much of an overlap ends the run then.
+     */
+    function strike(t, dx, ds, ox, oz, frontal, square) {
       const r = run;
-      t.s = r.s - PL - t.hl - 0.05;
+      const closing = t.v - r.speed;
+      const rear = ds <= 0;
+      // Square into the back of something ends the run; something square into the back of us spins us
+      // out if it was much faster, or just shunts us along. On a motorbike any touch at all is enough.
+      const over = frontal && ox > square ? !rear || closing > ms(REAR_SPIN * ride.rear) : !!ride.fragile;
+      if (over && r.armour) ram(t, dx, rear);
+      else if (over) crash(t, dx, rear && closing > 0);
+      else if (frontal && ox > square) shunt(t, closing, oz);
+      else contact(t, frontal ? 'clip' : 'side', dx, ox, ds);
+    }
+
+    /**
+     * A stilt lorry is four legs with a lane's worth of air between them. Returns how far we overlap
+     * the nearest leg sideways, as if it ran the whole length of the lorry.
+     */
+    function hitLegs(t, dx, ds, oz) {
+      const r = run;
+      const { x, hw, spans } = t.def.legs;
+      const within = Math.abs(dx) < x;
+      let worst = -Infinity;
+      let i = 0;
+      t.legOz ||= [-1, -1, -1, -1];
+      for (const [a, b] of spans) {
+        for (const side of [-1, 1]) {
+          const lx = dx + side * x;
+          const ls = ds + (a + b) / 2;
+          const lox = PW + hw - Math.abs(lx);
+          const loz = PL + (b - a) / 2 - Math.abs(ls);
+          const was = t.legOz[i];
+          t.legOz[i++] = loz;
+          worst = Math.max(worst, lox);
+          if (lox <= 0 || loz <= 0) continue;
+          strike(t, lx, ls, lox, loz, was <= 0, map.crashOverlap * LEG_SQUARE);
+          if (state !== 'running' || t.gone) return worst;
+        }
+        // Between a pair of wheels: remember which.
+        if (within && Math.abs(ds + (a + b) / 2) < 1) t.gates |= a < 0 ? 1 : 2;
+      }
+      if (oz > 0) {
+        if (within) t.minGap = Infinity;
+        else if (!t.touched && !t.gates) t.minGap = Math.min(t.minGap, -worst);
+      } else if (t.gates) {
+        // Out again. Both pairs means all the way through, whichever way: a lorry can also pass over you.
+        if (t.gates === 3 && !t.touched && !t.under) underneath(t);
+        t.gates = 0;
+      }
+      return worst;
+    }
+
+    /** All the way under a stilt lorry and out at the other end. */
+    function underneath(t) {
+      const r = run;
+      t.under = true;
+      r.unders++;
+      const pts = award(400);
+      chain();
+      pop(`Under the wheels! +${fmt(pts)}`, 'razor');
+      audio.whoosh(1);
+    }
+
+    /** Points on everything while the ×2 lasts, and for every can inside you. */
+    const bonus = () => (run.doubleT > 0 ? 2 : 1) * (1 + HABITS.drink.points * run.drunk);
+    /** Pay out points that grow with speed and with the near-miss chain. */
+    function award(pts) {
+      const r = run;
+      const n = Math.round(pts * ((r.speed * 3.6) / 100) * (1 + Math.min(9, r.combo)) * bonus());
+      r.score += n;
+      return n;
+    }
+    function chain() {
+      const r = run;
+      r.combo++;
+      r.comboT = COMBO_TIME;
+      r.bestCombo = Math.max(r.bestCombo, r.combo);
+      r.fovKick = Math.min(1, r.fovKick + 0.6);
+    }
+
+    function shunt(t, closing, oz) {
+      const r = run;
+      t.s -= oz + 0.05;
       t.bu = uOf(t);
       t.u = trueU(t);
       t.touched = true;
@@ -1553,7 +1814,7 @@ WorkGames.registerGame('fast-lane', {
       t.touched = true;
       if (clock - t.lastHit > 0.35) {
         t.lastHit = clock;
-        r.speed *= kind === 'clip' ? 0.88 : 0.95;
+        r.speed *= 1 - (kind === 'clip' ? 0.12 : 0.05) * ride.hurt;
         if (ds < 0) t.target = Math.min(t.target, r.speed - 2);
         setVu(-dir * Math.max(2.5, Math.abs(r.vu) * 0.6));
         r.shake = Math.max(r.shake, kind === 'clip' ? 0.8 : 0.45);
@@ -1571,25 +1832,233 @@ WorkGames.registerGame('fast-lane', {
 
     function nearMiss(t, gap, side) {
       const r = run;
-      const q = 1 - gap / NEAR;
+      const q = 1 - gap / ride.near;
       let label = gap < 0.35 ? 'Razor!' : gap < 0.75 ? 'Close!' : 'Near miss';
-      let pts = (50 + 150 * q) * ((r.speed * 3.6) / 100);
+      let pts = 50 + 150 * q;
       if (t.def.big) pts *= 1.5;
       if (clock - r.lastNear.t < 0.3 && r.lastNear.side !== side) {
         pts *= 2;
         label = 'Threaded it!';
       }
       r.lastNear = { t: clock, side };
-      const mult = 1 + Math.min(9, r.combo);
-      pts = Math.round(pts * mult);
-      r.score += pts;
+      pts = award(pts);
       r.near++;
-      r.combo++;
-      r.comboT = COMBO_TIME;
-      r.bestCombo = Math.max(r.bestCombo, r.combo);
-      r.fovKick = Math.min(1, r.fovKick + 0.6);
-      pop(`${label} +${pts.toLocaleString('en-US')}`, gap < 0.35 ? 'razor' : 'good');
+      chain();
+      pop(`${label} +${fmt(pts)}`, gap < 0.35 ? 'razor' : 'good');
       audio.whoosh(q);
+    }
+
+    // ---------------------------------------------------------------- armour, and what it sends flying
+    let flying = []; // vehicles knocked off the road: only a picture from then on
+    function spendArmour() {
+      const r = run;
+      r.armour = 0;
+      r.shake = Math.max(r.shake, 1.3);
+      r.rammed++;
+    }
+    /** Armour takes the hit instead of us, and whatever it was leaves the road. */
+    function ram(t, dx, rear) {
+      const r = run;
+      spendArmour();
+      const big = !!t.def.big;
+      const side = Math.sign(dx) || 1;
+      const p = at(t.s, t.u, 0.8);
+      const F = carDir(t.s, 0);
+      const along = rear ? t.v * 0.4 : r.speed * (big ? 0.95 : 1.15) + 4;
+      const n = Math.sqrt(1 + rdx(t.s) ** 2);
+      const out = side * (big ? 4 : 7);
+      flying.push({
+        type: t.type, paint: t.paint, trim: t.trim, zone: t.zone, mesh: t.mesh, age: 0,
+        pos: p,
+        vel: [F[0] * along + out / n, (big ? 7 : 10) + r.speed * 0.04, F[2] * along + (out * rdx(t.s)) / n],
+        rot: [pitchAt(t.s), yawAt(t.s), 0],
+        spin: big ? [-1.6, side * 0.8, -side * 1.4] : [-4.5, side * 3, -side * 5],
+      });
+      t.gone = true;
+      traffic = traffic.filter((o) => o !== t);
+      r.speed = rear ? Math.max(r.speed, t.v * 0.8) : r.speed * (big ? 0.72 : 0.88);
+      const pts = award(250);
+      pop(`Smashed through! +${fmt(pts)}`, 'razor');
+      audio.crash();
+      const hit = at(r.s + (rear ? -PL : PL), r.u + dx * 0.4, 0.8);
+      art.sparkBurst(hit, 50, 0);
+    }
+
+    // ---------------------------------------------------------------- pickups
+    const PICKUP_VIEW = 700; // metres ahead that they are laid out
+    let pickups = [];
+    let nextPick = Infinity;
+    let rngPick = Math.random;
+    /** Lay pickups in open lanes as far as s. They have dice of their own, so they never change the traffic. */
+    function pickupsUpTo(s) {
+      while (nextPick < s) {
+        const kind = weighted(Object.entries(PICKUPS).map(([id, k]) => [id, k.weight]), rngPick);
+        const lane = Math.floor(rngPick() * X.lanes);
+        if (!laneClosed(lane, nextPick, 60, 40)) addPickup(kind, nextPick, laneU(lane));
+        nextPick += PICKUP_GAP[0] + rngPick() * (PICKUP_GAP[1] - PICKUP_GAP[0]);
+      }
+    }
+    /** `u` is a place on the normal cross-section. */
+    function addPickup(kind, s, u) {
+      const k = { kind, s, u: shiftU(s, u), mesh: art.pickup(kind) };
+      pickups.push(k);
+      return k;
+    }
+    function collectPickups() {
+      const r = run;
+      for (const k of pickups) {
+        if (k.got || Math.abs(k.s - r.s) > PL + 0.7 || Math.abs(k.u - r.u) > PW + 0.8) continue;
+        k.got = true;
+        k.mesh.group.visible = false;
+        if (r.attract) continue;
+        const def = PICKUPS[k.kind];
+        r.picked++;
+        let said = '';
+        if (k.kind === 'double') {
+          r.doubleT = def.time;
+          said = 'Double points!';
+        } else if (r[k.kind] < def.most) {
+          r[k.kind]++;
+          said = k.kind === 'nitro' ? `Nitro! Press ${TOOL_KEYS.nitro[pad.on ? 1 : 0]}` : 'Armour on!';
+        } else said = `${def.name} +${award(def.spare)}`;
+        pop(said, 'good');
+        audio.pickup(k.kind);
+        art.sparkBurst(at(k.s, k.u, 1), 10, 0);
+      }
+    }
+    function boost() {
+      const r = run;
+      if (r.boostT > 0) return;
+      if (!r.nitro) {
+        toast('No nitro. Drive over a bottle to pick one up');
+        return;
+      }
+      r.nitro--;
+      r.boostT = BOOST.time;
+      r.fovKick = 1;
+      audio.boost();
+    }
+
+    // ---------------------------------------------------------------- lights, horn and habits
+    let rngMood = Math.random; // how drivers take being flashed at
+    /** The nearest moving vehicle in front of us, within `range` metres. */
+    function driverAhead(range) {
+      const r = run;
+      let best = null;
+      for (const t of traffic) {
+        const gap = t.s - r.s - t.hl - PL;
+        if (t.s < r.s || gap > range || t.static || t.wrecked) continue;
+        if (Math.abs(t.u - r.u) > t.hw + PW + 0.3 || (best && best.gap < gap)) continue;
+        best = { t, gap };
+      }
+      return best && best.t;
+    }
+    /** Flash at the driver in front: most make way if they can. Keep at it and they brake to spite you. */
+    function flashLights() {
+      const r = run;
+      if (clock - r.flashAt < 0.5) return;
+      r.flashAt = clock;
+      audio.flash();
+      const t = driverAhead(140);
+      if (!t) return;
+      if (++t.flashed > 3) {
+        t.flashed = 1;
+        t.hurry = 0;
+        t.grump = 1.2;
+        pop('Brake check!', 'bad');
+        return;
+      }
+      if (t.sig > 0 || t.t < 1) return;
+      if (rngMood() < (t.def.big ? 0.45 : 0.8)) {
+        const way = rngMood() < 0.7 ? -1 : 1;
+        const L = [t.lane + way, t.lane - way].find((lane) => laneOk(t, lane));
+        if (L != null) {
+          t.sig = 0.45;
+          t.pend = L;
+          t.cool = 7;
+          pop('Making way', 'cone');
+          return;
+        }
+      }
+      t.hurry = 3;
+    }
+    /** The horn keeps drivers from moving into you, and hurries whoever is in front. */
+    function honk() {
+      const r = run;
+      const bu = baseU(r.s, r.u);
+      for (const t of traffic) {
+        const ds = t.s - r.s;
+        if (t.static || t.wrecked || ds < -20 || ds > 75) continue;
+        if (t.sig > 0 && t.pend >= 0 && Math.abs(laneU(t.pend) - bu) < X.laneW / 2 + PW) {
+          t.sig = 0;
+          t.pend = -1;
+          t.cool = 2.5;
+          pop('Stayed put', 'cone');
+        }
+        if (t.def.big && Math.abs(ds) < 40 && !t.hooted) {
+          t.hooted = true;
+          audio.hoot();
+        }
+      }
+      const t = driverAhead(45);
+      if (t) t.hurry = Math.max(t.hurry, 1.5);
+    }
+    function smoke() {
+      const r = run;
+      if (ride.twoHands) return toast('Not with a helmet on');
+      if (r.smokeT > 0) return;
+      r.smokeT = HABITS.smoke.time;
+      r.chain++;
+      r.smokes++;
+      audio.lighter();
+    }
+    function drink() {
+      const r = run;
+      if (ride.twoHands) return toast('Not with a helmet on');
+      if (r.sipT > 0) return;
+      if (r.drunk > HABITS.drink.most - 0.7) return toast('You have had enough');
+      r.sipT = HABITS.drink.sip;
+      audio.can();
+    }
+    /** How well the wheel is held: 1 with two sober hands on it. */
+    function hands() {
+      const r = run;
+      return (r.smokeT > 0 || r.sipT > 0 ? HABITS.smoke.steer : 1) * (1 - HABITS.drink.steer * r.drunk);
+    }
+    /** After a few cans the car goes its own way, as a share of full lock. */
+    function wander() {
+      const { drunk, time } = run;
+      return drunk > 0 ? drunk * HABITS.drink.weave * (0.65 * Math.sin(time * 1.15 + 1) + 0.35 * Math.sin(time * 2.07)) : 0;
+    }
+    function stepExtras(dt) {
+      const r = run;
+      r.boostT = Math.max(0, r.boostT - dt);
+      r.doubleT = Math.max(0, r.doubleT - dt);
+      r.horn = !r.auto && (keys.isDown('KeyH') || touch.horn);
+      if (!r.horn) r.honkT = 0;
+      else if ((r.honkT -= dt) <= 0) {
+        r.honkT = 0.25;
+        honk();
+      }
+      if (r.smokeT > 0) {
+        const was = r.smokeT;
+        r.smokeT = Math.max(0, was - dt);
+        // One after the other ends in a coughing fit, with a jerk at the wheel each time.
+        if (r.chain > HABITS.smoke.cough && [7, 3.5].some((t) => was > t && r.smokeT <= t)) {
+          r.steer = clamp(r.steer + (r.steer > 0 ? -0.8 : 0.8), -1, 1);
+          r.shake = Math.max(r.shake, 0.7);
+          pop('Cough!', 'warn');
+          audio.cough();
+        }
+      }
+      r.chain = Math.max(0, r.chain - dt / HABITS.smoke.forget);
+      r.drunk = Math.max(0, r.drunk - dt / HABITS.drink.fade);
+      if (r.sipT > 0 && (r.sipT -= dt) <= 0) {
+        r.sipT = 0;
+        r.cans++;
+        r.drunk = Math.min(HABITS.drink.most, r.drunk + 1);
+        pop(`Points ×${bonus().toFixed(1)}`, 'cone');
+      }
     }
 
     function crash(t, dx, rear = false) {
@@ -1642,6 +2111,7 @@ WorkGames.registerGame('fast-lane', {
         const p = at(r.s, r.u, 0.6);
         art.wreckSmoke(p);
       }
+      r.horn = false;
       if (state === 'crashing' && c.t > 1.7) gameOver();
     }
 
@@ -1670,22 +2140,28 @@ WorkGames.registerGame('fast-lane', {
         if (r.conesHit % 5 === 1) pop('Cone!', 'cone');
       }
     }
-    function stepCones(dt) {
-      for (const c of cones) {
-        if (!c.pos) continue;
-        c.vel[1] -= 20 * dt;
-        for (let i = 0; i < 3; i++) {
-          c.pos[i] += c.vel[i] * dt;
-          c.rot[i] += c.spin[i] * dt;
-        }
-        const floor = ry(-c.pos[2]);
-        if (c.pos[1] < floor && c.vel[1] < 0) {
-          c.pos[1] = floor;
-          c.vel[1] *= -0.35;
-          c.vel[0] *= 0.6;
-          c.vel[2] *= 0.6;
-          c.spin = c.spin.map((v) => v * 0.6);
-        }
+    /** Cones and vehicles that have been knocked flying. */
+    function stepLoose(dt) {
+      for (const c of cones) if (c.pos) tumble(c, dt, 0, 0.35, 0.6);
+      for (const f of flying) {
+        f.age += dt;
+        tumble(f, dt, 0.8, 0.3, 0.72);
+      }
+    }
+    /** Let one fall, and bounce off the road at `rest` metres above it. */
+    function tumble(c, dt, rest, spring, rub) {
+      c.vel[1] -= 20 * dt;
+      for (let i = 0; i < 3; i++) {
+        c.pos[i] += c.vel[i] * dt;
+        c.rot[i] += c.spin[i] * dt;
+      }
+      const floor = ry(-c.pos[2]) + rest;
+      if (c.pos[1] < floor && c.vel[1] < 0) {
+        c.pos[1] = floor;
+        c.vel[1] *= -spring;
+        c.vel[0] *= rub;
+        c.vel[2] *= rub;
+        c.spin = c.spin.map((v) => v * rub);
       }
     }
 
@@ -1827,9 +2303,29 @@ WorkGames.registerGame('fast-lane', {
         wind.start();
         return true;
       }
-      function burst(dur, type, f0, f1, gain) {
+      let blaring = null;
+      /** A few notes together, `wait` seconds from now. */
+      function tone(notes, dur, gain, wait = 0, type = 'sawtooth') {
         if (!ac || !enabled) return;
-        const t = ac.currentTime;
+        const t = ac.currentTime + wait;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+        g.gain.setValueAtTime(gain, t + dur * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        g.connect(master);
+        for (const f of notes) {
+          const o = ac.createOscillator();
+          o.type = type;
+          o.frequency.value = f;
+          o.connect(g);
+          o.start(t);
+          o.stop(t + dur + 0.05);
+        }
+      }
+      function burst(dur, type, f0, f1, gain, wait = 0) {
+        if (!ac || !enabled) return;
+        const t = ac.currentTime + wait;
         const src = ac.createBufferSource();
         src.buffer = noise;
         const f = ac.createBiquadFilter();
@@ -1846,6 +2342,7 @@ WorkGames.registerGame('fast-lane', {
       }
       return {
         set(on) {
+          if (!on) this.blare(false);
           enabled = on && init();
           if (!ac) return;
           if (enabled) ac.resume();
@@ -1871,6 +2368,62 @@ WorkGames.registerGame('fast-lane', {
         },
         cone() {
           burst(0.12, 'bandpass', 900, 500, 0.25);
+        },
+        /** Our own horn: on for as long as it is asked for. */
+        blare(on) {
+          if (!ac || !enabled || on === !!blaring) return;
+          const t = ac.currentTime;
+          if (!on) {
+            blaring.gain.gain.setTargetAtTime(0.0001, t, 0.03);
+            for (const o of blaring.osc) o.stop(t + 0.2);
+            blaring = null;
+            return;
+          }
+          const gain = ac.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.exponentialRampToValueAtTime(0.13, t + 0.03);
+          const soft = ac.createBiquadFilter();
+          soft.type = 'lowpass';
+          soft.frequency.value = 2600;
+          soft.connect(gain).connect(master);
+          const osc = (ride.twoHands ? [620, 742] : ride === RIDES.micro ? [523, 659] : ride === RIDES.muscle ? [277, 349, 415] : [349, 440]).map((f) => {
+            const o = ac.createOscillator();
+            o.type = 'sawtooth';
+            o.frequency.value = f;
+            o.connect(soft);
+            o.start(t);
+            return o;
+          });
+          blaring = { gain, osc };
+        },
+        /** A lorry answering. */
+        hoot() {
+          tone([139, 175, 208], 0.7, 0.14, 0.45);
+        },
+        flash() {
+          burst(0.04, 'highpass', 3800, 2500, 0.22);
+          burst(0.04, 'highpass', 3000, 2000, 0.22, 0.13);
+        },
+        pickup(kind) {
+          const notes = { nitro: [523, 659, 784], armour: [392, 523, 392], double: [659, 784, 1047] }[kind];
+          notes.forEach((f, i) => tone([f, f * 2], 0.16, 0.1, i * 0.07, 'triangle'));
+        },
+        boost() {
+          burst(BOOST.time, 'bandpass', 500, 2600, 0.5);
+          burst(0.5, 'lowpass', 900, 120, 0.7);
+        },
+        lighter() {
+          burst(0.05, 'highpass', 5200, 3800, 0.25);
+          burst(0.06, 'highpass', 5200, 3800, 0.3, 0.22);
+          burst(0.9, 'bandpass', 900, 500, 0.12, 0.35);
+        },
+        can() {
+          burst(0.05, 'highpass', 2400, 4200, 0.4);
+          burst(0.5, 'highpass', 6000, 3500, 0.16, 0.05);
+          for (let i = 0; i < 4; i++) tone([170 + i * 22], 0.09, 0.16, 0.65 + i * 0.2, 'sine');
+        },
+        cough() {
+          for (const at of [0, 0.22, 0.38]) burst(0.14, 'bandpass', 700, 320, 0.5, at);
         },
         horn() {
           if (!ac || !enabled) return;
@@ -1919,10 +2472,38 @@ WorkGames.registerGame('fast-lane', {
       if (!run) return;
       hud.set('score', fmt(run.score));
       hud.set('dist', `${(run.s / 1000).toFixed(2)} km`);
-      hud.set('best', fmt(Math.max(bestFor(bestKey(map)).score, run.attract ? 0 : run.score)));
+      hud.set('best', fmt(Math.max(bestFor(bestKey(map, run.ride)).score, run.attract ? 0 : run.score)));
+    }
+    /** The row of controls: what is running, and how much of it is left. */
+    const toolText = {};
+    function setTool(id, { on = false, off = false, text = '', left = 0 } = {}) {
+      const now = `${on}|${off}|${text}|${left.toFixed(2)}`;
+      if (toolText[id] === now) return;
+      toolText[id] = now;
+      const el = tools[id];
+      el.classList.toggle('is-on', on);
+      el.classList.toggle('is-off', off);
+      el.style.setProperty('--left', left.toFixed(2));
+      el.lastChild.textContent = text;
+    }
+    let padNames = false; // are the buttons marked for a controller?
+    function showTools() {
+      const r = run;
+      if (padNames !== !!pad.on) {
+        padNames = !!pad.on;
+        for (const [id, names] of Object.entries(TOOL_KEYS)) tools[id].querySelector('kbd').textContent = names[padNames ? 1 : 0];
+      }
+      const helmet = !!ride.twoHands;
+      setTool('nitro', { on: r.boostT > 0, off: !r.nitro && r.boostT <= 0, text: r.nitro ? `×${r.nitro}` : '', left: r.boostT / BOOST.time });
+      setTool('flash', { on: clock - r.flashAt < 0.5 });
+      setTool('horn', { on: r.horn });
+      setTool('smoke', { on: r.smokeT > 0, off: helmet, left: r.smokeT / HABITS.smoke.time });
+      setTool('drink', { on: r.sipT > 0 || r.drunk > 0.02, off: helmet, text: r.drunk > 0.02 ? `×${(1 + HABITS.drink.points * r.drunk).toFixed(1)}` : '', left: r.drunk / HABITS.drink.most });
+      setTool('armour', { on: r.armour > 0 });
+      setTool('double', { on: r.doubleT > 0, text: r.doubleT > 0 ? `${Math.ceil(r.doubleT)} s` : '', left: r.doubleT / PICKUPS.double.time });
     }
     function showBanner() {
-      bannerEl.replaceChildren(h('b', {}, map.name), h('span', {}, `${map.tier} · ${map.lanes} lanes`));
+      bannerEl.replaceChildren(h('b', {}, map.name), h('span', {}, `${map.tier} · ${map.lanes} lanes · ${ride.name}`));
       bannerEl.classList.remove('is-on');
       void bannerEl.offsetWidth;
       bannerEl.classList.add('is-on');
@@ -1938,11 +2519,49 @@ WorkGames.registerGame('fast-lane', {
         swatch.innerHTML = art.swatch(m);
       }
     }
+    /** Every ride has its own bests, so the cards change with the ride. */
+    function fillBests() {
+      for (const { btn, m } of cards) {
+        const { score } = bestFor(bestKey(m));
+        btn.querySelector('.fl-map__best').textContent = score ? `Best ${fmt(score)}` : 'No runs yet';
+      }
+    }
+
+    /** The four things to drive. */
+    function garage() {
+      const wrap = h('div', { class: 'fl-garage', role: 'radiogroup', 'aria-label': 'Ride' });
+      const buttons = RIDE_IDS.map((id) => {
+        const def = RIDES[id];
+        const btn = h('button', {
+          type: 'button',
+          class: 'fl-ride',
+          role: 'radio',
+          'data-ride': id,
+          'aria-checked': String(id === prefs.ride),
+          title: def.blurb,
+          onclick: () => {
+            prefs.ride = id;
+            storage.set('prefs', prefs);
+            buttons.forEach((b, i) => b.setAttribute('aria-checked', String(RIDE_IDS[i] === id)));
+            say();
+            fillBests();
+            newRun(mapById(prefs.map), { attract: true });
+          },
+        });
+        const bars = Object.entries(def.bars).map(([name, n]) => `<span style="--n:${n}" title="${name} ${n} of 5">${name}</span>`).join('');
+        btn.innerHTML = `${pics.ride(id)}<b>${def.name}</b><small>${def.kind}</small><span class="fl-ride__bars">${bars}</span>`;
+        return btn;
+      });
+      const note = h('p', { class: 'fl-garage__note', role: 'status' });
+      const say = () => (note.textContent = RIDES[prefs.ride].blurb);
+      say();
+      wrap.append(...buttons);
+      return [wrap, note];
+    }
 
     function mapPicker() {
       const wrap = h('div', { class: 'fl-maps', role: 'radiogroup', 'aria-label': 'Road' });
       const buttons = MAPS.map((m) => {
-        const b = bestFor(m.id);
         const pips = h('span', { class: 'fl-pips', 'aria-label': `Difficulty ${m.level} of 5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: i <= m.level ? 'is-on' : '' })));
         const btn = h(
           'button',
@@ -1955,12 +2574,11 @@ WorkGames.registerGame('fast-lane', {
           },
           h('span', { class: 'fl-map__swatch' }),
           h('span', { class: 'fl-map__text' }, h('b', {}, m.name), h('small', {}, m.blurb)),
-          h('span', { class: 'fl-map__meta' }, h('span', { class: 'fl-map__tier' }, m.tier), pips, h('small', {}, b.score ? `Best ${fmt(b.score)}` : 'No runs yet')),
+          h('span', { class: 'fl-map__meta' }, h('span', { class: 'fl-map__tier' }, m.tier), pips, h('small', { class: 'fl-map__best' })),
         );
         return btn;
       });
       // Your own road, with a button into the road maker.
-      const cb = bestFor(customKey(custom));
       const customBtn = h(
         'button',
         {
@@ -1972,11 +2590,12 @@ WorkGames.registerGame('fast-lane', {
         },
         h('span', { class: 'fl-map__swatch' }),
         h('span', { class: 'fl-map__text' }, h('b', {}, custom.name), h('small', {}, customRoad.blurb)),
-        h('span', { class: 'fl-map__meta' }, h('span', { class: 'fl-map__tier' }, 'Custom'), h('small', {}, cb.score ? `Best ${fmt(cb.score)}` : 'No runs yet')),
+        h('span', { class: 'fl-map__meta' }, h('span', { class: 'fl-map__tier' }, 'Custom'), h('small', { class: 'fl-map__best' })),
       );
       buttons.push(customBtn);
       cards = buttons.map((btn, i) => ({ btn, swatch: btn.querySelector('.fl-map__swatch'), m: MAPS[i] || customRoad }));
       dressCards();
+      fillBests();
       function pick(btn, m) {
         prefs.map = m.id;
         for (const other of buttons) other.setAttribute('aria-checked', String(other === btn));
@@ -2147,8 +2766,8 @@ WorkGames.registerGame('fast-lane', {
       newRun(m, { attract: true });
       overlay.show({
         title: 'Fast Lane',
-        text: 'Speed only climbs. Skim traffic for near-miss points. Scrapes cost speed; a square hit ends the run, and so does crawling until the traffic behind runs into you.',
-        content: mapPicker(),
+        text: 'Speed only climbs. Skim traffic for points. A square hit ends the run, and so does crawling until you are run into. You fit under a lorry on stilts.',
+        content: h('div', { class: 'fl-start' }, mapPicker(), garage()),
         options: [
           { id: 'sound', label: 'Sound', value: prefs.sound, choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
           { id: 'quality', label: 'Graphics', value: prefs.quality, choices: [{ value: 'high', label: 'High' }, { value: 'low', label: 'Low' }] },
@@ -2304,19 +2923,21 @@ WorkGames.registerGame('fast-lane', {
       state = 'over';
       audio.set(false);
       app.classList.remove('is-playing');
-      const key = bestKey(map);
+      const key = bestKey(map, r.ride);
       const prev = bestFor(key);
       const record = r.score > prev.score;
       bests[key] = { score: Math.max(prev.score, Math.round(r.score)), dist: Math.max(prev.dist, Math.round(r.s)) };
       storage.set('bests', bests);
       updateHud();
       const by = r.crash.by;
-      const what = by.cushion ? 'the crash cushion where the road splits' : by.static ? 'the roadworks truck' : `the back of a ${by.def.name}`;
-      const how = r.crash.rear
-        ? `A ${by.def.name} ran into the back of you, ${r.crash.closing} km/h faster than you.`
-        : `You hit ${what} at ${r.crash.kmh} km/h.`;
+      const what = by.cushion ? 'the crash cushion where the road splits' : by.barrier ? 'the barrier' : by.static ? 'the roadworks truck' : by.def.legs ? 'the wheels of a stilt lorry' : ride.fragile ? `a ${by.def.name}` : `the back of a ${by.def.name}`;
+      const drunk = r.drunk > 0.3 ? ` ${r.cans === 1 ? 'One can' : `${r.cans} cans`} down, too.` : '';
+      const how =
+        (r.crash.rear
+          ? `A ${by.def.name} ran into the back of you, ${r.crash.closing} km/h faster than you.`
+          : `You ${ride.fragile ? 'came off against' : 'hit'} ${what} at ${r.crash.kmh} km/h.`) + drunk;
       overlay.show({
-        kicker: record ? 'New best!' : map.name,
+        kicker: record ? 'New best!' : `${map.name} · ${ride.name}`,
         title: `${fmt(r.score)} points`,
         text: how,
         stats: [
@@ -2369,11 +2990,37 @@ WorkGames.registerGame('fast-lane', {
         t.mesh.ind[0].visible = blink && (hazard || dir < 0);
         t.mesh.ind[1].visible = blink && (hazard || dir > 0);
         if (t.mesh.arrow) t.mesh.arrow.visible = clock % 1 < 0.6;
+        // Whoever is about to run into you flashes their headlights first.
+        t.mesh.beam.visible = t === r.rearBy && r.rearTTC < 2.8 && clock % 0.3 < 0.15;
+      }
+      for (const f of flying) {
+        const g = f.mesh.group;
+        g.visible = true;
+        g.rotation.set(f.rot[0], f.rot[1], f.rot[2]);
+        // They tumble about their middle, not about the road under them.
+        g.position.set(0, -0.8, 0).applyQuaternion(g.quaternion);
+        g.position.x += f.pos[0];
+        g.position.y += f.pos[1];
+        g.position.z += f.pos[2];
+        f.mesh.beam.visible = false;
+        for (const lamp of f.mesh.ind) lamp.visible = blink;
+      }
+      for (const k of pickups) {
+        const ds = k.s - r.s;
+        const g = k.mesh.group;
+        g.visible = !k.got && ds < vis && ds > -BEHIND;
+        if (!g.visible) continue;
+        const p = at(k.s, k.u, 0, tmp);
+        g.position.set(p[0], p[1], p[2]);
+        g.rotation.set(0, yawAt(k.s), 0);
+        k.mesh.spin.rotation.y = clock * 2.6 + k.s;
+        k.mesh.spin.position.y = 1.15 + Math.sin(clock * 3 + k.s) * 0.12;
       }
       for (const o of oncoming) {
         const ds = o.s - r.s;
         o.mesh.group.visible = ds < vis;
         if (o.mesh.group.visible) placeVehicle(o.mesh.group, o.s, shiftU(o.s, o.u), 0, true);
+        o.mesh.beam.visible = false;
       }
       // Player.
       const c = r.crash;
@@ -2424,6 +3071,11 @@ WorkGames.registerGame('fast-lane', {
       const buzz = (sr * 0.006 * Math.sin(clock * 53) + sr * 0.004 * Math.sin(clock * 31 + 1)) * rough;
       let fov = 64;
       let near = camera.userData.near;
+      // Under a stilt lorry an outside camera has to keep its head down too.
+      duck += ((stiltOver() ? 1 : 0) - duck) * (1 - Math.exp(-9 * dt || 0));
+      const headroom = (height) => (height > UNDER ? lerp(height, UNDER, duck) : height);
+      // A few cans in, the picture sways.
+      const sway = calm ? 0 : r.drunk * 0.017 * Math.sin(r.time * 1.3) + r.drunk * 0.008 * Math.sin(r.time * 2.9);
       fogLift = 0;
       camera.up.set(0, 1, 0);
       const F = carDir(r.s, r.head, fwd);
@@ -2440,7 +3092,7 @@ WorkGames.registerGame('fast-lane', {
         const { group, body } = art.player;
         fov = cam.fov + sr * cam.widen;
         camera.quaternion.copy(group.quaternion).multiply(body.quaternion);
-        camera.position.set(jx, cam.height + jy + buzz, -cam.ahead).applyQuaternion(camera.quaternion).add(group.position);
+        camera.position.set(jx, headroom(cam.height) + jy + buzz, -cam.ahead).applyQuaternion(camera.quaternion).add(group.position);
         camera.rotateX(cam.tilt * DEG);
       } else if (view === 'bumper') {
         fov = cam.fov + sr * cam.widen;
@@ -2455,7 +3107,7 @@ WorkGames.registerGame('fast-lane', {
         fov = cam.fov + sr * cam.widen;
         // Low and close behind the car, swinging round with its heading a little late.
         const back = cam.back - sr * closer * (cam.back / art.cam.chase.back);
-        const p = at(r.s - back * Math.cos(camHead), camU - back * Math.sin(camHead), cam.height - sr * lower, tmp);
+        const p = at(r.s - back * Math.cos(camHead), camU - back * Math.sin(camHead), headroom(cam.height - sr * lower), tmp);
         camera.position.set(p[0] + jx, p[1] + jy + buzz * 0.5, p[2]);
         const c = at(r.s, r.u, cam.aim, tmp2);
         look.set(c[0] + F[0] * 14, c[1] + F[1] * 14, c[2] + F[2] * 14);
@@ -2503,7 +3155,12 @@ WorkGames.registerGame('fast-lane', {
         look.set(p[0], p[1] + 0.8, p[2]);
         camera.lookAt(look);
       }
+      if (sway && view !== 'top' && view !== 'attract' && view !== 'crash') {
+        camera.rotateZ(sway);
+        camera.rotateY(sway * 0.6);
+      }
       fov += r.fovKick * (view === 'top' ? 0.6 : 4);
+      if (r.boostT > 0 && view !== 'top') fov += 7 * Math.min(1, r.boostT, (BOOST.time - r.boostT) * 4);
       if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== near) {
         camera.fov = fov;
         camera.near = near;
@@ -2518,13 +3175,25 @@ WorkGames.registerGame('fast-lane', {
       speedoBar.style.transform = `scaleX(${clamp(kmh / (map.maxKmh * 1.02), 0, 1).toFixed(3)})`;
       return view;
     }
+    const UNDER = 2.05; // how high a camera may be under a stilt lorry (m)
+    let duck = 0;
+    /** Is a stilt lorry over the camera behind the car, or about to be? */
+    function stiltOver() {
+      const r = run;
+      return traffic.some((t) => {
+        if (!t.def.legs || Math.abs(t.u - camU) > t.hw + 0.6) return false;
+        const lead = Math.max(0, r.speed - t.v) * 0.4 + 2;
+        const ds = t.s - r.s;
+        return ds < t.hl + lead && ds > -t.hl - cams.chase.back - 3;
+      });
+    }
     let fogLift = 0; // how much further off the haze starts, for a camera high above the road
 
     /**
      * The rear-view mirror: render backwards into a small target, then draw it flipped in the frame.
      * Each look makes one of these for its own renderer; the result draws into the given rectangle.
      */
-    function mirror({ renderer, scene, player, keep, before }) {
+    function mirror({ renderer, scene, keep, before }) {
       const target = keep(new THREE.WebGLRenderTarget(512, 128));
       const cam = new THREE.PerspectiveCamera(32, 4, 0.5, 900);
       const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -2540,6 +3209,7 @@ WorkGames.registerGame('fast-lane', {
         const F = carDir(r.s, r.head, fwd);
         cam.lookAt(p[0] - F[0] * 60, p[1] - F[1] * 60 - 0.3, p[2] - F[2] * 60);
         before(cam);
+        const { player } = art;
         const shown = player.group.visible;
         player.group.visible = false;
         renderer.setRenderTarget(target);
@@ -2580,7 +3250,13 @@ WorkGames.registerGame('fast-lane', {
         comboBar.style.transform = `scaleX(${clamp(r.comboT / COMBO_TIME, 0, 1).toFixed(3)})`;
       }
       audio.update(r.speed, state === 'running');
+      audio.blare(state === 'running' && r.horn);
+      showTools();
+      hand.set(pics.pose(view === 'cockpit' && !r.crash ? r : null, clock));
       art.draw(dt, view, v);
+      // Right after drawing: a moment later the picture can no longer be copied.
+      const awake = state === 'running' || state === 'paused' || state === 'crashing';
+      sight.frame({ run: awake ? r : null, picture: art.canvas, interior: art.interior, dt, calm, low: prefs.quality === 'low', inside: view === 'cockpit' });
       let pillTop = 72;
       if (view === 'cockpit') {
         const m = art.mirror;
@@ -2636,7 +3312,7 @@ WorkGames.registerGame('fast-lane', {
       CHUNK, STEP, DASH, ROAD_TEX, EDGE, SEA_Y, GRIP, MAX_CONES, VEH, X,
       DEG, clamp, lerp, mulberry, hash2, noise2,
       at, yawAt, rdx, ry, bridgeS, forkAt, forkO, inFork, inTunnel, floorY,
-      newRenderer, mirror, applyQuality,
+      newRenderer, mirror, applyQuality, RIDES, pics,
       get map() {
         return map;
       },
@@ -2648,6 +3324,18 @@ WorkGames.registerGame('fast-lane', {
       },
       get prefs() {
         return prefs;
+      },
+      /** The numbers of what is being driven. */
+      get ride() {
+        return ride;
+      },
+      /** How bright our headlights are being flashed, 0 to 1. */
+      get flash() {
+        const t = run ? clock - run.flashAt : 9;
+        return t < 0.13 || (t > 0.22 && t < 0.4) ? 1 : 0;
+      },
+      get clock() {
+        return clock;
       },
       get forks() {
         return forks;
@@ -2674,6 +3362,17 @@ WorkGames.registerGame('fast-lane', {
         warp = on;
       },
     };
+    /** Get into something: its size and its numbers, and its picture. */
+    function wearRide(id) {
+      ride = RIDES[id];
+      PW = ride.pw;
+      PL = ride.pl;
+      if (art.ride === id) return;
+      art.setRide(id);
+      app.dataset.ride = id;
+      mirrorEl.before(art.interior);
+      resize();
+    }
     const lookButtons = () => [...overlay.el.querySelectorAll('.kit-seg[aria-label="Look"] .kit-seg__btn')];
     /** Put on a look whose files are loaded. Works at any moment: a run in progress carries on. */
     function wear(id) {
@@ -2692,11 +3391,13 @@ WorkGames.registerGame('fast-lane', {
         if (link && link.sheet) link.sheet.disabled = look !== LOOK_FILES[id];
       }
       app.prepend(art.canvas);
-      mirrorEl.before(art.interior);
+      wearRide(run ? run.ride : prefs.ride);
       if (map) {
         art.setMap(map);
         for (const t of traffic) t.mesh = meshFor(t);
         for (const o of oncoming) o.mesh = meshFor(o);
+        for (const f of flying) f.mesh = meshFor(f);
+        for (const k of pickups) k.mesh = art.pickup(k.kind);
       }
       applyQuality();
       if (run) {
@@ -2820,7 +3521,38 @@ WorkGames.registerGame('fast-lane', {
         },
         forkO: (s) => forkO(forkAt(s), s),
         baseU: (s, u) => baseU(s, u),
-        sizes: { EDGE, PW, PL, FORK_NOSE },
+        get sizes() {
+          return { EDGE, PW, PL, FORK_NOSE };
+        },
+        rides: RIDE_IDS,
+        /** What to drive from the next run on (not saved). */
+        setRide(id) {
+          prefs.ride = id;
+        },
+        bestKey: (id) => bestKey(mapById(id)),
+        act,
+        get pickups() {
+          return pickups;
+        },
+        get flying() {
+          return flying;
+        },
+        /** Put a pickup `ahead` metres in front, `offset` metres to the side of the player. */
+        drop: (kind, ahead, offset = 0) => addPickup(kind, run.s + ahead, baseU(run.s, run.u) + offset),
+        /** Add a vehicle that drives like any other. */
+        join: (type, lane, ahead, kmh) => addTraffic(type, lane, run.s + ahead, ms(kmh)),
+        /** Stop new traffic from turning up, for a test that wants the road to itself. */
+        empty() {
+          map = { ...map, density: 0 };
+          this.clearTraffic();
+        },
+        /** What the player sees of a drink or a smoke: blur, double vision, haze. */
+        get sight() {
+          return sight.now;
+        },
+        get wander() {
+          return wander();
+        },
         /** Lay out forks, tunnels and roadworks up to s without driving there. */
         zonesUpTo: (s) => zonesUpTo(s),
         cleanCustom: (raw) => cleanCustom(raw),
