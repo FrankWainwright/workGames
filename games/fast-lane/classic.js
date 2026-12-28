@@ -66,12 +66,51 @@
     let radioText = 'FM';
     let dialMax = 400;
     let onBike = false;
+    let inside = 'street';
+    // The interior is drawn on a sheet of 1600 × 900 that stands on the bottom of the window, `scale` pixels to a
+    // unit. A window narrower than 16:9 cuts the sides off it. In a wider one the pillars stand further apart
+    // (`side`), and in a very tall one the roof is higher up (`rise`); the dash and the wheel stay as they are.
+    const sheet = { scale: 1, side: 0, rise: 0, left: 0 };
+    function laySheet() {
+      sheet.scale = Math.min(H / 900, W / 700);
+      const wide = W / sheet.scale;
+      sheet.side = Math.max(0, wide / 2 - 800);
+      sheet.rise = Math.max(0, H / sheet.scale - 900);
+      sheet.left = 800 - wide / 2;
+      furnish(inside);
+    }
+    /** Show what the radio is on. */
+    function tune() {
+      radioText = G.radio;
+      if (radioEl) radioEl.textContent = radioText;
+    }
+    // Where the vents are on the sheet, and where they blow.
+    const VENTS = [[190, 652, 130, 38], [1290, 664, 110, 36]];
+    const aim = VENTS.map(() => ({ x: 0, y: 0, shut: false }));
+    let ventAt = [0, 0]; // how far a wide or a narrow window moves each of them
+    function vent(i, { x = 0, y = 0, shut = false } = {}) {
+      if (!aim[i]) return;
+      aim[i] = { x, y, shut };
+      const g = cockpit.querySelector(`[data-vent="${i}"]`);
+      if (!g) return;
+      const [left, top, w, hh] = VENTS[i];
+      const mid = top + hh / 2;
+      const slats = shut ? [-12, -6, 0, 6, 12] : [-6 + y * 5, 6 + y * 5];
+      g.innerHTML = `<path d="${slats.map((q) => `M${left + ventAt[i] + 10} ${mid + q}h${w - 20}`).join('')}"/><rect x="${left + ventAt[i] + w / 2 - 4 + x * (w / 2 - 16)}" y="${mid - 7 + y * 7}" width="8" height="14" rx="3" fill="#2c3036" stroke="none"/>`;
+    }
+    /** From a place on the sheet to CSS pixels. */
+    const onSheet = (x, y, w, hh) => ({ x: (x - sheet.left) * sheet.scale, y: H - (900 - y) * sheet.scale, w: w * sheet.scale, h: hh * sheet.scale });
+    const svgOpen = () => `<svg viewBox="${sheet.left.toFixed(1)} ${(-sheet.rise).toFixed(1)} ${(W / sheet.scale).toFixed(1)} ${(900 + sheet.rise).toFixed(1)}" preserveAspectRatio="none">`;
+    /** How far the bike's mirror has to move in to be on screen. */
+    const mirrorIn = () => Math.min(0, W / sheet.scale + sheet.left - 8 - 1390);
     function furnish(id) {
+      inside = id;
       onBike = id === 'bike';
       cockpit.innerHTML = onBike ? bikeSvg() : cockpitSvg(id);
       [wheelEl, needleEl, dialLabels, digEl, radioEl] = ['wheel', 'needle', 'dial-labels', 'dig', 'radio'].map((c) => cockpit.querySelector(`.fl-${c}`));
       if (radioEl) radioEl.textContent = radioText;
       labelDial();
+      aim.forEach((to, i) => vent(i, to));
     }
     /** The dial reads to 400 km/h, or further on a faster custom road. */
     function setDial(maxKmh) {
@@ -109,18 +148,20 @@
     }
     /** What the rider of the motorbike sees: the edge of a visor, a screen, the clocks and the bars. */
     function bikeSvg() {
+      const { side: l, rise: u } = sheet;
+      const q = mirrorIn();
       const glove = `<path d="M1060 806L1196 794L1200 820L1062 832Z" fill="#24272c"/><path d="M1190 762C1240 742 1330 752 1336 800C1338 846 1290 862 1236 856C1186 850 1168 782 1190 762Z" fill="#1b1a19" stroke="#34312e" stroke-width="3"/><path d="M1300 846L1440 940H1320L1262 856Z" fill="url(#flSleeve)"/><path d="M1206 772q18 -8 36 0M1212 792q18 -8 36 0M1218 812q18 -8 36 0" stroke="#3a3632" stroke-width="3" fill="none"/>`;
       return `
-      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      ${svgOpen()}
         <defs>
           <radialGradient id="flDial" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#16232d"/><stop offset="1" stop-color="#04070a"/></radialGradient>
           <linearGradient id="flSleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4a63"/><stop offset="1" stop-color="#1d2533"/></linearGradient>
           <linearGradient id="flTank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8bd2c"/><stop offset="1" stop-color="#9c7a10"/></linearGradient>
         </defs>
-        <path d="M0 0H1600V900H1560C1590 620 1570 250 1480 120C1200 40 400 40 120 120C30 250 10 620 40 900H0Z" fill="#101114"/>
+        <path d="M${-l} ${-u}H${1600 + l}V900H${1560 + l}C${1590 + l} 620 ${1570 + l} ${250 - u} ${1480 + l} ${120 - u}C${1200 + l} ${40 - u} ${400 - l} ${40 - u} ${120 - l} ${120 - u}C${30 - l} ${250 - u} ${10 - l} 620 ${40 - l} 900H${-l}Z" fill="#101114"/>
         <path d="M520 690C560 560 680 520 800 516C920 520 1040 560 1080 690Z" fill="#dfeef5" opacity=".16"/>
         <path d="M520 690C560 560 680 520 800 516C920 520 1040 560 1080 690" fill="none" stroke="#1b1d22" stroke-width="5"/>
-        <path d="M1130 742L1240 612L1262 622L1168 752Z" fill="#16181c"/>
+        <path d="M${1130 + q} 742L${1240 + q} 612L${1262 + q} 622L${1168 + q} 752Z" fill="#16181c"/>
         <path d="M436 900L520 716C560 676 640 664 800 662C960 664 1040 676 1080 716L1164 900Z" fill="url(#flTank)"/>
         <path d="M640 690Q800 660 960 690L990 830Q800 852 610 830Z" fill="#0a0b0e" stroke="#25282e" stroke-width="3"/>
         ${dialSvg()}
@@ -138,9 +179,16 @@
     };
     function cockpitSvg(id) {
       // Right-hand drive: the camera sits in the right seat, so the near A-pillar is the thick one.
+      const { side: l, rise: u } = sheet;
+      // The vents and the radio move in from the edge of a narrow window, as far as the wheel lets them.
+      const inL = Math.min(34, Math.max(0, sheet.left + 24 - 190));
+      const inR = Math.max(-60, Math.min(0, 1576 - sheet.left - 1400));
+      const outL = -l * 0.5;
+      const outR = l * 0.5;
+      ventAt = [inL + outL, inR + outR];
       const band = { muscle: '#2a46b0', micro: '#2f9c84' }[id];
       return `
-      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      ${svgOpen()}
         <defs>
           <linearGradient id="flDash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2f36"/><stop offset=".3" stop-color="#1b1d22"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>
           <linearGradient id="flPilL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0c0d10"/><stop offset="1" stop-color="#24272d"/></linearGradient>
@@ -149,21 +197,23 @@
           <linearGradient id="flSleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4a63"/><stop offset="1" stop-color="#1d2533"/></linearGradient>
         </defs>
         ${BONNETS[id] || ''}
-        <path d="M0 0H1600V40Q800 64 0 40Z" fill="#131417"/>
-        <path d="M790 40h20v26h-20z" fill="#0d0e10"/>
-        <path d="M0 40L92 44L352 606L246 636L0 636Z" fill="url(#flPilL)"/>
-        <path d="M1600 40L1452 46L1342 602L1462 648L1600 648Z" fill="url(#flPilR)"/>
-        <path d="M0 626C300 598 520 586 800 588C1080 590 1300 602 1600 640V900H0Z" fill="url(#flDash)"/>
-        <path d="M0 626C300 598 520 586 800 588C1080 590 1300 602 1600 640" fill="none" stroke="#3b3f47" stroke-width="3"/>
+        <path d="M${-l} ${-u}H${1600 + l}V${40 - u}Q800 ${64 - u} ${-l} ${40 - u}Z" fill="#131417"/>
+        <path d="M790 ${40 - u}h20v26h-20z" fill="#0d0e10"/>
+        <path d="M${-l} ${40 - u}L${92 - l} ${44 - u}L${352 - l} 606L${246 - l} 640L${-l} 640Z" fill="url(#flPilL)"/>
+        <path d="M${1600 + l} ${40 - u}L${1452 + l} ${46 - u}L${1342 + l} 602L${1462 + l} 648L${1600 + l} 648Z" fill="url(#flPilR)"/>
+        <path d="M${-l} 626C${300 - l} 598 520 586 800 588C1080 590 ${1300 + l} 602 ${1600 + l} 640V900H${-l}Z" fill="url(#flDash)"/>
+        <path d="M${-l} 626C${300 - l} 598 520 586 800 588C1080 590 ${1300 + l} 602 ${1600 + l} 640" fill="none" stroke="#3b3f47" stroke-width="3"/>
         <path d="M640 640Q800 606 960 640L948 690Q800 664 652 690Z" fill="#0a0b0e"/>
-        ${band ? `<path d="M0 706C300 682 480 676 600 674L592 698C480 700 300 706 0 730ZM1600 720C1300 688 1120 678 1000 676L1008 700C1120 702 1300 712 1600 744Z" fill="${band}"/>` : ''}
+        ${band ? `<path d="M${-l} 706C${300 - l} 682 480 676 600 674L592 698C480 700 ${300 - l} 706 ${-l} 730ZM${1600 + l} 720C${1300 + l} 688 1120 678 1000 676L1008 700C1120 702 ${1300 + l} 712 ${1600 + l} 744Z" fill="${band}"/>` : ''}
         <g fill="#0d0e11" stroke="#25282e" stroke-width="2">
-          <rect x="190" y="652" width="130" height="38" rx="9"/>
-          <rect x="1290" y="664" width="110" height="36" rx="9"/>
+          <rect x="${190 + inL + outL}" y="652" width="130" height="38" rx="9"/>
+          <rect x="${1290 + inR + outR}" y="664" width="110" height="36" rx="9"/>
         </g>
-        <g stroke="#1d2025" stroke-width="3"><path d="M200 664H310M200 676H310M1300 676H1390M1300 688H1390"/></g>
-        <rect x="222" y="746" width="210" height="58" rx="7" fill="#07090b" stroke="#2c3036" stroke-width="2"/>
-        <text class="fl-radio" x="327" y="783" text-anchor="middle">FM</text>
+        <g stroke="#1d2025" stroke-width="3"><g data-vent="0"/><g data-vent="1"/></g>
+        <g${sheet.left > 250 || sheet.scale < 0.55 ? ' display="none"' : ''}>
+          <rect x="${222 + inL}" y="746" width="210" height="58" rx="7" fill="#07090b" stroke="#2c3036" stroke-width="2"/>
+          <text class="fl-radio" x="${327 + inL}" y="783" text-anchor="middle">FM</text>
+        </g>
         ${dialSvg()}
         <g class="fl-wheel">
           <path d="M392 920L470 812L560 830L520 920Z" fill="url(#flSleeve)"/>
@@ -1719,8 +1769,7 @@
       sun.color.setHex(L.sun);
       sun.position.set(L.sunDir[0], L.sunDir[1], L.sunDir[2]);
       sun.target.position.set(0, 0, 0);
-      radioText = m.radio;
-      if (radioEl) radioEl.textContent = radioText;
+      tune();
       setDial(m.maxKmh);
       // Road texture: asphalt, lane lines, and an emissive copy of the lines for night driving.
       const drawRoad = (lines) => (g, w, hgt) => {
@@ -2068,14 +2117,12 @@
     let H = 1;
     /** The mirror's place in the interior drawing, which covers the screen from the bottom up. */
     function mirrorRect() {
-      const scale = Math.max(W / 1600, H / 900);
-      const ox = (W - 1600 * scale) / 2;
-      const oy = H - 900 * scale;
-      // The bike's is out on the right-hand bar, kept on screen when the window is narrow.
-      if (onBike) return { x: Math.min(ox + 1130 * scale, W - 268 * scale), y: oy + 548 * scale, w: 260 * scale, h: 68 * scale };
-      const w = 320 * scale;
-      const hh = 78 * scale;
-      return { x: ox + 640 * scale, y: Math.max(8, oy + 66 * scale), w, h: hh };
+      // The bike's is out on the right-hand bar.
+      if (onBike) return onSheet(1130 + mirrorIn(), 548, 260, 68);
+      const glass = onSheet(640, 66 - sheet.rise, 320, 78);
+      // On a phone held upright the score reaches as far as this: hang it lower.
+      if (glass.x + glass.w > W - 340) glass.y = Math.max(glass.y, 66);
+      return glass;
     }
     // ---------------------------------------------------------------- speed blur
     // On High graphics the scene renders into a target, then one full-screen pass smears it
@@ -2262,12 +2309,31 @@
         W = w;
         H = hgt;
         renderer.setSize(W, H, false);
+        laySheet();
       },
       /** Where the mirror glass is, and the gap to leave under it for the warnings. */
       get mirror() {
         return mirrorRect();
       },
       mirrorGap: 10,
+      // There is no ink here, so nothing to make heavier.
+      setLines: null,
+      tune,
+      /** What can be worked with the mouse. No dice in this one. */
+      get handles() {
+        if (onBike) return [{ id: 'horn', ...onSheet(270, 770, 120, 80) }];
+        return [
+          ...VENTS.map(([x, y, w, hh], i) => ({ id: `vent-${i}`, ...onSheet(x + ventAt[i], y, w, hh) })),
+          ...(radioEl.closest('[display]') ? [] : [{ id: 'radio', ...onSheet(222 + Math.min(34, Math.max(0, sheet.left - 166)), 746, 210, 58) }]),
+          { id: 'horn', ...onSheet(720, 865, 160, 35) },
+        ];
+      },
+      dice: null,
+      vent,
+      /** How much of the window the dash takes up at the bottom. */
+      get dashHigh() {
+        return Math.round((onBike ? 384 : 312) * sheet.scale);
+      },
       /** How far under the road the flat floor lies, if this road has one. */
       get floor() {
         return sea && sea.userData.follow != null ? sea.userData.follow : null;

@@ -43,12 +43,16 @@ WorkGames.registerGame('fast-lane', {
     const LOOK_IDS = Object.keys(LOOK_FILES);
     if (!LOOK_IDS.includes(prefs.look)) prefs.look = 'comic';
     // ink.js is needed for either look: the road maker keeps a custom road's art style.
-    await Promise.all(['_shared/vendor/three.min.js', '_shared/ink.js', '_shared/toon-scenery.js', 'fast-lane/rides.js', 'fast-lane/extras.js'].map((f) => kit.script(`games/${f}`)));
+    await Promise.all(['_shared/vendor/three.min.js', '_shared/ink.js', '_shared/toon-scenery.js', 'fast-lane/rides.js', 'fast-lane/keys.js', 'fast-lane/radio.js', 'fast-lane/extras.js'].map((f) => kit.script(`games/${f}`)));
     await LOOK_FILES[prefs.look].load();
     if (signal.aborted) return null;
     const { LOOKS, SCENES } = WorkGames.ink;
     const { RIDES, PICKUPS, PICKUP_GAP, BOOST, HABITS } = WorkGames.fastLaneRides;
     const pics = WorkGames.fastLaneExtras;
+    const KEYS = WorkGames.fastLaneKeys;
+    const RADIO = WorkGames.fastLaneRadio;
+    prefs.keys = KEYS.read(prefs.keys);
+    prefs.keyNames = { ...prefs.keyNames }; // what is printed on the player's own keyboard, where it is known
     const RIDE_IDS = Object.keys(RIDES);
     if (!RIDES[prefs.ride]) prefs.ride = 'street';
     const THREE = window.THREE;
@@ -582,14 +586,14 @@ WorkGames.registerGame('fast-lane', {
     const bannerEl = h('div', { class: 'fl-banner' });
     const brakeEl = h('div', { class: 'fl-brake' }, 'Braking');
     const rearEl = h('div', { class: 'fl-rear', role: 'status' }, 'Traffic closing behind');
-    const helpEl = h('div', { class: 'fl-help' }, '← → steer · ↓ or Space brake · C camera · M sound · Esc pause');
+    const helpEl = h('div', { class: 'fl-help' }); // filled in by readKeys, like the keys on the buttons
     // What you can do besides steer, at the bottom left: each with its key, and a button for a finger or
     // the mouse. Behind them, what is running.
-    const TOOL_KEYS = { nitro: ['↑', 'A'], flash: ['F', 'RB'], horn: ['H', 'LB'], smoke: ['Q', 'X'], drink: ['E', 'R3'] }; // on the keyboard, on a controller
+    const TOOL_KEYS = { nitro: ['boost', 'A'], flash: ['flash', 'RB'], horn: ['horn', 'LB'], smoke: ['smoke', 'X'], drink: ['drink', 'R3'] }; // what it does, and the button for it on a controller
     const tools = {};
     const tool = (id, label, on, off) => {
       const btn = h('button', { type: 'button', class: 'fl-tool', tabindex: -1, 'data-tool': id, 'aria-label': label });
-      btn.innerHTML = `<kbd>${TOOL_KEYS[id][0]}</kbd>${pics.icon(id)}<i></i>`;
+      btn.innerHTML = `<kbd></kbd>${pics.icon(id)}<i></i>`;
       // Steering listens for the same touch, and a button that takes the focus would swallow Space.
       btn.addEventListener('pointerdown', (event) => (event.preventDefault(), event.stopPropagation(), on()), { signal });
       if (off) for (const type of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(type, off, { signal });
@@ -611,7 +615,8 @@ WorkGames.registerGame('fast-lane', {
       badge('armour', 'Armour'),
       badge('double', 'Double points'),
     );
-    const app = h('div', { class: 'fl' }, sight.back, vignette, mirrorEl, sight.front, hand.el, speedo, comboEl, popsEl, bannerEl, brakeEl, rearEl, toolsEl, helpEl, flashEl);
+    const reachEl = h('div', { class: 'fl-reach', 'aria-hidden': 'true' }); // the things in the car that the mouse can work
+    const app = h('div', { class: 'fl' }, sight.back, vignette, mirrorEl, sight.front, hand.el, speedo, comboEl, popsEl, bannerEl, brakeEl, rearEl, reachEl, toolsEl, helpEl, flashEl);
     root.append(app);
     const hud = kit.hud(root, [
       { id: 'score', label: 'Score', value: '0' },
@@ -1451,16 +1456,53 @@ WorkGames.registerGame('fast-lane', {
     window.addEventListener('pointerup', release, { signal });
     window.addEventListener('pointercancel', release, { signal });
 
+    // Which key does what is in prefs.keys, and the player can change it (keys.js). A controller has codes of its
+    // own that no keyboard has, so its buttons work whatever becomes of the keys.
+    const PAD = Object.fromEntries(Object.keys(KEYS.ACTIONS).map((action) => [action, `Pad:${action}`]));
+    let codes = {}; // action → the codes that ask for it
+    let actionOf = {}; // and the other way round
+    const touching = window.matchMedia('(hover: none) and (pointer: coarse)');
+    const firstKey = (action) => prefs.keys[action].find(Boolean);
+    function readKeys() {
+      codes = Object.fromEntries(Object.keys(PAD).map((action) => [action, [...prefs.keys[action].filter(Boolean), PAD[action]]]));
+      actionOf = Object.fromEntries(Object.entries(codes).flatMap(([action, list]) => list.map((code) => [code, action])));
+      labelTools();
+      // The first key of each, and for the brake the last one too, which starts out as Space.
+      const say = (...list) => [...new Set(list)].map((code) => KEYS.name(code, prefs.keyNames));
+      const part = (keys, what) => (keys.length ? [`${keys.join(what === 'brake' ? ' or ' : ' ')} ${what}`] : []);
+      const one = (action) => prefs.keys[action].filter(Boolean).slice(0, 1);
+      const brake = prefs.keys.brake.filter(Boolean);
+      helpEl.textContent = touching.matches
+        ? 'Hold left or right to steer, both to brake'
+        : [
+            ...part(say(...one('left'), ...one('right')), 'steer'),
+            ...part(say(...brake.slice(0, 1), ...brake.slice(-1)), 'brake'),
+            ...part(say(...one('camera')), 'camera'),
+            ...part(say(...one('sound')), 'sound'),
+            'Esc pause',
+          ].join(' · ');
+    }
+    function labelTools() {
+      for (const [id, [action, button]] of Object.entries(TOOL_KEYS)) {
+        const code = firstKey(action);
+        tools[id].querySelector('kbd').textContent = padNames ? button : code ? KEYS.short(code, prefs.keyNames) : '';
+      }
+    }
+
     const keys = kit.keyboard(signal, (event) => {
-      if (event.repeat) return;
       const k = event.code;
-      if (k === 'Escape' || k === 'KeyP') {
-        if (camMenu) camMenu.close();
+      const action = actionOf[k];
+      // Some keys that may be picked mean something to the browser: Tab, or the quick search on / in Firefox.
+      if (action && !overlay.visible) event.preventDefault();
+      if (event.repeat) return;
+      if (k === 'Escape' || action === 'pause') {
+        const page = camMenu || keyMenu;
+        if (page) page.close();
         else if (state === 'running') pause();
         else if (state === 'paused') resume();
         return;
       }
-      if (k === 'KeyM') {
+      if (action === 'sound') {
         prefs.sound = prefs.sound === 'on' ? 'off' : 'on';
         storage.set('prefs', prefs);
         audio.set(prefs.sound === 'on' && state === 'running');
@@ -1468,14 +1510,126 @@ WorkGames.registerGame('fast-lane', {
         return;
       }
       if (overlay.visible) return;
-      if (k === 'KeyC') {
+      if (action === 'camera') {
         prefs.view = VIEWS[(VIEWS.indexOf(prefs.view) + 1) % VIEWS.length];
         storage.set('prefs', prefs);
         toast(`Camera: ${VIEW_NAMES[prefs.view]}`);
-      } else if (ACTION_KEYS[k]) act(ACTION_KEYS[k]);
+      } else if (action === 'radio') {
+        if (ride.twoHands) return toast('No radio on a motorbike');
+        tuneRadio(1);
+        if (prefs.sound === 'on') toast(station() || 'Radio off');
+      } else act(action);
     });
-    // The horn is not here: it sounds for as long as H is held.
-    const ACTION_KEYS = { ArrowUp: 'boost', KeyW: 'boost', KeyF: 'flash', KeyQ: 'smoke', KeyE: 'drink' };
+    // ---------------------------------------------------------------- hands on the dash
+    // With the mouse, in the cockpit: swing the dice, aim or shut the vents, change the station, press the horn. A
+    // finger goes on steering there, because holding a side of the screen is how a touch screen steers. Only for show:
+    // nothing here touches the rules.
+    /** The station that is on: the road's own until another is picked, or '' for off. */
+    const station = () => prefs.station ?? map.radio;
+    function tuneRadio(by) {
+      const to = RADIO.next(station(), by);
+      if (to === map.radio) delete prefs.station;
+      else prefs.station = to;
+      storage.set('prefs', prefs);
+      art.tune();
+      audio.click();
+      // Turning a silent radio looks broken, so say why.
+      if (prefs.sound !== 'on') toast(`${station() || 'Radio off'} · Sound is off${firstKey('sound') ? ` (${KEYS.name(firstKey('sound'), prefs.keyNames)})` : ''}`);
+    }
+    const ventAt = (i) => (prefs.vents && prefs.vents[i]) || { x: 0, y: 0, shut: false };
+    function aimVent(i, to) {
+      prefs.vents = { ...prefs.vents, [i]: to };
+      art.vent(i, to);
+    }
+    const REACH = {
+      radio: {
+        title: 'Radio: click its right or left side, or turn the wheel, for another station',
+        press: (event, box) => tuneRadio(event.clientX - box.left > box.width / 2 ? 1 : -1),
+      },
+      horn: { title: 'Horn', press: () => (touch.horn = true), release: () => (touch.horn = false) },
+      vent: {
+        title: 'Vent: drag to aim it, click to shut or open it',
+        drag(event, box, i) {
+          const side = (at, from, size) => +clamp(((at - from) / size) * 2 - 1, -1, 1).toFixed(2);
+          aimVent(i, { x: side(event.clientX, box.left, box.width), y: side(event.clientY, box.top, box.height), shut: false });
+        },
+        release(moved, i) {
+          if (!moved) aimVent(i, { ...ventAt(i), shut: !ventAt(i).shut });
+          storage.set('prefs', prefs);
+          audio.click();
+        },
+      },
+      dice: {
+        title: 'Dice: grab them and let go, or give them a flick',
+        drag(event, box) {
+          const deg = Math.atan2(box.left + box.width / 2 - event.clientX, Math.max(4, event.clientY - box.top)) / DEG;
+          const now = performance.now();
+          const last = this.last;
+          // How fast they are going is a mean over the last few moves, or the last pixel would decide.
+          const speed = last ? last.speed * 0.6 + ((deg - last.deg) / Math.max(4, now - last.at)) * 400 : 0;
+          this.last = { deg, at: now, speed };
+          art.dice.hold(deg);
+        },
+        release(moved) {
+          const { last } = this;
+          this.last = null;
+          // Held still before letting go, they only drop. A click without a drag is a flick away from the finger.
+          if (moved) art.dice.drop(last && performance.now() - last.at < 80 ? last.speed : 0);
+          else {
+            art.dice.hold(art.dice.angle);
+            art.dice.drop(this.side * 420);
+          }
+        },
+        press(event, box) {
+          this.last = null;
+          this.side = event.clientX < box.left + box.width / 2 ? -1 : 1;
+        },
+      },
+    };
+    function layReach() {
+      reachEl.replaceChildren(
+        ...art.handles.map(({ id, x, y, w, h: high }) => {
+          const [kind, i] = id.split('-');
+          const what = REACH[kind];
+          const el = h('div', { class: 'fl-hold', 'data-reach': id, title: what.title });
+          el.style.cssText = `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${w.toFixed(1)}px;height:${high.toFixed(1)}px`;
+          let from = null; // where the button went down, until it comes up again
+          let moved = false;
+          el.addEventListener('pointerdown', (event) => {
+            if (event.pointerType === 'touch' || event.button !== 0 || state !== 'running') return;
+            event.preventDefault();
+            event.stopPropagation(); // or it would steer
+            el.setPointerCapture(event.pointerId);
+            from = [event.clientX, event.clientY];
+            moved = false;
+            if (what.press) what.press(event, el.getBoundingClientRect());
+          });
+          el.addEventListener('pointermove', (event) => {
+            if (!from || !what.drag) return;
+            moved = moved || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 4;
+            if (moved) what.drag(event, el.getBoundingClientRect(), i);
+          });
+          const up = () => {
+            if (!from) return;
+            from = null;
+            if (what.release) what.release(moved, i);
+          };
+          el.addEventListener('pointerup', up);
+          el.addEventListener('pointercancel', up);
+          el.addEventListener('lostpointercapture', up);
+          if (kind === 'radio') {
+            el.addEventListener('wheel', (event) => {
+              event.preventDefault();
+              if (state === 'running') tuneRadio(event.deltaY > 0 ? 1 : -1);
+            }, { passive: false });
+          }
+          return el;
+        }),
+      );
+      for (const i of Object.keys(prefs.vents || {})) art.vent(i, ventAt(i));
+    }
+
+    /** What is done once per press. The horn is not here: it sounds for as long as its key is held. */
     function act(what) {
       if (state !== 'running') return;
       if (what === 'boost') boost();
@@ -1483,7 +1637,7 @@ WorkGames.registerGame('fast-lane', {
       else if (what === 'smoke') smoke();
       else if (what === 'drink') drink();
     }
-    const pad = kit.pad(signal, { stick: 'none', a: 'ArrowUp', rt: 'ArrowUp', b: 'Space', x: 'KeyQ', y: 'KeyC', lb: 'KeyH', rb: 'KeyF', rs: 'KeyE', back: 'KeyM' });
+    const pad = kit.pad(signal, { stick: 'none', a: PAD.boost, rt: PAD.boost, b: PAD.brake, x: PAD.smoke, y: PAD.camera, lb: PAD.horn, rb: PAD.flash, rs: PAD.drink, back: PAD.sound });
     kit.onHide(signal, () => state === 'running' && pause());
 
     // ================================================================ simulation
@@ -1519,10 +1673,10 @@ WorkGames.registerGame('fast-lane', {
         input = autoSteerInput();
         brake = r.autoBrake;
       } else {
-        if (keys.isDown('ArrowLeft', 'KeyA')) input -= 1;
-        if (keys.isDown('ArrowRight', 'KeyD')) input += 1;
+        if (keys.isDown(...codes.left)) input -= 1;
+        if (keys.isDown(...codes.right)) input += 1;
         input = clamp(input + touch.steer + pad.x, -1, 1);
-        brake = keys.isDown('ArrowDown', 'KeyS', 'Space') || touch.brake || pad.lt > 0.3;
+        brake = keys.isDown(...codes.brake) || touch.brake || pad.lt > 0.3;
       }
       r.brake = brake;
       stepExtras(dt);
@@ -1919,7 +2073,7 @@ WorkGames.registerGame('fast-lane', {
           said = 'Double points!';
         } else if (r[k.kind] < def.most) {
           r[k.kind]++;
-          said = k.kind === 'nitro' ? `Nitro! Press ${TOOL_KEYS.nitro[pad.on ? 1 : 0]}` : 'Armour on!';
+          said = k.kind === 'nitro' ? nitroSays() : 'Armour on!';
         } else said = `${def.name} +${award(def.spare)}`;
         pop(said, 'good');
         audio.pickup(k.kind);
@@ -2034,7 +2188,7 @@ WorkGames.registerGame('fast-lane', {
       const r = run;
       r.boostT = Math.max(0, r.boostT - dt);
       r.doubleT = Math.max(0, r.doubleT - dt);
-      r.horn = !r.auto && (keys.isDown('KeyH') || touch.horn);
+      r.horn = !r.auto && (keys.isDown(...codes.horn) || touch.horn);
       if (!r.horn) r.honkT = 0;
       else if ((r.honkT -= dt) <= 0) {
         r.honkT = 0.25;
@@ -2263,6 +2417,7 @@ WorkGames.registerGame('fast-lane', {
       let windGain;
       let windFilter;
       let noise;
+      let radio;
       let enabled = false;
       function init() {
         if (ac) return true;
@@ -2301,6 +2456,8 @@ WorkGames.registerGame('fast-lane', {
         windGain.gain.value = 0;
         wind.connect(windFilter).connect(windGain).connect(master);
         wind.start();
+        radio = RADIO.player(ac, master, noise);
+        radio.tune(ride.twoHands ? '' : station());
         return true;
       }
       let blaring = null;
@@ -2359,6 +2516,15 @@ WorkGames.registerGame('fast-lane', {
           const w = clamp(kmh / 360, 0, 1);
           windGain.gain.setTargetAtTime(running ? 0.03 + w * w * 0.22 : 0, t, 0.2);
           windFilter.frequency.setTargetAtTime(500 + w * 1600, t, 0.2);
+          radio.tune(ride.twoHands ? '' : station()); // there is none on the motorbike
+          if (running) radio.update();
+        },
+        get station() {
+          return radio ? radio.station : '';
+        },
+        /** A knob or a flap. */
+        click() {
+          burst(0.03, 'highpass', 2600, 1800, 0.2);
         },
         whoosh(q) {
           burst(0.38, 'bandpass', 2600, 380, 0.25 + q * 0.35);
@@ -2487,11 +2653,15 @@ WorkGames.registerGame('fast-lane', {
       el.lastChild.textContent = text;
     }
     let padNames = false; // are the buttons marked for a controller?
+    function nitroSays() {
+      const key = pad.on ? TOOL_KEYS.nitro[1] : firstKey('boost') && KEYS.name(firstKey('boost'), prefs.keyNames);
+      return key && (pad.on || !touching.matches) ? `Nitro! Press ${key}` : 'Nitro!';
+    }
     function showTools() {
       const r = run;
       if (padNames !== !!pad.on) {
         padNames = !!pad.on;
-        for (const [id, names] of Object.entries(TOOL_KEYS)) tools[id].querySelector('kbd').textContent = names[padNames ? 1 : 0];
+        labelTools();
       }
       const helmet = !!ride.twoHands;
       setTool('nitro', { on: r.boostT > 0, off: !r.nitro && r.boostT <= 0, text: r.nitro ? `×${r.nitro}` : '', left: r.boostT / BOOST.time });
@@ -2776,6 +2946,7 @@ WorkGames.registerGame('fast-lane', {
         buttons: [
           { label: 'Drive', primary: true, onClick: (values) => start(values) },
           { label: `Camera: ${VIEW_NAMES[prefs.view]}`, onClick: (values) => (keepOptions(values), showCameras(showStart)) },
+          { label: 'Keys', onClick: (values) => (keepOptions(values), showKeys(showStart)) },
           { label: 'Menu', onClick: exit },
         ],
       });
@@ -2796,6 +2967,14 @@ WorkGames.registerGame('fast-lane', {
     // A panel at the side, with the road in full view beside it through the camera being changed. From
     // the start screen the demo car keeps driving behind it; from the pause screen it is your own run,
     // stopped where it was.
+    // The comic look's own two sliders are on the same page, because there you can see what they do: how heavy the ink is,
+    // and how many speed lines there are. 100 is what each road's style asks for.
+    // With the ink any heavier than its most, far traffic is nothing but ink.
+    const LINES = [['ink', 'Ink lines', 150, 'How heavy the outlines are. 0 draws none'], ['streaks', 'Speed lines', 200, 'The streaks that fly past at speed. 0 draws none']];
+    const lineAt = (id) => clamp(Number.isFinite(prefs.lines && prefs.lines[id]) ? prefs.lines[id] : 100, 0, LINES.find(([l]) => l === id)[2]);
+    function drawLines() {
+      if (art.setLines) art.setLines({ ink: lineAt('ink') / 100, speed: lineAt('streaks') / 100 });
+    }
     let camMenu = null; // { back, fast }: open when set. `fast` shows the view as at top speed
     function showCameras(back) {
       camMenu = { back, fast: false };
@@ -2858,7 +3037,20 @@ WorkGames.registerGame('fast-lane', {
           }),
         );
       }
-      const content = h('div', { class: 'fl-cams' }, h('div', { class: 'kit-seg', role: 'radiogroup', 'aria-label': 'Camera' }, tabs), sliders, h('div', { class: 'fl-cam-foot' }, reset, note));
+      const lines = LINES.map(([id, label, most, hint]) => {
+        const show = () => (range.value = num.value = lineAt(id));
+        const set = (value) => {
+          if (Number.isFinite(value)) prefs.lines = { ...prefs.lines, [id]: clamp(Math.round(value), 0, most) };
+          drawLines();
+          changed(id === 'streaks'); // those only show at speed
+          show();
+        };
+        const range = h('input', { type: 'range', min: 0, max: most, step: 5, 'aria-label': label, oninput: () => set(+range.value) });
+        const num = h('input', { type: 'number', min: 0, max: most, step: 5, 'aria-label': `${label} value`, onchange: () => set(num.value === '' ? NaN : +num.value) });
+        show();
+        return h('label', { class: 'fl-ed-row', 'data-field': id, title: `${hint}, 100 is as each road was drawn` }, h('span', {}, label), num, range);
+      });
+      const content = h('div', { class: 'fl-cams' }, h('div', { class: 'kit-seg', role: 'radiogroup', 'aria-label': 'Camera' }, tabs), sliders, h('div', { class: 'fl-cam-foot' }, reset, note), art.setLines && h('div', { class: 'fl-cam-rows fl-cam-lines' }, lines));
       // The keyboard helper leaves form fields alone, so Esc has to be caught here as well.
       content.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
@@ -2868,11 +3060,113 @@ WorkGames.registerGame('fast-lane', {
       camMenu.close = close;
       changed(false);
       fill();
-      overlay.show({ title: 'Camera', content, buttons: [{ label: 'Done', primary: true, onClick: close }] });
+      overlay.show({ title: art.setLines ? 'Camera and lines' : 'Camera', content, buttons: [{ label: 'Done', primary: true, onClick: close }] });
     }
 
+    // ---------------------------------------------------------------- keys menu
+    // Every action with its keys as buttons: press one, then the key it should have. What the keys may be, and who
+    // gets the old one, is in keys.js.
+    let keyMenu = null; // { close, tell, wait }: open when set. `wait` is the slot that waits for a key: { action, slot }
+    const KEYS_HOW = 'Pick a key to change it, then press the new one.';
+    function showKeys(back) {
+      const slots = [];
+      const note = h('p', { class: 'fl-key-note', role: 'status' });
+      const nameOf = (code) => KEYS.name(code, prefs.keyNames);
+      const tell = (message) => {
+        note.textContent = message;
+        for (const { action, slot, el } of slots) {
+          const list = prefs.keys[action];
+          const waits = !!keyMenu.wait && keyMenu.wait.el === el;
+          el.textContent = waits ? 'Press…' : list[slot] ? nameOf(list[slot]) : '–';
+          el.classList.toggle('is-waiting', waits);
+          el.classList.toggle('is-missing', !waits && !list.some(Boolean) && !KEYS.ACTIONS[action].fixed);
+          el.setAttribute('aria-label', `${KEYS.ACTIONS[action].name}, key ${slot + 1}: ${waits ? 'press a key' : list[slot] ? nameOf(list[slot]) : 'none'}`);
+        }
+      };
+      const wait = (next) => {
+        keyMenu.wait = next;
+        tell(next ? `Press a key for ${KEYS.ACTIONS[next.action].name}. Delete leaves it empty, Esc keeps what it had.` : KEYS_HOW);
+      };
+      const rows = Object.entries(KEYS.ACTIONS).map(([action, { name, keys: usual, fixed }]) =>
+        h('div', { class: 'fl-key-row', 'data-action': action },
+          h('span', {}, name),
+          h('div', { class: 'fl-key-slots' },
+            fixed && h('button', { type: 'button', class: 'fl-key', disabled: true, title: 'Always' }, fixed),
+            usual.map((_, slot) => {
+              const el = h('button', { type: 'button', class: 'fl-key', onclick: () => wait(keyMenu.wait && keyMenu.wait.el === el ? null : { action, slot, el }) });
+              slots.push({ action, slot, el });
+              return el;
+            }))));
+      const close = () => {
+        keyMenu = null;
+        back();
+      };
+      keyMenu = { close, tell, wait: null };
+      overlay.show({
+        title: 'Keys',
+        content: h('div', { class: 'fl-keys' }, h('div', { class: 'fl-key-rows' }, rows), note),
+        buttons: [
+          { label: 'Done', primary: true, onClick: close },
+          {
+            label: 'Usual keys',
+            onClick() {
+              prefs.keys = KEYS.read();
+              keyMenu.wait = null;
+              keepKeys();
+              tell('These are the usual keys again.');
+            },
+          },
+        ],
+      });
+      tell(KEYS_HOW);
+    }
+    function keepKeys() {
+      storage.set('prefs', prefs);
+      readKeys();
+    }
+    function changeKey(code) {
+      const { action, slot } = keyMenu.wait;
+      const others = KEYS.set(prefs.keys, action, slot, code);
+      keepKeys();
+      const { ACTIONS } = KEYS;
+      const nameOf = (c) => KEYS.name(c, prefs.keyNames);
+      const said = [code ? `${ACTIONS[action].name}: ${nameOf(code)}.` : `${ACTIONS[action].name}: that one is empty now.`];
+      for (const other of others) said.push(other.code ? `${ACTIONS[other.action].name} has ${nameOf(other.code)} instead.` : `${ACTIONS[other.action].name} has lost it.`);
+      if (/^Shift/.test(code || '')) said.push('Five presses in a row open Sticky Keys in Windows.');
+      keyMenu.wait = null;
+      keyMenu.tell(said.join(' '));
+    }
+    // Before anything else sees them, so that a key that is being picked does nothing else.
+    let swallow = null;
+    window.addEventListener('keydown', (event) => {
+      if (!keyMenu || !keyMenu.wait) return;
+      const { code, key } = event;
+      if (/^Pad:/.test(code)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      swallow = code;
+      if (code === 'Escape') {
+        keyMenu.wait = null;
+        return keyMenu.tell(KEYS_HOW);
+      }
+      if (code === 'Delete' || code === 'Backspace') return changeKey(null);
+      const why = KEYS.refuse(code);
+      if (why) return keyMenu.tell(why);
+      // On keyboards of other countries other letters are printed on the same keys.
+      if (/^Key/.test(code) && /^\p{L}$/u.test(key)) prefs.keyNames[code] = key.toUpperCase();
+      else if (!/^(Digit|Numpad|Space)/.test(code) && key.length === 1 && !event.shiftKey) prefs.keyNames[code] = key;
+      changeKey(code);
+    }, { signal, capture: true });
+    window.addEventListener('keyup', (event) => {
+      if (event.code !== swallow) return;
+      swallow = null;
+      event.preventDefault(); // letting go of Space would press the button
+      event.stopImmediatePropagation();
+    }, { signal, capture: true });
+
     function start(values) {
-      camMenu = null;
+      camMenu = keyMenu = null;
       if (values) keepOptions(values);
       const m = mapById(prefs.map);
       newRun(m);
@@ -2904,6 +3198,7 @@ WorkGames.registerGame('fast-lane', {
           { label: 'Resume', primary: true, onClick: resume },
           { label: 'Restart', onClick: () => start() },
           { label: `Camera: ${VIEW_NAMES[prefs.view]}`, onClick: () => showCameras(showPaused) },
+          { label: 'Keys', onClick: () => showKeys(showPaused) },
           { label: 'Change road', onClick: showStart },
           { label: 'Menu', onClick: exit },
         ],
@@ -3161,6 +3456,7 @@ WorkGames.registerGame('fast-lane', {
       }
       fov += r.fovKick * (view === 'top' ? 0.6 : 4);
       if (r.boostT > 0 && view !== 'top') fov += 7 * Math.min(1, r.boostT, (BOOST.time - r.boostT) * 4);
+      if (view !== 'top') fov = fitFov(fov);
       if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== near) {
         camera.fov = fov;
         camera.near = near;
@@ -3174,6 +3470,17 @@ WorkGames.registerGame('fast-lane', {
       speedoNum.textContent = String(Math.round(kmh));
       speedoBar.style.transform = `scaleX(${clamp(kmh / (map.maxKmh * 1.02), 0, 1).toFixed(3)})`;
       return view;
+    }
+    /**
+     * The angle of a camera is from top to bottom, which is right for the windows of a computer. A phone held upright
+     * would see a slit 33° wide, so there it opens up; on a very wide screen the sides would be torn apart, so there it
+     * closes a little. Nothing changes between about 3:4 and 2:1.
+     */
+    function fitFov(up) {
+      const aspect = W / H;
+      const across = (2 * Math.atan(Math.tan((up * DEG) / 2) * aspect)) / DEG;
+      const fits = across < 50 ? 50 - (50 - across) * 0.25 : across > 126 ? 126 + (across - 126) * 0.35 : across;
+      return fits === across ? up : (2 * Math.atan(Math.tan((fits * DEG) / 2) / aspect)) / DEG;
     }
     const UNDER = 2.05; // how high a camera may be under a stilt lorry (m)
     let duck = 0;
@@ -3259,8 +3566,9 @@ WorkGames.registerGame('fast-lane', {
       sight.frame({ run: awake ? r : null, picture: art.canvas, interior: art.interior, dt, calm, low: prefs.quality === 'low', inside: view === 'cockpit' });
       let pillTop = 72;
       if (view === 'cockpit') {
+        // Under the mirror, unless that is down on the bars of the bike, where the clocks are.
         const m = art.mirror;
-        pillTop = Math.max(pillTop, Math.round(m.y + m.h + art.mirrorGap));
+        if (m.y < H * 0.4) pillTop = Math.max(pillTop, Math.round(m.y + m.h + art.mirrorGap));
       }
       if (pillTop !== lastPillTop) {
         lastPillTop = pillTop;
@@ -3292,6 +3600,8 @@ WorkGames.registerGame('fast-lane', {
       art.resize(W, H);
       const m = art.mirror;
       mirrorEl.style.cssText = `left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px`;
+      app.style.setProperty('--fl-dash', `${art.dashHigh}px`);
+      layReach();
       art.camera.aspect = W / H;
       art.camera.updateProjectionMatrix();
     }
@@ -3318,6 +3628,10 @@ WorkGames.registerGame('fast-lane', {
       },
       get run() {
         return run;
+      },
+      /** What the radio shows. */
+      get radio() {
+        return station() || 'RADIO OFF';
       },
       get state() {
         return state;
@@ -3385,6 +3699,7 @@ WorkGames.registerGame('fast-lane', {
       }
       art = next;
       art.camera.userData.near = art.camera.near;
+      drawLines();
       tuneCams();
       for (const look of Object.values(LOOK_FILES)) {
         const link = document.head.querySelector(`link[href="${look.css}"]`);
@@ -3453,12 +3768,17 @@ WorkGames.registerGame('fast-lane', {
       render(dt);
     });
     loop.start();
+    readKeys();
     showStart();
 
     // ================================================================ debug
     if (DEBUG) {
       window.__fastLane = {
         maps: MAPS.map((m) => m.id),
+        /** What the radio is playing: '' while the sound is off, or on the motorbike. */
+        get station() {
+          return audio.station;
+        },
         get state() {
           return state;
         },

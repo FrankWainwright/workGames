@@ -4,7 +4,7 @@
   inset: -4px;
   overflow: hidden;
   pointer-events: none;
-  --ck-w: 1;
+  --ck-w: 1; /* how heavy the lines are in this look */
 }
 
 .ck[hidden] {
@@ -39,7 +39,7 @@
 .ck circle,
 .ck ellipse {
   stroke: var(--ink-ink);
-  stroke-width: calc(4px * var(--ck-w));
+  stroke-width: calc(4px * var(--ck-w) * var(--ck-bold, 1));
   stroke-linejoin: round;
   stroke-linecap: round;
 }
@@ -69,13 +69,14 @@
 .ck .cf2 { fill: var(--ck-sh); stroke: none; }
 
 /* Line work: outline, seam, detail. */
-.ck .l1 { fill: none; stroke-width: calc(6.5px * var(--ck-w)); }
-.ck .l2 { fill: none; stroke-width: calc(4px * var(--ck-w)); }
-.ck .l3 { fill: none; stroke-width: calc(2.6px * var(--ck-w)); }
+.ck .l1 { fill: none; stroke-width: calc(6.5px * var(--ck-w) * var(--ck-bold, 1)); }
+.ck .l2 { fill: none; stroke-width: calc(4px * var(--ck-w) * var(--ck-bold, 1)); }
+.ck .l3 { fill: none; stroke-width: calc(2.6px * var(--ck-w) * var(--ck-bold, 1)); }
 .ck .lit-line { stroke: var(--ck-lite); }
 .ck .n-fill { fill: none; stroke: #fff; }
 .ck .stitch { fill: none; stroke: var(--ck-met); stroke-width: 2.4; stroke-dasharray: 8 6; stroke-linecap: butt; }
 .ck .slat { fill: none; stroke: var(--ck-mid); stroke-width: 4; }
+.ck .is-shut .slat { stroke-width: 10; }
 .ck .hi-line { fill: none; stroke: var(--ink-hi); stroke-width: 4; }
 .ck .grid { fill: none; stroke: var(--ck-lit); stroke-width: 1.5; opacity: 0.4; }
 .ck .net { fill: none; stroke: var(--ink-ink); stroke-width: 7; opacity: 0.85; }
@@ -87,7 +88,7 @@
 .ck .ring-top,
 .ck .ring-hide,
 .ck .ring-lite { fill: none; stroke-linecap: butt; }
-.ck .ring-ink { stroke: var(--ink-ink); stroke-width: 50px; }
+.ck .ring-ink { stroke: var(--ink-ink); stroke-width: calc(39px + 11px * var(--ck-bold, 1)); }
 .ck .ring-top { stroke: var(--ck-top); stroke-width: 39px; }
 .ck .ring-hide { stroke: var(--ck-hide); stroke-width: 39px; }
 .ck .ring-lite { stroke: var(--ck-lite); stroke-width: 6px; stroke-linecap: round; }
@@ -105,7 +106,7 @@
   text-anchor: middle;
 }
 
-.ck .dial { fill: var(--ink-paper); stroke-width: 6; }
+.ck .dial { fill: var(--ink-paper); stroke-width: calc(6px * var(--ck-bold, 1)); }
 .ck .ticks { fill: none; stroke: var(--ink-text); stroke-width: 3; stroke-linecap: butt; }
 .ck .red { fill: none; stroke: var(--ink-a); stroke-width: 7; stroke-linecap: butt; }
 .ck .labels text { fill: var(--ink-text); font-size: 12px; }

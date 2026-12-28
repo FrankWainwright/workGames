@@ -350,6 +350,11 @@
   pointer-events: none;
 }
 
+/* Over the speed, which is down there in every other view. */
+.fl:not([data-view="cockpit"]) .fl-help {
+  bottom: 108px;
+}
+
 .fl.is-playing .fl-help {
   opacity: 1;
 }
@@ -440,11 +445,25 @@
   display: none;
 }
 
+/* Nobody smokes with a helmet on. */
+.fl[data-ride="bike"] :is([data-tool="smoke"], [data-tool="drink"]) {
+  display: none;
+}
+
+/* No keys to name where there are none. */
+@media (hover: none) and (pointer: coarse) {
+  .fl-tool kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 1040px) {
   /* Beside the buttons; over them where the speed is on the right, or there is no room. */
   .fl-help {
     right: 10px;
     left: auto;
+    max-width: calc(100% - 340px);
+    white-space: normal;
     transform: none;
   }
 
@@ -454,16 +473,233 @@
   }
 }
 
+/* The dial is in the middle here. */
 @media (max-width: 800px) {
-  .fl-help {
-    bottom: 100px;
+  .fl[data-view="cockpit"] .fl-help {
+    max-width: calc(50% - 50px);
+    border-radius: 12px;
+    font-size: 0.72rem;
   }
 }
 
+/* A phone held upright. The dash is small, so the buttons go just over it. */
 @media (max-width: 620px) {
   .fl-tools {
-    bottom: 72px;
+    bottom: 94px;
     left: 10px;
+  }
+
+  .fl[data-view="cockpit"] .fl-tools {
+    bottom: calc(var(--fl-dash, 0px) + 10px);
+  }
+
+  .fl:not([data-view="cockpit"]) .fl-help {
+    bottom: 148px;
+  }
+
+  /* And what is going on under the mirror. */
+  .fl[data-view="cockpit"]:not([data-ride="bike"]) .fl-combo {
+    top: calc(var(--fl-pill, 72px) + 4px);
+  }
+
+  .fl[data-view="cockpit"]:not([data-ride="bike"]) .fl-pops {
+    top: max(24%, calc(var(--fl-pill, 72px) + 84px));
+  }
+
+  .fl[data-view="cockpit"] .fl-help {
+    max-width: calc(100% - 20px);
+    right: auto;
+    bottom: calc(var(--fl-dash, 0px) + 74px);
+    left: 10px;
+  }
+
+  .fl-help {
+    max-width: calc(100% - 20px);
+    border-radius: 12px;
+    font-size: 0.72rem;
+  }
+}
+
+/* A phone on its side: beside the speed, or it would cover the car. */
+@media (max-height: 480px) and (min-width: 621px) {
+  .fl[data-view="chase"] .fl-help,
+  .fl[data-view="bumper"] .fl-help {
+    right: 10px;
+    bottom: 12px;
+    left: auto;
+    max-width: calc(50% - 90px);
+    border-radius: 12px;
+    font-size: 0.72rem;
+    white-space: normal;
+    transform: none;
+  }
+}
+
+/* Things in the car the mouse can work. */
+.fl-reach {
+  display: none;
+}
+
+.fl.is-playing[data-view="cockpit"] .fl-reach {
+  display: block;
+}
+
+.fl-hold {
+  position: absolute;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.fl-hold:is([data-reach="dice"], [data-reach^="vent"]) {
+  cursor: grab;
+}
+
+.fl-hold:active {
+  cursor: grabbing;
+}
+
+.fl-hold[data-reach="horn"] {
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.fl-hold:hover {
+  box-shadow: 0 0 0 2px rgba(255, 210, 63, 0.6);
+}
+
+/* ---------------------------------------------------------------- keys menu */
+.kit-panel:has(.fl-keys) {
+  width: min(560px, 100%);
+}
+
+.kit-panel:has(.fl-keys) .kit-content {
+  max-height: none;
+  overflow: visible;
+}
+
+.fl-key-rows {
+  display: grid;
+  gap: 5px;
+}
+
+.fl-key-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.fl-key-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 5.6rem);
+  gap: 6px;
+}
+
+.fl-key {
+  min-height: 30px;
+  padding: 2px 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fl-key:hover:not(:disabled) {
+  border-color: #ff7b1c;
+}
+
+.fl-key.is-waiting {
+  border-color: #ff7b1c;
+  background: #ff7b1c;
+  color: #14100c;
+}
+
+.fl-key.is-missing {
+  border-color: #ff5a36;
+  border-style: dashed;
+}
+
+.fl-key:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fl-key-note {
+  min-height: 2.6em;
+  margin: 10px 0 0;
+  opacity: 0.8;
+  font-size: 0.82rem;
+}
+
+/* Two columns where the window is too low for twelve rows. */
+@media (max-height: 760px) and (min-width: 640px) {
+  .kit-panel:has(.fl-keys) {
+    width: min(860px, 100%);
+    padding: 0.8rem 1.2rem;
+  }
+
+  .fl-key-rows {
+    grid-template-rows: repeat(6, auto);
+    grid-auto-flow: column;
+    gap: 5px 22px;
+  }
+
+  .fl-key-slots {
+    grid-template-columns: repeat(3, 4.4rem);
+  }
+
+  .fl-key-row {
+    font-size: 0.8rem;
+  }
+}
+
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .kit-overlay:has(.fl-keys) {
+    padding-top: 40px;
+    padding-bottom: 6px;
+  }
+
+  .kit-panel:has(.fl-keys) .kit-title {
+    margin-bottom: 0.3rem;
+    font-size: 1.2rem;
+  }
+
+  .kit-panel:has(.fl-keys) .kit-content {
+    margin-bottom: 0.4rem;
+  }
+
+  .fl-key {
+    min-height: 26px;
+  }
+
+  .fl-key-note {
+    min-height: 1.3em;
+    margin-top: 5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .fl-key-slots {
+    grid-template-columns: repeat(3, 3.9rem);
+    gap: 4px;
+  }
+
+  .fl-key-row {
+    font-size: 0.8rem;
+  }
+
+  .fl-key {
+    font-size: 0.74rem;
   }
 }
 
@@ -742,10 +978,6 @@
     grid-auto-flow: column;
     align-items: center;
     gap: 8px;
-  }
-
-  .fl-help {
-    display: none;
   }
 }
 

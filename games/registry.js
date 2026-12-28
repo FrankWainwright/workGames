@@ -117,7 +117,7 @@ WorkGames.games = [
     players: '1 Player',
     playtime: '2–10 min',
     controls:
-      '← → or A D steer, ↓ / S / Space brake, ↑ or W nitro, F flash the lights, H horn, Q smoke, E drink, C camera, M sound, Esc pause. Touch: hold the left or right side to steer, both to brake, and tap the buttons for the rest',
+      '← → or A D steer, ↓ / S / Space brake, ↑ or W nitro, F flash the lights, H horn, Q smoke, E drink, C camera, R radio, M sound, Esc pause; Keys on the start screen changes them. In the cockpit the mouse works the radio, the vents, the horn and the dice. Touch: hold the left or right side to steer, both to brake, and tap the buttons for the rest',
     pad: 'Left stick steers, B or LT brakes, A or RT nitro, RB flashes the lights, LB horn, X smoke, press the right stick for a drink, Y changes the camera. Start pauses.',
     isNew: true,
     trending: true,

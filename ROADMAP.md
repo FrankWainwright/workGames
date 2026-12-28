@@ -484,6 +484,10 @@ Done:
 - [x] Lights (F) and horn (H): drivers in front make way or hurry up, and brake to spite you if you keep at it; the horn stops a car from moving into you
 - [x] Smoke (Q) and drink (E), from keys or buttons. A cigarette makes the near-miss chain run out at half speed, but it takes a hand off the wheel and fills the car with haze. A can adds half of all points, and brings blur, double vision, a swaying picture and a car that wanders; up to three at once. Not on the motorbike
 - [x] Road maker: turning speed, from 30 to 300 %. Codes and records of older roads stay as they were
+- [x] The cockpits fit windows of every shape, from 32:9 to 4:3 and phones both ways up: interiors and mirrors move and grow with the window, and the buttons and hints keep clear of the mirror and the speed, in the other cameras too
+- [x] Keys: every key but Esc can be changed, from the start screen or the pause screen. A key that is taken swaps places. The hints and the buttons show the keys you picked, and a controller is never affected
+- [x] Ink lines (0 to 150 %) and speed lines (0 to 200 %), next to the camera settings. Comic only
+- [x] Hands on the dash, with the mouse: click or scroll the radio, drag a vent to aim it and click to shut it, hold the horn, and flick the dice in Comic. Six radio stations, one for each road, written as notes in `radio.js`; R changes station, and one step is off. Touch still steers everywhere, so a phone has no hands on the dash
 
 To do:
 
@@ -493,6 +497,8 @@ To do:
 - [ ] Classic does not lower its resolution by itself on a slow PC, as Comic does; Graphics: Low is the only help there.
 - [ ] Classic has no art styles, so a custom road's style is hidden there (it is kept for when you switch back). A new thing on the road has to be drawn twice, once for each look.
 - [ ] In a window between about 520 and 630 px high, the start screen runs past the bottom and Drive is cut off until you scroll. It also holds a lot now: seven roads, four rides and three options.
+- [ ] The six radio stations were written and checked as notes, not heard: whether they are pleasant for ten minutes, and loud enough over the engine, needs a human.
+- [ ] A phone has no pause button, only the arrow back to the menu, so the camera, keys and lines can only be reached from the start screen there.
 - [ ] Double points and drink make high scores easier than before, but bests from before still stand and are now easier to beat.
 - [ ] Top-down shows about 130 m of road ahead at 360 km/h, far less than the other cameras, so fast roads are harder in it. Zoom out with speed and Road in view give more. Nobody has played it by hand.
 - [ ] In Classic, dark cars on Neon Sprawl's night road are hard to see from above, because their lights face along the road.

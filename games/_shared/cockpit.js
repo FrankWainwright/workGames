@@ -8,6 +8,10 @@
 //   ck.layout(width, height);              // on every resize, in CSS pixels
 //   ck.set({ speed, frac, rpm, gear, steer, lat, buzz, dark });
 //   ck.mirror                              // { x, y, w, h } of the mirror glass, in CSS pixels
+//   ck.handles                             // what can be worked with a mouse: { id, x, y, w, h } in CSS pixels
+//   ck.dice.hold(deg), ck.dice.drop(speed) // swing them by hand
+//   ck.vent(i, { x, y, shut })             // where a vent blows, -1..1
+//   ck.dash                                // how much of the window it takes up at the bottom, in CSS pixels
 //
 // The picture is laid out for the window it is given instead of being stretched or cropped: roof parts
 // hang from the top edge, the dashboard stands on the bottom edge, and the gap between them is glass.
@@ -46,6 +50,7 @@
     let s = 1;
     let kx = 1;
     let kr = 1;
+    let km = 1; // how big the mirrors are drawn: smaller with the bike in a narrow window, bigger in the car on a phone held upright
     let dialMax = 400;
     let radio = 'FM';
     let mirrorLive = true;
@@ -79,6 +84,9 @@
     const WX = bike ? 0 : -300; // the driver's side
     // The mirror glass. A bike has no windscreen to hang one from, so it is out on the right-hand bar.
     const GLASS = bike ? { w: 276, h: 74, x: 452, y: 548 } : { w: 296, h: 72, x: 0, y: 118 };
+
+    /** The middle of the bike's right-hand mirror, from the middle of the sheet: never past the edge of the visor. */
+    const glassX = () => Math.min(GLASS.x, 735 * kx - 153 * km);
 
     function bonnet() {
       if (muscle)
@@ -135,13 +143,13 @@
       const hole = `M${-a + 12} ${y}H${a - 12}Q${a} ${y} ${a} ${y + 12}V${y + h - 12}Q${a} ${y + h} ${a - 12} ${y + h}H${-a + 12}Q${-a} ${y + h} ${-a} ${y + h - 12}V${y + 12}Q${-a} ${y} ${-a + 12} ${y}Z`;
       const o = a + 15;
       return at(
-        GLASS.x,
-        bike ? 330 : 0,
-        `<g ${bike ? 'transform="translate(0 -330)"' : ''}><path class="mid" d="${bike ? `M-${a - 40} ${y + h}L-${a + 60} ${y + h + 130}L-${a + 26} ${y + h + 130}L-${a - 76} ${y + h}Z` : 'M-20 84H20L26 118H-26Z'}"/>
+        bike ? glassX() / kx : GLASS.x,
+        bike ? y : 0,
+        `<g ${bike ? `transform="translate(0 ${-y})"` : ''}>${bike ? '' : `<path class="mid" d="M-20 ${km > 1 ? f1((84 * kr) / km) : 84}H20L26 118H-26Z"/>`}
          <g class="ck-still"><path class="glass n" d="${hole}"/><path class="hide n" opacity=".55" d="M${-a} ${y + h - 26}L-60 ${y + h - 34}L70 ${y + h - 30}L${a} ${y + h - 24}V${y + h}H${-a}Z"/><path class="mid n" d="M-16 ${y + h - 32}L14 ${y + h - 32}L64 ${y + h}H-76Z"/><path class="shine" d="M-96 ${y + h}L-52 ${y}H-26L-70 ${y + h}Z"/></g>
          <path class="top" fill-rule="evenodd" d="M${-o + 16} ${y - 15}H${o - 16}Q${o} ${y - 15} ${o} ${y + 4}L${o - 5} ${y + h}Q${o - 8} ${y + h + 15} ${o - 26} ${y + h + 15}H${-o + 26}Q${-o + 8} ${y + h + 15} ${-o + 5} ${y + h}L${-o} ${y + 4}Q${-o} ${y - 15} ${-o + 16} ${y - 15}Z${hole}"/>
          <path class="l3 lit-line" d="M${-o + 26} ${y - 8}H${o - 26}"/></g>`,
-        1,
+        km,
       );
     }
     function doors() {
@@ -191,12 +199,26 @@
         [-1, 1].map((q) => at(q * 604, 860, `<g transform="scale(${-q} 1) skewY(16)">${circle('top', 0, 0, 58)}${circle('l3', 0, 0, 48)}${holes}</g>`)).join('')
       );
     }
-    function vent(w, h) {
+    // The slats and the knob on them move (aimVents): `i` is which vent it is.
+    function vent(i, w, h) {
       let slats = '';
       for (let y = -h / 2 + 11; y < h / 2 - 4; y += 11) slats += `M${-w / 2 + 6} ${y}H${w / 2 - 6}`;
-      return `${rect('met', -w / 2 - 6, -h / 2 - 6, w + 12, h + 12, 12)}${rect('ink', -w / 2, -h / 2, w, h, 7)}<path class="slat" d="${slats}"/>${rect('hi', -5, -7, 10, 14, 3)}`;
+      return `${rect('met', -w / 2 - 6, -h / 2 - 6, w + 12, h + 12, 12)}${rect('ink', -w / 2, -h / 2, w, h, 7)}<g data-vent="${i}"><path class="slat" d="${slats}"/>${rect('hi', -5, -7, 10, 14, 3)}</g>`;
     }
-    const roundVent = `${circle('met', 0, 0, 36)}${circle('ink', 0, 0, 27)}<path class="slat" d="M-22 -11H22M-25 0H25M-22 11H22"/>${circle('hi', 0, 0, 6)}`;
+    const roundVent = (i) => `${circle('met', 0, 0, 36)}${circle('ink', 0, 0, 27)}<g data-vent="${i}"><path class="slat" d="M-22 -11H22M-25 0H25M-22 11H22"/>${circle('hi', 0, 0, 6)}</g>`;
+    // Where they are on the sheet: two over the radio, one at each end of the dash. [x, y, half as wide, half as high]
+    const VENTS = race || bike ? [] : [[-47, 612, 41, 23], [47, 612, 41, 23], [462, 650, 36, 36], [-470, 650, 36, 36]];
+    const aim = VENTS.map(() => ({ x: 0, y: 0, shut: false }));
+    function aimVents() {
+      aim.forEach(({ x, y, shut }, i) => {
+        const g = cabin.querySelector(`[data-vent="${i}"]`);
+        const [, , w, hh] = VENTS[i];
+        g.setAttribute('class', shut ? 'is-shut' : '');
+        g.firstChild.setAttribute('transform', shut ? '' : `translate(0 ${f1(y * 4)})`);
+        // The sheet is drawn for left-hand drive and mirrored for the other.
+        g.lastChild.setAttribute('transform', `translate(${f1(x * flip * (w - 16))} ${f1(y * (hh - 14))})`);
+      });
+    }
     function streetDash() {
       return (
         p('sh', 'M-520 700L520 700L560 930L-560 930Z') +
@@ -214,8 +236,8 @@
         p('met', 'M286 706L366 711L362 722L290 717Z') +
         p('pen', pen(396, 726, 84, 34, 7, 0.9) + pen(-520, 712, 70, 40, 5, 0.8) + pen(166, 744, 60, 30, 5, 0.9)) +
         p('sh n', 'M-520 744C-440 776 -300 784 0 784C300 784 440 776 520 744C480 776 330 790 0 790C-330 790 -480 776 -520 744Z') +
-        at(462, 650, roundVent) +
-        at(-470, 650, roundVent)
+        at(462, 650, roundVent(2)) +
+        at(-470, 650, roundVent(3))
       );
     }
     function binnacle() {
@@ -244,8 +266,8 @@
         both('met n', 'M-112 584L-103 583C-112 650 -122 730 -132 800L-148 930L-160 930L-142 800C-132 730 -122 650 -112 584Z') +
         both('l2', 'M-112 584C-122 650 -132 730 -142 800L-160 930') +
         both('l3', 'M-103 584C-112 650 -122 730 -132 800L-148 930') +
-        at(-47, 612, vent(70, 34)) +
-        at(47, 612, vent(70, 34)) +
+        at(-47, 612, vent(0, 70, 34)) +
+        at(47, 612, vent(1, 70, 34)) +
         // The stereo shows the road's radio station.
         at(0, 682, `${rect('met', -108, -40, 216, 80, 9)}${rect('screen', -100, -33, 200, 54, 5)}<path class="l3" d="M-84 31H-52M-40 31H-8M8 31H40M52 31H84"/>`) +
         at(0, 780, knob(-58, -7) + knob(0, 6) + knob(58, 9)) +
@@ -440,17 +462,35 @@
     // ---------------------------------------------------------------- the motorbike
     /** The edge of the visor, a screen with the clocks behind it, two mirrors and the tank. */
     function bikeArt() {
-      return (
-        p('glare n', 'M-560 330L-330 60L-250 56L-520 420Z') +
+      const wide = kx;
+      const visor =
+        p('mid', 'M-840 -40L840 -40L840 128C640 44 330 22 0 22C-330 22 -640 44 -840 128Z') +
+        p('sh n', 'M-840 92C-640 14 -330 -8 0 -8C330 -8 640 14 840 92L840 128C640 44 330 22 0 22C-330 22 -640 44 -840 128Z') +
+        p('l1', 'M-840 128C-640 44 -330 22 0 22C330 22 640 44 840 128') +
+        both('mid', 'M-840 110L-792 92C-744 300 -742 620 -806 940L-840 940Z') +
+        both('l1', 'M-792 92C-744 300 -742 620 -806 940');
+      const glint = p('glare n', 'M-560 330L-330 60L-250 56L-520 420Z');
+      // The visor goes with the window; the bike keeps its shape however wide that is.
+      kx = Math.min(1, kx);
+      const [mx, my] = [glassX(), Y(GLASS.y)];
+      const bar = 264 * barScale(); // where the clamps of the mirrors sit on the bars
+      const stalk = (q) => {
+        const x = (v) => f1(W / 2 + q * v);
+        const top = [mx - 84 * km, Y(GLASS.y) + 74 * km];
+        return `<path class="mid" d="M${x(top[0] - 15)} ${f1(top[1])}L${x(bar - 15)} ${f1(Y(826))}H${x(bar + 17)}L${x(top[0] + 17)} ${f1(top[1])}Z"/>`;
+      };
+      const bodywork =
         // Screen and fairing.
         p('glare n', 'M-262 640C-214 520 -120 470 0 466C120 470 214 520 262 640Z') +
         p('l2', 'M-262 640C-214 520 -120 470 0 466C120 470 214 520 262 640') +
         p('shine', 'M-176 610C-150 548 -110 512 -60 496L-44 500C-92 522 -124 560 -146 612Z') +
-        // A second mirror on the left, too far round to show anything but sky.
-        p('mid', 'M-346 626L-260 760L-300 770L-392 632Z') +
-        p('top', 'M-606 548C-606 534 -596 528 -580 528L-330 528C-312 528 -304 536 -306 550L-316 622C-320 640 -330 646 -346 646L-566 646C-584 646 -592 640 -596 624Z') +
-        p('glass', 'M-590 552C-590 546 -586 542 -578 542L-332 542C-324 542 -320 546 -321 554L-330 618C-332 628 -338 631 -348 631L-564 631C-574 631 -578 628 -580 618Z') +
-        p('shine', 'M-548 631L-500 542L-470 542L-516 631Z') +
+        stalk(1) +
+        stalk(-1) +
+        // The mirror on the left: too far round to show anything but sky.
+        `<g transform="translate(${f1(W / 2 - mx)} ${f1(my)}) scale(${f1(km * 100) / 100})">
+          <path class="top" d="M-152 0C-152 -14 -142 -20 -126 -20L124 -20C142 -20 150 -12 148 2L138 74C134 92 124 98 108 98L-112 98C-130 98 -138 92 -142 76Z"/>
+          <path class="glass" d="M-136 4C-136 -2 -132 -6 -124 -6L122 -6C130 -6 134 -2 133 6L124 70C122 80 116 83 106 83L-110 83C-120 83 -124 80 -126 70Z"/>
+          <path class="shine" d="M-94 83L-46 -6L-16 -6L-62 83Z"/></g>` +
         p('paint', 'M-346 730C-318 660 -290 636 -252 632C-170 622 170 622 252 632C290 636 318 660 346 730L460 940L-460 940Z') +
         p('paint-hi n', 'M-322 716C-300 668 -278 650 -246 646L-230 656C-262 662 -284 680 -300 716Z') +
         both('stripe n', 'M-430 884L-338 732L-306 732L-376 884Z') +
@@ -458,15 +498,12 @@
         p('top', 'M-190 860L190 860L230 940L-230 940Z') +
         p('paint', 'M-176 940C-172 880 -112 852 0 852C112 852 172 880 176 940Z') +
         p('stripe n', 'M-34 853L34 853L46 940L-46 940Z') +
-        at(0, 902, circle('met', 0, 0, 30) + circle('top', 0, 0, 20) + '<path class="l3 lit-line" d="M-10 0H10"/>') +
-        // The visor.
-        p('mid', 'M-840 -40L840 -40L840 128C640 44 330 22 0 22C-330 22 -640 44 -840 128Z') +
-        p('sh n', 'M-840 92C-640 14 -330 -8 0 -8C330 -8 640 14 840 92L840 128C640 44 330 22 0 22C-330 22 -640 44 -840 128Z') +
-        p('l1', 'M-840 128C-640 44 -330 22 0 22C330 22 640 44 840 128') +
-        both('mid', 'M-840 110L-792 92C-744 300 -742 620 -806 940L-840 940Z') +
-        both('l1', 'M-792 92C-744 300 -742 620 -806 940')
-      );
+        at(0, 902, circle('met', 0, 0, 30) + circle('top', 0, 0, 20) + '<path class="l3 lit-line" d="M-10 0H10"/>');
+      kx = wide;
+      return glint + bodywork + visor;
     }
+    /** How big the bars and the hands on them are. */
+    const barScale = () => Math.max(0.72, Math.min(1.2, kx * 1.2));
 
     // ---------------------------------------------------------------- layout
     const cabinArt = () => {
@@ -500,6 +537,7 @@
       const r = cabin.querySelector('[data-radio]');
       if (r) tune(r);
       cabin.classList.toggle('is-still', !mirrorLive);
+      aimVents();
       dim.innerHTML = bike ? '' : `<svg viewBox="0 0 ${f1(W)} ${f1(H)}" preserveAspectRatio="none"><path d="${D('M-840 -40L840 -40L840 122L722 104L636 98C592 232 524 414 452 552L552 584L840 690L840 940L-840 940L-840 690L-552 584L-452 552C-524 414 -592 232 -636 98L-722 104L-840 122Z')}M${f1(X(-636))} 98C${f1(X(-592))} 232 ${f1(X(-524))} ${f1(Y(414))} ${f1(X(-452))} ${f1(Y(552))}Q${f1(X(0))} ${f1(Y(505))} ${f1(X(452))} ${f1(Y(552))}C${f1(X(524))} ${f1(Y(414))} ${f1(X(592))} 232 ${f1(X(636))} 98Q${f1(X(0))} 60 ${f1(X(-636))} 98Z" fill-rule="evenodd"/></svg>`;
       gauges.innerHTML = race ? raceGauges() : streetGauges();
       wheel.innerHTML = race ? raceWheel() : bike ? handlebars() : muscle ? muscleWheel() : micro ? microWheel() : streetWheel();
@@ -518,15 +556,17 @@
       H = hgt / s;
       kx = W / 1600;
       kr = Math.max(0.8, Math.min(1.06, kx * 1.12));
-      const g = { x: (X(GLASS.x) - GLASS.w / 2) * s, y: Y(GLASS.y) * s, w: GLASS.w * s, h: GLASS.h * s };
-      Object.assign(mirror, g);
+      // On a phone held upright the car's mirror would be tiny, and behind the score: bigger, and so lower.
+      km = bike ? Math.max(0.78, Math.min(1, kx * 1.1)) : H > 900 ? Math.max(1, Math.min(1.75, 0.55 / s)) : 1;
+      const middle = bike ? W / 2 + glassX() : X(GLASS.x);
+      Object.assign(mirror, { x: (middle - (GLASS.w / 2) * km) * s, y: Y(GLASS.y * (bike ? 1 : km)) * s, w: GLASS.w * km * s, h: GLASS.h * km * s });
       build();
       place(gauges, WX, bike ? 728 : race ? 652 : 570 + 90 * kr, 320, 190, 160, 90);
-      if (bike) place(wheel, 0, 836, 2 * R, 2 * R, R, R, Math.max(0.72, Math.min(1.2, kx * 1.2)));
+      if (bike) place(wheel, 0, 836, 2 * R, 2 * R, R, R, barScale());
       else place(wheel, WX, (race ? 562 : 542) + 210 * kr, 2 * R, 2 * R, R, R);
       if (race || muscle) place(lever, 0, 872, 120, 210, 60, 190);
       else place(lever, -14, 912, 120, 150, 60, 130);
-      place(charm, 0, 190, 100, 130, 50, 0, 1);
+      place(charm, 0, 190 * km, 100, 130, 50, 0, km);
       if (!race) {
         const k = s * kr;
         for (const [n, x, y, q] of [[refs.speed, 0, 0, 1], [refs.rpm, -108, 20, 0.52], [refs.fuel, 108, 20, 0.52]]) {
@@ -540,6 +580,7 @@
     let last = {};
     let charmA = 0;
     let charmV = 0;
+    let held = null; // the angle a hand holds them at
     const once = (key, value, apply) => {
       if (last[key] === value) return;
       last[key] = value;
@@ -568,8 +609,12 @@
         once('fuel', turn(0.72), (v) => (refs.fuel.style.transform = `rotate(${v}deg)`));
         // The dice are a damped pendulum pulled sideways by the cornering.
         const step = Math.min(0.05, dt);
-        charmV += ((-lat * 34 - charmA) * 38 - charmV * 2.6) * step;
-        charmA += charmV * step;
+        // A vent over the radio that blows up at them keeps them moving.
+        const air = aim.some((v, i) => i < 2 && !v.shut && v.y < -0.4) ? Math.sin(performance.now() / 430) * 7 : 0;
+        if (held === null) {
+          charmV += ((-lat * 34 + air - charmA) * 38 - charmV * 2.6) * step;
+          charmA = Math.max(-100, Math.min(100, charmA + charmV * step));
+        } else charmA = held;
         once('charm', charmA.toFixed(1), (v) => (charm.style.transform = `rotate(${v}deg)`));
       }
       const b = buzz * 1.6;
@@ -581,6 +626,44 @@
     return {
       el,
       mirror,
+      /** Things a hand can reach. The dice hang from the middle of the top of their box. */
+      get handles() {
+        const k = s * kr;
+        const around = (id, u, y, w, hh) => ({ id, x: X(u * flip) * s - w, y: Y(y) * s - hh, w: 2 * w, h: 2 * hh });
+        if (race) return [];
+        // On a motorbike the horn is a button on the left-hand bar.
+        if (bike) return [{ id: 'horn', x: (X(0) - 262 * barScale() - 26) * s, y: (Y(836) - 26 * barScale() - 26) * s, w: 52 * s, h: 52 * s }];
+        return [
+          around('radio', 0, 682, 108 * k, 40 * k),
+          // One of them may be behind the wheel.
+          ...VENTS.map(([u, y, w, hh], i) => around(`vent-${i}`, u, y, w * k, hh * k)).filter((_, i) => i < 2 || Math.abs(VENTS[i][0] - WX) * kx > 210 * kr),
+          around('horn', WX, 542 + 226 * kr, 62 * k, 62 * k),
+          { id: 'dice', x: (X(0) - 50 * km) * s, y: 190 * km * s, w: 100 * km * s, h: 118 * km * s },
+        ];
+      },
+      dice: {
+        /** Degrees from hanging straight down; to the left is positive, as the picture turns. */
+        hold(deg) {
+          held = Math.max(-100, Math.min(100, deg));
+        },
+        /** Let go, at so many degrees a second. */
+        drop(speed) {
+          if (held === null) return;
+          held = null;
+          charmV = Math.max(-900, Math.min(900, speed));
+        },
+        get angle() {
+          return charmA;
+        },
+      },
+      vent(i, { x = 0, y = 0, shut = false } = {}) {
+        if (!aim[i]) return;
+        aim[i] = { x, y, shut };
+        if (cabin.firstChild) aimVents();
+      },
+      get dash() {
+        return Math.round((bike ? 385 : 410) * s);
+      },
       layout,
       set,
       /** Top reading of the speed dial. */
