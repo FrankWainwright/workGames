@@ -3,7 +3,7 @@
 const assert = require('assert');
 const { run } = require('./harness.cjs');
 const { args, open, button, text, horse, offer, tab } = require('./hock-page.cjs');
-const settle = (page) => page.evaluate(() => (go(1.6), look(), Promise.all(document.getAnimations().map((a) => a.finished))));
+const settle = (page) => page.evaluate(() => (go(1.6), look(), Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)))));
 const fits = (page) => page.evaluate(() => [...document.querySelectorAll('.hh-tool, .hh-hint, .hh-now')].filter((b) => b.offsetParent).every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight && r.top >= 0; }));
 const at = ([x, y]) => [((x + 1) / 2) * innerWidth, ((1 - y) / 2) * innerHeight];
 const pieces = (page) => page.evaluate(() => { let n = 0; G.view.scene.traverse(() => n++); return n; });

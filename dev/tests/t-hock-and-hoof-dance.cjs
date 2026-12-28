@@ -24,7 +24,7 @@ const teach = (page) => page.evaluate(() => {
     }
   };
 });
-const settle = (page) => page.evaluate(() => (go(0.3), Promise.all(document.getAnimations().map((a) => a.finished))));
+const settle = (page) => page.evaluate(() => (go(0.3), Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)))));
 
 const whole = run('hock-music', async (page, { shot }) => {
   await open(page);

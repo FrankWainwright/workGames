@@ -3,7 +3,7 @@
 const assert = require('assert');
 const { run } = require('./harness.cjs');
 const { args, open, button, text, horse, offer, tab } = require('./hock-page.cjs');
-const settle = (page) => page.evaluate(() => (go(1.6), look(), Promise.all(document.getAnimations().map((a) => a.finished))));
+const settle = (page) => page.evaluate(() => (go(1.6), look(), Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)))));
 const fits = (page) => page.evaluate(() => [...document.querySelectorAll('.hh-tool, .hh-hint, .hh-tight')].filter((b) => b.offsetParent).every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }));
 const job = (page, name) => page.click(`.kit-panel button:has(strong:text-is("${name}"))`);
 const stall = (page, name) => page.click(`.hh-stall:has-text("${name}")`);

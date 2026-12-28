@@ -15,12 +15,14 @@
     let c = null;
     let part = 'mane'; // which end of the horse is seen
     let strands = []; // for each lock of the rules: the guides of the rig that belong to it
+    let flocks = []; // and how they hold together
     let seed = 1;
     let start = 0;
     let doneFor = 0;
     let warned = 0;
     let creak = 0;
     let flinch = 0;
+    const felt = { mood: 0, strain: 0, flinch: 0 }; // the same as it shows on the horse: nothing in a neck happens at once
     let over = null; // the lock under the mouse: { lock, t }
     const hand = { x: 0, y: 0, down: false };
     const [p, q, v] = [new V3(), new V3(), new V3()];
@@ -93,7 +95,7 @@
         G.bench();
         for (const a of view.actors) {
           a.mood = null;
-          for (const list of Object.values(a.rig.locks)) for (const g of list) g.pull = g.knots = g.rough = null;
+          for (const list of Object.values(a.rig.locks)) for (const g of list) g.pull = g.knots = g.rough = g.flock = null;
         }
       },
     };
@@ -107,9 +109,12 @@
           ? mane.filter((g, i) => (l.n === 8 ? i >= crest : i < crest && Math.floor((Math.floor(i / 2) * 16) / crest) === l.n))
           : across.filter((_, k) => Math.floor((k * 5) / across.length) === l.n).map((i) => tail[i]),
       );
+      // the hairs of a lock keep together until it is combed, so that one can be told from the next
+      flocks = c.locks.map((l, i) => ({ with: strands[i], hold: 1 }));
       c.locks.forEach((l, i) => strands[i].forEach((g) => {
         g.knots = l.knots;
         g.rough = 1;
+        g.flock = flocks[i];
         g.pull = new V3();
       }));
     }
@@ -123,6 +128,7 @@
       for (const q of stuck.splice(0)) S.drop(q.mesh);
       c = H.combing({ tangle: start }, { seed });
       doneFor = warned = flinch = 0;
+      Object.assign(felt, { mood: c.mood, strain: 0, flinch: 0 });
       hand.down = false;
       over = grip = null;
       const place = view.barn.stall(0).out;
@@ -174,26 +180,21 @@
       c.locks.forEach((l, i) => {
         const mine = now && now.lock === l;
         const out = mine ? 2.6 + 2.2 * c.strain : 0;
-        const shake = mine && c.strain > 0.55 ? Math.sin(view.time * 61) * (c.strain - 0.55) * 5 : 0;
         // towards the camera, which looks along x, in the horse's own directions
         const [fx, fz] = [-Math.cos(heading) * out, -Math.sin(heading) * out];
-        // the hairs of a lock keep together until it is combed, so that one can be told from the next
-        const mid = v.set(0, 0, 0);
-        const n = strands[i][0].x.length - 1;
-        for (const g of strands[i]) if (n > 0) mid.addScaledVector(g.x[n], 1 / strands[i].length);
-        const cling = n > 0 ? 34 * (1 - 0.8 * l.smooth) : 0;
+        flocks[i].hold = 1 - 0.8 * l.smooth;
         for (const g of strands[i]) {
           g.rough = 1 - l.smooth;
-          if (l.part === 'tail') g.pull.set(fx - 1.2, 0, fz + (l.n - 2) * 2.3 + shake);
-          else g.pull.set(fx + shake, 0, fz);
-          if (cling) g.pull.addScaledVector(q.copy(mid).sub(g.x[n]), cling);
+          if (l.part === 'tail') g.pull.set(fx - 1.2, 0, fz + (l.n - 2) * 2.3);
+          else g.pull.set(fx, 0, fz);
         }
       });
     }
     function feel(p) {
-      const good = Math.max(0, c.mood);
-      const bad = Math.max(0, -c.mood);
-      const pull = c.strain * c.strain;
+      const good = Math.max(0, felt.mood);
+      const bad = Math.max(0, -felt.mood);
+      const pull = felt.strain * felt.strain;
+      const { flinch } = felt;
       p.ears = lerp(lerp(p.ears, -0.25, good), -1, Math.min(1, bad * 1.4 + pull * 0.5 + flinch * 0.6));
       // it leans towards a hand that pulls, and throws its head up when it hurts
       if (part === 'mane') {
@@ -289,6 +290,8 @@
       horse.step(dt);
       follow();
       flinch = Math.max(0, flinch - dt * 1.6);
+      const now = { mood: c.mood, strain: c.strain, flinch };
+      for (const id in felt) felt[id] = lerp(felt[id], now[id], 1 - Math.exp(-dt * (id === 'flinch' ? 14 : 6)));
       if (grip && c.hold) {
         const t = grip.t + ((hand.x - grip.x) * grip.dx + (hand.y - grip.y) * grip.dy) / grip.len;
         c.pull(t, dt);
