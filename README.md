@@ -285,6 +285,7 @@ There are three pictures, under Settings:
 | What rain does to a surface | `IN_RAIN` in `surfaces.js`, which names the wet surface for each dry one |
 | The car's paint | `PAINTS` in `real/livery.js` |
 | The plain picture, the land and the cameras | `draw.js` |
+| The cockpit | `real/cabin.js` (hands, levers, wipers, mirror) and `real/dials.js` (the faces of the instruments). The model comes from `dev/art/rally/cabin.py`. |
 | The real picture | `real/real.js`, whose top lists the steps. `real/wood.js` has the trees and grass, `real/spray.js` the tracks and dust, `real/shaders.js` the shaders. |
 
 Press T while driving to open the workshop, which changes the main numbers live. **Copy settings** puts them on the clipboard, so they can be made permanent in the files above.

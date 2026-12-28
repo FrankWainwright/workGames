@@ -180,7 +180,7 @@ run('rally', async (page, { shot }) => {
   assert(wound.Fast > wound.Normal * 1.25 && wound.Normal > wound.Slow * 1.25, `a tap turns the wheel by ${JSON.stringify(wound)}`);
 
   // ---- cameras
-  for (const camera of ['far', 'bonnet', 'chase']) {
+  for (const camera of ['far', 'bonnet', 'cockpit', 'chase']) {
     await page.evaluate(() => window.__rally.loop.start());
     await page.keyboard.press('KeyC');
     assert.strictEqual(await page.evaluate(() => window.__rally.view.camera), camera);

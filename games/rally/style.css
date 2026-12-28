@@ -83,6 +83,11 @@
   background: var(--rl-yellow);
 }
 
+.is-dials .rl-revs,
+.is-dials .rl-readout {
+  display: none;
+}
+
 .rl-under {
   --rl-tone: #fff;
   display: flex;

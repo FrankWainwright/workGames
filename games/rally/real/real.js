@@ -13,7 +13,8 @@
 //   3 glow, beams of sun, the lamps in damp air: small pictures made from the big one
 //   4 movement, lens and film, onto the screen
 //
-// wood.js has the trees and the grass, spray.js the tracks and the dust, shaders.js every shader.
+// wood.js has the trees and the grass, spray.js the tracks and the dust, cabin.js the inside of the car, shaders.js every
+// shader.
 // The art comes from dev/art/rally/ (kit.py says how).
 (() => {
   const Rally = (globalThis.Rally = globalThis.Rally || {});
@@ -48,9 +49,10 @@
 
     // ---------------------------------------------------------------- what all shaders share
     const U = {};
-    for (const name of ['uTime', 'uBrake', 'uSpeed', 'uLamps', 'uWet', 'uRain', 'uAir', 'uAirH', 'uAirG', 'uAirD']) U[name] = { value: 0 };
+    for (const name of ['uTime', 'uBrake', 'uSpeed', 'uLamps', 'uWet', 'uRain', 'uAir', 'uAirH', 'uAirG', 'uAirD', 'uInside', 'uMirrorOn']) U[name] = { value: 0 };
     for (const name of ['uSun', 'uSunC', 'uCar', 'uF', 'uR', 'uUp', 'uGroundC', 'uDust', 'uRimC', 'uDirt']) U[name] = { value: new THREE.Vector3(0, 1, 0) };
-    for (const name of ['uShN', 'uShF', 'uPano', 'uLivery', 'uTreeC', 'uTreeS', 'uBrushC', 'uBrushS', 'uSmoke', 'uGA', 'uGB']) U[name] = { value: null };
+    for (const name of ['uShN', 'uShF', 'uPano', 'uLivery', 'uTreeC', 'uTreeS', 'uBrushC', 'uBrushS', 'uSmoke', 'uGA', 'uGB', 'uMirrorS']) U[name] = { value: null };
+    U.uWipe = { value: new THREE.Vector4() };
     U.uMud = { value: 1 };
     U.uRes = { value: new THREE.Vector2(1, 1) };
     U.uSH = { value: Array.from({ length: 9 }, () => new THREE.Vector3()) };
@@ -117,7 +119,7 @@
     dome.renderOrder = -10;
 
     // ---------------------------------------------------------------- the car
-    function shape({ n, p, s, m, o, i }) {
+    function shape({ n, p, s, m, o, i, u }) {
       const g = keep(new THREE.BufferGeometry());
       const kind = bytes(m, Uint8Array);
       const open = bytes(o, Uint8Array);
@@ -126,8 +128,31 @@
       g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(bytes(p, Int16Array), (v) => v / 8000), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(bytes(s, Int8Array), (v) => v / 127), 3));
       g.setAttribute('aK', new THREE.BufferAttribute(both, 2));
+      if (u) g.setAttribute('aU', new THREE.BufferAttribute(Float32Array.from(bytes(u, Uint16Array), (v) => v / 65535), 2));
       g.setIndex(new THREE.BufferAttribute(bytes(i, Uint16Array), 1));
       return g;
+    }
+    /**
+     * What the outside has of an inside (seats, two people, a box for a dashboard) and what is in the way of the real one goes
+     * to the end of the list, so that it can be left out. Returns how much is left. cabin.py has the same test.
+     */
+    function sortOut(g) {
+      const { position, normal, aK } = g.attributes;
+      const index = g.index.array;
+      const stay = [];
+      const go = [];
+      for (let k = 0; k < index.length; k += 3) {
+        const three = [index[k], index[k + 1], index[k + 2]];
+        const mean = (f) => (f(three[0]) + f(three[1]) + f(three[2])) / 3;
+        const [x, y, z] = [mean((v) => position.getX(v)), mean((v) => position.getY(v)), Math.abs(mean((v) => position.getZ(v)))];
+        const kind = aK.getX(three[0]);
+        const inner = kind === 8 || kind === 13 || (kind === 11 && y > 1 && Math.abs(x) < 1.5) || (kind === 7 && x > -1.6 && x < 0.7 && y > 0.55 && z < 0.75);
+        const wiper = kind === 2 && x > 0.7 && x < 0.9 && y > 0.88 && y < 0.98 && z < 0.66;
+        const lid = kind === 0 && x < 0.72 && x > -1.72 && y > 0.84 && y < 0.93 && z < 0.74 && mean((v) => normal.getY(v)) > 0.7; // of the lower body, under the windows
+        (inner || wiper || lid ? go : stay).push(...three);
+      }
+      index.set([...stay, ...go]);
+      return stay.length;
     }
     const both = THREE.DoubleSide;
     const dark = keep(new THREE.MeshBasicMaterial({ side: both }));
@@ -142,14 +167,19 @@
       return c;
     }
     const paint = { uniforms: { uWheel: { value: 0 } }, side: both };
-    const body = new THREE.Mesh(shape(ART.car.body), make(G.CAR_V, G.CAR_F, paint));
+    const hull = shape(ART.car.body);
+    const outer = sortOut(hull);
+    const body = new THREE.Mesh(hull, make(G.CAR_V, G.CAR_F, paint));
     const glass = new THREE.Mesh(
       shape(ART.car.glass),
       make(G.CAR_V, G.GLASS_F, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: both, depthWrite: false }),
     );
     body.position.y = glass.position.y = -Rally.SPEC.cg;
     glass.renderOrder = 3;
-    const carParts = [body, glass, caster(body)];
+    const windows = glass.material;
+    const cabin = Rally.makeCabin(THREE, { make, U, shape, caster, keep, scene, renderer });
+    U.uMirrorS.value = cabin.picture;
+    const carParts = [body, glass, caster(body), cabin.group];
     const rim = shape(ART.car.wheel);
     const rimPaint = make(G.CAR_V, G.CAR_F, { ...paint, uniforms: { uWheel: { value: 1 } } });
     const wheelParts = spins.map((_, i) => {
@@ -299,7 +329,7 @@
     const beams = flat(G.BEAMS_F, { tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uBeam: { value: 0 } });
     const lens = Object.fromEntries(['tIn', 'tDepth', 'tB0', 'tB1', 'tB2', 'tB3', 'tRays', 'tBeams'].map((name) => [name, { value: null }]));
     Object.assign(lens, { uInv: { value: new THREE.Matrix4() }, uWas: { value: new THREE.Matrix4() } });
-    for (const name of ['uExposure', 'uBloom', 'uRays', 'uShutter']) lens[name] = { value: 0 };
+    for (const name of ['uExposure', 'uBloom', 'uRays', 'uShutter', 'uCabin']) lens[name] = { value: 0 };
     const films = {};
     function smear(input, to, x, y) {
       blur.uniforms.tIn.value = input.texture;
@@ -332,14 +362,19 @@
       bakeSky(id, look);
       film = films[id] ||= flat(`${G.FINAL}\n${look.lens || 'vec2 lens(vec2 u){ return u; }'}\n${look.grade}\n${G.LAST}`, lens);
       lens.uBloom.value = look.bloom;
+      lens.uCabin.value = look.cabin || 1;
       lens.uShutter.value = view.calm ? 0 : look.shutter;
       round = 0;
     }
+    const spread = (c) => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
     function livery(id) {
       const q = Rally.PAINTS[id];
       Rally.livery(paper.getContext('2d'), q);
       coat.needsUpdate = true;
       U.uRimC.value.set(...q.rim);
+      // the driver wears the liveliest colour of the car
+      const lively = [q.a, q.b, q.base].map((hex) => new THREE.Color(hex)).sort((a, b) => spread(b) - spread(a))[0];
+      cabin.trim(lively.r, lively.g, lively.b);
     }
 
     const sun = new THREE.Vector3();
@@ -363,12 +398,15 @@
       const m = eye.matrixWorld.elements;
       wood.frame(eye, { reach: look.reach || 420, plants: level.plants, all: cut });
       spray.load(eye);
+      if (cabin.on) cabin.frame(dt, car, view.units);
 
       const { autoClear } = renderer;
       renderer.autoClear = false;
       scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
       shadows(car, x, y, z, cut || dt === 0);
+      U.uMirrorOn.value = level.extras ? 1 : 0;
+      if (cabin.on && level.extras) cabin.mirror(car, shell, cut || dt === 0);
       renderer.setRenderTarget(R.full);
       renderer.clear();
       renderer.render(scene, eye);
@@ -403,6 +441,7 @@
       lens.tBeams.value = black.texture;
       if (look.beam && level.extras) {
         beams.uniforms.uInv.value.copy(lens.uInv.value);
+        beams.uniforms.uBeam.value = look.beam * (cabin.on ? 0.45 : 1); // the driver sits behind the lamps and looks along them
         beams.uniforms.tDepth.value = R.full.depthTexture;
         sheetEye.position.copy(eye.position); // this shader asks where the camera is
         pass(beams, R.beams[0]);
@@ -476,6 +515,18 @@
       get ratio() {
         return level.ratio;
       },
+      /** The eye is in the driver's head: the inside of the car is there, and the windows are seen from within. */
+      get inside() {
+        return cabin.on;
+      },
+      set inside(v) {
+        if (v === cabin.on) return;
+        cabin.on = v;
+        U.uInside.value = v ? 1 : 0;
+        glass.material = v ? cabin.pane : windows;
+        hull.setDrawRange(0, v ? outer : Infinity);
+      },
+      cabin,
       /** True when the graphics driver refused one of the shaders, which is only known after drawing with it. */
       get broken() {
         return renderer.info.programs.some((p) => p.diagnostics && !p.diagnostics.runnable);
@@ -498,7 +549,9 @@
         // Shaders are made now and not in the first corner, where that would stop the picture for a moment.
         warm = true;
         renderer.setRenderTarget(black);
-        renderer.compile(scene, eye);
+        const { material } = glass;
+        for (glass.material of [windows, cabin.pane]) renderer.compile(scene, eye);
+        glass.material = material;
         for (sheet.material of [rays, beams]) renderer.compile(sheetScene, sheetEye);
         renderer.setRenderTarget(null);
       },

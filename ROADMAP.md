@@ -607,6 +607,8 @@ Id `rally`, in the library as In Progress Rally Game. The owner asked for the dr
 - [ ] A real gamepad and a wheel. Only a simulated gamepad has been tried
 - [ ] The sound by ear. Only its level and pitch were measured
 - [x] An art direction. The first round of mockups was too stylised for the owner (`dev/mockups/rally-looks.html`); of the second, closer to a real sim, the owner liked all five. They are in as weather: clear, evening, rain, night and fog (N, or the start screen). Rain is wet ground with less grip and its own best times. One display for all of them, and five paints for the car
+- [x] A cockpit camera (C, or Settings), asked for by the owner: the car's own interior with working dials, a display with gear, speed and lamps for the revs, a mirror, wipers in the rain, and hands that steer, change gear and pull the handbrake. Plain has a simple one
+- [ ] The cockpit on the owner's PC: the frame rate is unmeasured (it draws up to twice the triangles, though not more pixels), and nobody has driven from it by hand. Seat height and field of view are guesses
 - [ ] How fast the real picture is on the office PC. It has only run without a graphics chip, where speed says nothing. If it is slow the game goes to Lighter, then to fewer pixels, and says when to pick Plain
 - [ ] Rain and night by hand: is the grip in the rain right, and can you see enough at night on an office screen?
 - [ ] A name
