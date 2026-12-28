@@ -620,14 +620,19 @@ Id `full-slew`. The owner asked for a Redout-type racer inspired by Speed Racer:
 - [x] A new look, from pictures the owner sent of cars and places they like (dark neon science fiction). The cars lost their ball wheels and hang on lifters: four bodies to pick from (Razorbill, Halcyon, Castor, Lamprey), each in two coats of paint. The places are a city on the water at dusk (Meridian Bay, was Carousel), a moon base under a planet (Farside, was Nightshift), and a new circuit coiled round a black hole (Infall). All designs are our own
 - [x] Slewing has to pay. At first a driver who never did it kept up by leaning on the rails; now rails cost speed, and there is less grip without slewing
 - [x] The owner's verdict on the drift: the back should step out more, and it should come with turning instead of a button. It was Space, and bends settled at about 25°. Now holding a turn brings the back out by itself, to about 50° in an ordinary bend, a tap only moves the car over, and the tail swings while the nose holds the line. The rivals were made faster to match
-- [ ] The owner's verdict on the new drift. The numbers were set with scripted hands on the keys (`dev/tests/full-slew-driver.cjs`)
+- [x] The owner's verdict on the new drift: "looks great"
+- [x] Five more circuits, each a place of its own: Hadal (a research town on the sea floor), Thunderhead (a power station in a storm), Crucible (a foundry in a volcano), Rime (a frozen sea under the northern lights) and Gloamwood (a forest of glowing fungus). All eight can be driven backwards too
+- [x] Four more cars (Mobula, Auroch, Narwhal, Torc), and what a car is good at: top speed, acceleration, handling, boost, weight. The owner asked for clear trade-offs where no car is the wrong choice: over all circuits the eight are within 0.6 s of 34.5 s a lap (tested)
+- [x] A main menu: cups, a single race, practice, a Grand Prix, settings. Eight cups of three races; a podium opens the next cup and wins open the four new cars, as the owner chose. Qualifying is one flying lap: always in a Grand Prix, optional in a cup, where you start last without it
+- [x] The four extras the owner picked: a ghost of the best lap in Practice, slams (swing the tail into a rival), circuits backwards, and music (a tune for every circuit, made in code, which builds up with speed and boost)
+- [ ] The owner's verdict on the cups: how hard they are, and how soon they open things. Set with scripted hands on the keys (`dev/tests/full-slew-driver.cjs`)
 - [ ] Space now only spins the car in the air. It could be the boost
 - [ ] The owner's verdict on the new look
 - [ ] How fast it runs on the office PC. It has only run without a graphics chip, where speed says little; there the new look takes three to four times as long to draw as the first one. It lowers its own resolution when it is slow, and Graphics has a Low
-- [x] Hard was uneven, much easier on Infall. The scripted good driver now finishes about 5th of 8 on Meridian Bay, 7th on Farside and 4th on Infall
-- [ ] The sound by ear. Nobody has listened to it
+- [x] Hard was uneven, much easier on Infall. On the eight circuits the scripted good driver now finishes between 3rd and 6th of 8 on Hard
+- [ ] The sound and the music by ear. They have only been measured (loudness, gaps, clipping), nobody has listened to them
 - [ ] A real gamepad. Only a simulated one has been tried
-- [ ] The owner's choices for what comes next: fighting with the cars, a championship or single races, music, more circuits, a ghost of the best lap, touch controls, and a name
+- [ ] The owner's choices for what comes next: rivals with a character of their own, a daily circuit made from a seed, an elimination race, two players on one keyboard, touch controls, and a name
 
 ## New games
 

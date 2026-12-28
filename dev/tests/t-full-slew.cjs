@@ -38,6 +38,23 @@ const open = async (page) => {
 };
 const button = (page, text) => page.locator('.kit-panel .btn').filter({ hasText: text }).click();
 const pill = (page, text) => page.locator('.kit-panel button').filter({ hasText: text }).click();
+/** How many colours a screenshot has in the middle of the picture, clear of the menus and the readouts. */
+const onScreen = async (page) => {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [40, 30];
+    const g = c.getContext('2d');
+    g.drawImage(img, img.width * 0.55, img.height * 0.2, img.width * 0.25, img.height * 0.5, 0, 0, 40, 30);
+    const px = g.getImageData(0, 0, 40, 30).data;
+    const seen = new Set();
+    for (let i = 0; i < px.length; i += 4) seen.add((px[i] >> 3) * 4096 + (px[i + 1] >> 3) * 64 + (px[i + 2] >> 3));
+    return seen.size;
+  }, png);
+};
 /** One frame, so that a picture shows what is there now. */
 const still = (page) => page.evaluate(() => {
   window.__fullSlew.loop.stop();
@@ -260,6 +277,8 @@ run('full-slew', async (page, { shot }) => {
   await sleep(300);
   assert.strictEqual(await page.evaluate(() => window.__fullSlew.race.cars[0].s), s0, 'the car stands still while paused');
   await fits('paused');
+  // `fits` changed the size of the window, which wipes the picture. It has to be drawn again though nothing moves.
+  assert((await onScreen(page)) > 20, 'the picture is gone after a change of size while paused');
   await shot('paused');
   await page.keyboard.press('Escape');
   assert.strictEqual((await state(page)).mode, 'drive');

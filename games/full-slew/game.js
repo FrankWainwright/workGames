@@ -472,6 +472,7 @@ WorkGames.registerGame('full-slew', {
     function size() {
       const ratio = (prefs.graphics === 'low' ? 0.6 : Math.min(window.devicePixelRatio || 1, 1.5)) * scale;
       view.size(Math.max(2, canvas.clientWidth), Math.max(2, canvas.clientHeight), ratio);
+      if (mode === 'paused') draw(0); // a new size wipes the picture, and nothing else draws now
     }
     const watcher = new ResizeObserver(size);
     watcher.observe(canvas);
@@ -487,6 +488,7 @@ WorkGames.registerGame('full-slew', {
       }
     }
 
+    const draw = (dt) => view.frame(dt, race, { car: race.cars[0], camera: mode === 'menu' ? 'show' : mode === 'done' ? 'orbit' : prefs.camera });
     function frame(dt) {
       thumb(dt);
       sound.beat(mode === 'drive' ? race.cars[0] : null);
@@ -496,7 +498,7 @@ WorkGames.registerGame('full-slew', {
       const me = race.cars[0];
       for (const car of race.cars) view.rub(car);
       haunt(me);
-      view.frame(dt, race, { car: me, camera: mode === 'menu' ? 'show' : mode === 'done' ? 'orbit' : prefs.camera });
+      draw(dt);
       if (mode !== 'menu') {
         readouts();
         sound.frame(me);

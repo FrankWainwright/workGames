@@ -255,7 +255,7 @@ pieces: [
 ],
 ```
 
-This describes the road only. Its colours are in `THEMES` in `paint.js`, under the same id, its sky in `sky.js` and what stands round it in `places.js`. `node dev/tests/t-full-slew-rules.cjs` says if a circuit crosses itself, bends too tightly or cannot be driven. `node dev/covers/full-slew.cjs games/full-slew/cover.webp` photographs the menu cover.
+This describes the road only. Every circuit can also be driven backwards, which `track.js` works out by itself. What it looks like (colours, sky, scenery) is in `place-<id>.js`; the first three have theirs in `paint.js`, `sky.js` and `places.js`. The cups, three circuits each, are the list `CUPS` in `cups.js`, and what each car is good at is `CARS` in `car.js`. `node dev/tests/t-full-slew-rules.cjs` says if a circuit crosses itself, bends too tightly or cannot be driven. `node dev/covers/full-slew.cjs games/full-slew/cover.webp` photographs the menu cover, and `node dev/covers/full-slew-places.cjs [circuit …]` the pictures on the cards of the tracks.
 
 ## The rally car
 
