@@ -6,6 +6,7 @@
 //   car.js         how a car drives (SPEC has the numbers to tune, CARS what each car is good at)
 //   race.js        the start, laps, places, rivals, wakes, bumps, slams, and flying laps
 //   cups.js        cups, points, what they open; and the ghost of a lap
+//   keys.js        which key does what, and changing that
 //   menu.js        every page of the menus
 //   paint.js       colours of the first three circuits (THEMES) and the shaders
 //   sky.js         the skies, painted once
@@ -14,7 +15,7 @@
 //   places.js      lays the road, and puts up the first three places; place-<id>.js has the others
 //   look.js        draws a race
 //   sound.js       makes the sounds, music.js the music
-// The first four have no page code and also run in Node: dev/tests/full-slew-driver.cjs drives them.
+// The first four and keys.js have no page code and also run in Node: dev/tests/full-slew-driver.cjs drives them.
 WorkGames.registerGame('full-slew', {
   async mount(root, { signal, storage, exit }) {
     const { kit, h } = WorkGames;
@@ -26,7 +27,7 @@ WorkGames.registerGame('full-slew', {
       L.load('shapes', 'textures', 'three'),
       own('car').then(() => own('race', 'cups')),
       own('craft-more').then(() => own('craft')),
-      own('paint', 'sky', 'models', 'places', 'place-hadal', 'place-thunderhead', 'place-crucible', 'place-rime', 'place-gloamwood', 'look', 'sound', 'music', 'menu'),
+      own('paint', 'sky', 'models', 'places', 'place-hadal', 'place-thunderhead', 'place-crucible', 'place-rime', 'place-gloamwood', 'look', 'sound', 'music', 'keys', 'menu'),
       L.font('bebas-neue'), L.font('barlow-condensed'),
     ]);
     if (signal.aborted) return null;
@@ -47,6 +48,8 @@ WorkGames.registerGame('full-slew', {
     if (!FS.LEVELS[prefs.rivals]) prefs.rivals = 'normal';
     if (!CAMERAS[prefs.camera]) prefs.camera = 'chase';
     if (!FS.CARS[prefs.craft]) prefs.craft = 'razorbill';
+    prefs.keys = FS.readKeys(prefs.keys);
+    prefs.keyNames = prefs.keyNames || {}; // what is printed on the player's own keys, by code
     const save = () => storage.set('prefs', prefs);
     const done = () => storage.get('cups', {});
     const keptCup = () => {
@@ -216,9 +219,14 @@ WorkGames.registerGame('full-slew', {
         label.textContent = { lap: 'Pole', practice: 'Ghost', race: 'Place' }[stage];
         hud.set('best', clock(storage.get(`lap:${track.key}`, null)));
         hud.set('place', stage === 'lap' ? clock(run.pole[0].time) : '–');
-        help.textContent = `← → steer: hold it and the back comes out   ·   X boost   ·   ↓ brake${prefs.gas === 'manual' ? '   ·   ↑ throttle' : ''}`;
+        hint();
         say(stage === 'race' ? '' : stage === 'lap' ? 'One flying lap' : 'Practice', 1.8);
       });
+    }
+    /** The line of keys at the bottom, with the first key of each. */
+    function hint() {
+      const key = (action) => FS.keyName(prefs.keys[action].find(Boolean) || '–', prefs.keyNames);
+      help.textContent = [`${key('left')} ${key('right')} steer: hold it and the back comes out`, `${key('boost')} boost`, `${key('brake')} brake`, prefs.gas === 'manual' && `${key('gas')} throttle`].filter(Boolean).join('   ·   ');
     }
     /** The ghost of the best lap here, if one is kept. */
     function summon() {
@@ -346,26 +354,31 @@ WorkGames.registerGame('full-slew', {
     // ================================================================ keys and gamepad
     const free = () => run && (run.kind === 'race' || run.kind === 'practice'); // start again whenever you like
     const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const fresh = new Set(); // keys that went down in the air, see keys.js
     const keys = kit.keyboard(signal, (event) => {
       const { code } = event;
+      const is = (action) => prefs.keys[action].includes(code);
+      // Tab, / and others mean something to the browser too.
+      if (mode === 'drive' && Object.values(prefs.keys).some((codes) => codes.includes(code))) event.preventDefault();
       if (menu.visible && ARROWS[code]) return menu.move(...ARROWS[code]);
       if (event.repeat) return;
-      if (code === 'Escape' || code === 'KeyP') {
+      if (mode === 'drive' && race.cars[0].air) fresh.add(code);
+      if (code === 'Escape' || is('pause')) {
         if (mode === 'drive') pause();
         else if (menu.visible && (code === 'Escape' || mode === 'paused')) menu.back();
       } else if (menu.visible && code === 'Enter') menu.press();
-      else if (code === 'KeyM' && !menu.visible) {
+      else if (is('sound') && !menu.visible) {
         prefs.sound = prefs.sound === 'on' ? 'off' : 'on';
         save();
         sound.on = prefs.sound === 'on';
         kit.toast(root, `Sound ${prefs.sound}`);
       } else if (mode !== 'drive') return;
-      else if (code === 'KeyC') {
+      else if (is('camera')) {
         const ids = Object.keys(CAMERAS);
         prefs.camera = ids[(ids.indexOf(prefs.camera) + 1) % ids.length];
         save();
         kit.toast(root, `Camera: ${CAMERAS[prefs.camera]}`);
-      } else if (code === 'KeyR' && free()) nextRace();
+      } else if (is('again') && free()) nextRace();
     });
     kit.onHide(signal, pause);
 
@@ -399,15 +412,11 @@ WorkGames.registerGame('full-slew', {
       else if (yes || start) menu.press();
       else if (no) menu.back();
     }
-    /** What the player asks for now. Shift is left out on purpose: five taps of it bring up a Windows dialog. */
+    /** What the player asks for now. */
     function ask() {
-      const out = {
-        steer: keys.isDown('ArrowRight', 'KeyD') - keys.isDown('ArrowLeft', 'KeyA'),
-        spin: keys.isDown('Space'),
-        boost: keys.isDown('KeyX', 'KeyJ'),
-        brake: keys.isDown('ArrowDown', 'KeyS') ? 1 : 0,
-        throttle: prefs.gas === 'auto' || keys.isDown('ArrowUp', 'KeyW') ? 1 : 0,
-      };
+      if (!race.cars[0].air) fresh.clear();
+      const want = FS.asked(prefs.keys, keys.held, fresh);
+      const out = { steer: want.right - want.left, spin: want.spin, boost: want.boost, brake: +want.brake, throttle: +(prefs.gas === 'auto' || want.gas) };
       const pad = gamepad();
       if (pad) {
         const b = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
@@ -524,13 +533,14 @@ WorkGames.registerGame('full-slew', {
     const loop = kit.loop(signal, frame);
 
     const menu = FS.makeMenu({
-      h, kit, root, at, storage, prefs, save, done, keptCup, trackOf, clock, nth, chip, exit, backdrop,
+      h, kit, root, signal, at, storage, prefs, save, done, keptCup, trackOf, clock, nth, chip, exit, backdrop,
       begin, carryOn, nextRace, resume, crown,
       run: () => run,
       again: nextRace,
       raceNow: () => drive('race'),
       leave: () => menu.home(),
       tick: () => sound.hear('tick'),
+      onKeys: hint,
       onGraphics() {
         scale = 1;
         view.quality(prefs.graphics);

@@ -58,24 +58,14 @@
     prix: { name: 'Grand Prix', about: 'One flying lap decides where you start. Then five laps.' },
   };
   const MEDALS = { 1: 'gold', 2: 'silver', 3: 'bronze' };
-  const KEYS = [
-    ['← →  or  A D', 'Steer. A tap moves over; hold it and the back comes out, which fills the boost'],
-    ['X  or  J', 'Boost'],
-    ['↓  or  S', 'Brake'],
-    ['Space', 'In the air: hold it and steer to spin. A full turn fills the boost'],
-    ['C, M', 'Camera, sound'],
-    ['R', 'Start again (Just race and Practice)'],
-    ['Esc  or  P', 'Pause'],
-    ['Gamepad', 'Left stick, right trigger, left trigger brakes, X or B boosts, A spins'],
-  ];
-
   function makeMenu(G) {
-    const { h, kit, root, storage, prefs, save, trackOf, clock, nth } = G;
+    const { h, kit, root, signal, storage, prefs, save, trackOf, clock, nth } = G;
     const overlay = kit.overlay(root);
     const panel = overlay.el.querySelector('.kit-panel');
     let back = null; // what Escape does on this page
 
     function show(screen, { focus, goBack = null, ...page }) {
+      listen(null);
       root.dataset.screen = screen;
       back = goBack;
       overlay.show(page);
@@ -84,6 +74,7 @@
       if (el) el.focus({ preventScroll: true });
     }
     const hide = () => {
+      listen(null);
       root.dataset.screen = '';
       back = null;
       overlay.hide();
@@ -136,7 +127,7 @@
       save();
     });
     const settings = () => [
-      setting('gas', 'Throttle', [['auto', 'Automatic'], ['manual', 'On ↑ or W']]),
+      setting('gas', 'Throttle', [['auto', 'Automatic'], ['manual', `On ${keysOf('gas').join(' or ') || 'a key'}`]], G.onKeys),
       setting('camera', 'Camera', [['chase', 'Chase'], ['low', 'Low'], ['nose', 'Nose']]),
       setting('graphics', 'Graphics', [['high', 'High'], ['low', 'Low (slow PCs)']], G.onGraphics),
       setting('sound', 'Sound', [['off', 'Off'], ['on', 'On']], G.onSound),
@@ -169,7 +160,7 @@
           item('race', KINDS.race.name, KINDS.race.about, () => tracks('race')),
           item('practice', KINDS.practice.name, KINDS.practice.about, () => tracks('practice')),
           item('prix', KINDS.prix.name, KINDS.prix.about, () => tracks('prix')),
-          item('settings', 'Settings', 'Throttle, camera, graphics, sound, music, and all the keys.', page),
+          item('settings', 'Settings', 'Throttle, camera, graphics, sound, music, and the keys.', page),
           item('exit', 'Back to WorkGames', '', G.exit)),
         focus: `.fs-item[data-id="${kept && prefs.last === 'cup' ? 'kept' : prefs.last || 'cup'}"]`,
       });
@@ -186,10 +177,119 @@
       show('settings', {
         title: 'Settings',
         options: settings(),
-        content: h('dl', { class: 'fs-keys' }, KEYS.map(([key, what]) => h('div', {}, h('dt', {}, key), h('dd', {}, what)))),
-        buttons: [{ label: 'Done', primary: true, onClick: goBack }],
+        content: h('dl', { class: 'fs-keys' }, whatKeysDo().map(([key, what]) => h('div', {}, h('dt', {}, key), h('dd', {}, what)))),
+        buttons: [{ label: 'Done', primary: true, onClick: goBack }, { label: 'Change keys', onClick: () => keysPage(() => settingsPage(goBack)) }],
         goBack,
       });
+    }
+
+    // ================================================================ which key does what
+    const nameOfKey = (code) => FS.keyName(code, prefs.keyNames);
+    const keysOf = (action) => prefs.keys[action].filter(Boolean).map(nameOfKey);
+    function whatKeysDo() {
+      const of = keysOf;
+      const list = (names) => names.join('  or  ') || 'No key';
+      const [left, right] = [of('left'), of('right')];
+      const pairs = left.length === right.length ? left.map((name, i) => `${name} ${right[i]}`) : [`${left.join(' ')} ${right.join(' ')}`.trim()];
+      return [
+        [list(pairs), 'Steer. A tap moves over; hold it and the back comes out, which fills the boost'],
+        [list(of('boost')), 'Boost'],
+        [list(of('brake')), 'Brake'],
+        [list(of('spin')), 'In the air: hold it and steer to spin. A full turn fills the boost'],
+        [`${list(of('camera'))}, ${list(of('sound'))}`, 'Camera, sound'],
+        [list(of('again')), 'Start again (Just race and Practice)'],
+        [list(['Esc', ...of('pause')]), 'Pause'],
+        ['Gamepad', 'Left stick, right trigger, left trigger brakes, X or B boosts, A spins'],
+      ];
+    }
+
+    let listening = null; // the slot that waits for a key: { action, slot, el }
+    let tellKeys = () => {}; // writes down what is in every slot, and a message under them
+    const HOW = 'Pick a slot and press the new key. Every action can have two.';
+    function listen(next, message) {
+      const was = listening;
+      listening = next;
+      if (was || next) tellKeys(next ? `Press a key for ${FS.ACTIONS[next.action].name}. Delete empties the slot, Esc keeps it as it is.` : message || HOW);
+    }
+    function change(code) {
+      const { action, slot } = listening;
+      const others = FS.setKey(prefs.keys, action, slot, code);
+      save();
+      G.onKeys();
+      const { ACTIONS } = FS;
+      const now = ACTIONS[action].name;
+      const said = [code ? `${nameOfKey(code)} is now ${now}.` : `${now}: that slot is empty now.`];
+      for (const other of others) said.push(other.code ? `${ACTIONS[other.action].name} has ${nameOfKey(other.code)} instead.` : `${ACTIONS[other.action].name} has lost it.`);
+      if (code && prefs.keys.boost.includes(code) && prefs.keys.spin.includes(code)) said.push('It boosts on the road. In the air, press it again to spin.');
+      if (/^Shift/.test(code || '')) said.push('Five presses in a row open Sticky Keys in Windows. You can turn that off in its settings.');
+      listen(null, said.join(' '));
+    }
+    // Before anything else sees them, so that a key that is being picked does nothing else.
+    let swallow = null;
+    window.addEventListener('keydown', (event) => {
+      if (!listening) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      const { code, key } = event;
+      swallow = code;
+      if (code === 'Escape') return listen(null);
+      if (code === 'Delete' || code === 'Backspace') return change(null);
+      const why = FS.refuseKey(code);
+      if (why) return tellKeys(why);
+      // On keyboards of other countries other letters are printed on the same keys.
+      if (/^Key/.test(code) && /^\p{L}$/u.test(key)) prefs.keyNames[code] = key.toUpperCase();
+      else if (!/^(Digit|Numpad|Space)/.test(code) && key.length === 1 && !event.shiftKey) prefs.keyNames[code] = key;
+      change(code);
+    }, { signal, capture: true });
+    window.addEventListener('keyup', (event) => {
+      if (event.code !== swallow) return;
+      swallow = null;
+      event.preventDefault(); // letting go of Space would press the button
+      event.stopImmediatePropagation();
+    }, { signal, capture: true });
+    window.addEventListener('blur', () => listen(null), { signal });
+
+    function keysPage(goBack) {
+      const { ACTIONS } = FS;
+      const slots = [];
+      const note = h('p', { class: 'fs-note', role: 'status' }, HOW);
+      const rows = Object.entries(ACTIONS).map(([action, { name, keys, fixed }]) => h('div', { class: 'fs-bind' },
+        h('span', { class: 'fs-bind__name' }, name),
+        fixed && h('button', { type: 'button', class: 'fs-key', disabled: true, title: 'Always' }, fixed),
+        keys.map((_, slot) => {
+          const el = h('button', { type: 'button', class: 'fs-key', 'data-id': `${action}-${slot}`, onclick: () => listen(listening && listening.el === el ? null : { action, slot, el }) });
+          slots.push({ action, slot, el });
+          return el;
+        })));
+      tellKeys = (message) => {
+        note.textContent = message;
+        for (const { action, slot, el } of slots) {
+          const code = prefs.keys[action][slot];
+          const waits = !!listening && listening.el === el;
+          el.textContent = waits ? 'Press a key' : code ? nameOfKey(code) : '–';
+          el.classList.toggle('is-waiting', waits);
+          el.classList.toggle('is-missing', !waits && !prefs.keys[action].some(Boolean) && !ACTIONS[action].fixed);
+          el.setAttribute('aria-label', `${ACTIONS[action].name}, key ${slot + 1}: ${waits ? 'press a key' : code ? nameOfKey(code) : 'none'}`);
+        }
+      };
+      show('keys', {
+        title: 'Keys',
+        content: h('div', {}, h('div', { class: 'fs-binds' }, rows), note),
+        buttons: [{ label: 'Done', primary: true, onClick: goBack }, {
+          label: 'Back to the usual keys',
+          onClick() {
+            prefs.keys = FS.readKeys();
+            save();
+            G.onKeys();
+            listening = null;
+            tellKeys('These are the usual keys again.');
+          },
+        }],
+        goBack,
+      });
+      tellKeys(HOW);
+      slots[0].el.focus({ preventScroll: true });
     }
 
     // ================================================================ which cup
@@ -332,6 +432,7 @@
         buttons: [
           { label: 'Go on', primary: true, onClick: G.resume },
           again && { label: 'Start again', onClick: G.again },
+          { label: 'Change keys', onClick: () => keysPage(paused) },
           { label: run.kind === 'cup' ? 'Leave (the cup is kept)' : 'Leave', onClick: G.leave },
         ].filter(Boolean),
         goBack: G.resume,
@@ -404,6 +505,7 @@
     // ================================================================ arrows and a gamepad
     /** To the nearest button that way. In a group that also picks it; coming in from outside lands on what is picked. */
     function move(dx, dy) {
+      listen(null);
       const all = [...panel.querySelectorAll('button:not([disabled])')].filter((b) => b.offsetParent);
       const from = all.includes(document.activeElement) ? document.activeElement : null;
       if (!from) {
@@ -445,7 +547,8 @@
         return overlay.visible;
       },
       back() {
-        if (back) back();
+        if (listening) listen(null);
+        else if (back) back();
       },
       overlay,
     };

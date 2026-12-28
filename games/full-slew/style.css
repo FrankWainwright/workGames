@@ -351,6 +351,7 @@
 }
 
 .fs-pick:focus-visible,
+.fs-key:focus-visible,
 .fs-item:focus-visible {
   outline: 3px solid var(--fs-amber);
   outline-offset: 2px;
@@ -360,9 +361,15 @@
   outline-width: 0;
 }
 
+/* Pages full of small things: the picture steps back. */
+.fs[data-screen='cups'] .kit-overlay,
+.fs[data-screen='tracks'] .kit-overlay,
+.fs[data-screen='keys'] .kit-overlay {
+  background: rgba(4, 8, 17, 0.84);
+}
+
 .fs[data-screen='cups'] .kit-overlay,
 .fs[data-screen='tracks'] .kit-overlay {
-  background: rgba(4, 8, 17, 0.84);
   justify-items: center;
   padding-inline: clamp(16px, 4vw, 60px);
 }
@@ -654,7 +661,7 @@
 
 .fs-keys div {
   display: grid;
-  grid-template-columns: 6.4rem 1fr;
+  grid-template-columns: 7.6rem 1fr;
   gap: 0.8rem;
 }
 
@@ -664,6 +671,74 @@
 
 .fs-keys dd {
   margin: 0;
+}
+
+/* Which key does what: two columns of actions, each with its slots. */
+.fs[data-screen='keys'] .kit-panel {
+  width: min(900px, 100%);
+}
+
+.fs[data-screen='keys'] .kit-title {
+  font-size: clamp(2.6rem, 8vh, 4.4rem);
+}
+
+.fs-binds {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(5, auto);
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem 2.4rem;
+}
+
+.fs-bind {
+  display: grid;
+  grid-template-columns: 1fr 6.6rem 6.6rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fs-bind__name {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.fs-key {
+  min-height: 2.1rem;
+  padding: 0.1em 0.4em;
+  border: 1px solid rgba(150, 215, 255, 0.5);
+  border-radius: 3px;
+  background: rgba(4, 8, 17, 0.55);
+  color: var(--fs-ice);
+  font: 700 1.1rem var(--fs-text);
+  white-space: nowrap;
+  transform: skewX(-8deg);
+  cursor: pointer;
+}
+
+.fs-key:hover:not([disabled]) {
+  border-color: var(--fs-cyan);
+}
+
+.fs-key[disabled] {
+  border-style: dashed;
+  opacity: 0.55;
+  cursor: default;
+}
+
+.fs-key.is-missing {
+  border-color: var(--fs-amber);
+  color: var(--fs-amber);
+}
+
+.fs-key.is-waiting {
+  border-color: var(--fs-cyan);
+  background: var(--fs-cyan);
+  color: var(--fs-night);
+}
+
+/* Room for the longest message, so that the buttons under it stay where they are. */
+.fs[data-screen='keys'] .fs-note {
+  min-height: 3.1em;
 }
 
 .fs .btn[disabled] {
@@ -819,6 +894,12 @@
 @media (max-width: 900px) {
   .fs-help {
     display: none;
+  }
+
+  .fs-binds {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: 1fr;
   }
 }
 

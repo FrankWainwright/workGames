@@ -22,7 +22,7 @@ const check = (name, fn) => {
 };
 
 check('no luck in the rules', () => {
-  for (const f of ['track', 'car', 'race', 'cups']) {
+  for (const f of ['track', 'car', 'race', 'cups', 'keys']) {
     const src = fs.readFileSync(path.join(__dirname, `../../games/full-slew/${f}.js`), 'utf8');
     assert(!/Math\.random|\bwindow\b|\bdocument\b/.test(src), `${f}.js uses Math.random or the page`);
   }
@@ -401,5 +401,59 @@ check('the ghost drives the lap it was made from', () => {
     assert(Math.abs(ghost.long - r.cars[0].laps[0]) < 0.12, `${hz} Hz: ${ghost.long} s long, the lap took ${r.cars[0].laps[0].toFixed(2)}`);
     assert(along < 1 && across < 2.5 && late < 0.02, `${hz} Hz: up to ${along.toFixed(2)} m along, ${across.toFixed(2)} m across and ${late.toFixed(3)} s off`);
   }
+});
+check('changing keys: no key does two things, except boost and spin, and nobody is robbed without being told', () => {
+  const plain = FS.readKeys();
+  assert.deepStrictEqual([plain.boost, plain.spin, plain.pause], [['KeyX', 'KeyJ'], ['Space', null], ['KeyP']]);
+  const all = (keys) => Object.entries(keys).flatMap(([a, codes]) => codes.filter(Boolean).map((c) => [a, c]));
+  const sound = (keys, label) => {
+    for (const [a, c] of all(keys)) for (const [b, d] of all(keys)) {
+      if (a !== b && c === d) assert.deepStrictEqual([a, b].sort(), ['boost', 'spin'], `${label}: ${c} does ${a} and ${b}`);
+    }
+    for (const [a, codes] of Object.entries(keys)) {
+      assert.strictEqual(codes.length, plain[a].length);
+      const used = codes.filter(Boolean);
+      assert.strictEqual(new Set(used).size, used.length, `${label}: ${a} has the same key twice`);
+    }
+  };
+  // Anything a player may do, in any order.
+  const dice = WorkGames.library.rng('full-slew keys');
+  const codes = ['KeyX', 'KeyJ', 'KeyA', 'KeyD', 'KeyC', 'KeyP', 'Space', 'ShiftLeft', 'ArrowUp', 'ArrowDown', 'Enter', 'KeyQ', null];
+  const actions = Object.keys(FS.ACTIONS);
+  let keys = FS.readKeys();
+  for (let i = 0; i < 20000; i++) {
+    const [action, code] = [dice.pick(actions), dice.pick(codes)];
+    const slot = dice.int(0, keys[action].length - 1);
+    const before = JSON.parse(JSON.stringify(keys));
+    const told = FS.setKey(keys, action, slot, code);
+    const label = `${action} ${slot} to ${code}, from ${JSON.stringify(before)}`;
+    assert.strictEqual(keys[action][slot], code, label);
+    sound(keys, label);
+    for (const other of actions) if (other !== action) {
+      assert.strictEqual(JSON.stringify(before[other]) !== JSON.stringify(keys[other]), told.some((t) => t.action === other), `${label}: ${other}`);
+    }
+    assert.deepStrictEqual(FS.readKeys(JSON.parse(JSON.stringify(keys))), keys, `${label}: saved and read again`);
+    if (i % 50 === 49) keys = FS.readKeys();
+  }
+  // Two keys change places.
+  keys = FS.readKeys();
+  assert.deepStrictEqual(FS.setKey(keys, 'boost', 0, 'KeyC'), [{ action: 'camera', code: 'KeyX' }]);
+  // A broken save, and one from before an action existed.
+  sound(FS.readKeys({ left: 'x', right: [7, 'F5'], boost: ['KeyC', 'KeyC'], brake: ['KeyC'] }), 'a broken save');
+  assert.deepStrictEqual(FS.readKeys({ boost: ['KeyP', null] }).pause, [null], 'a new action does not take a key the player gave away');
+  for (const code of ['ControlLeft', 'AltRight', 'MetaLeft', 'F5', 'CapsLock', 'Escape', 'Delete', '']) assert(FS.refuseKey(code), `${code} should be refused`);
+  for (const code of ['ShiftLeft', 'ShiftRight', 'Space', 'Enter', 'Numpad4', 'Slash', 'KeyB']) assert(!FS.refuseKey(code) && FS.keyName(code), code);
+
+  // One key for both: boost on the road; in the air only a new press spins.
+  keys = FS.readKeys();
+  FS.setKey(keys, 'boost', 0, 'Space');
+  const at = (held, fresh) => {
+    const { boost, spin } = FS.asked(keys, new Set(held), new Set(fresh));
+    return [boost, spin];
+  };
+  assert.deepStrictEqual([at(['Space'], []), at(['Space'], ['Space'])], [[true, false], [false, true]]);
+  assert.deepStrictEqual(at(['KeyJ', 'Space'], ['Space']), [true, true], 'the other boost key stays a boost key');
+  keys = FS.readKeys();
+  assert.deepStrictEqual([at(['Space'], []), at(['KeyX'], ['KeyX'])], [[false, true], [true, false]], 'with a key each it does not matter when they went down');
 });
 console.log('Full Slew: all rules hold');

@@ -293,6 +293,108 @@ run('full-slew', async (page, { shot }) => {
   await page.keyboard.press('Escape');
   assert.strictEqual((await state(page)).mode, 'drive');
 
+  // ---- other keys, changed while paused: Shift boosts, and what it does not may be read under the slots
+  const slot = (id) => page.locator(`.fs-key[data-id="${id}"]`);
+  const note = () => page.locator('.fs-note').innerText();
+  await page.keyboard.press('Escape');
+  await button(page, 'Change keys');
+  assert.strictEqual((await state(page)).screen, 'keys');
+  await fits('the keys');
+  await slot('boost-0').click();
+  assert.strictEqual(await slot('boost-0').innerText(), 'Press a key');
+  await shot('keys-waiting');
+  await page.keyboard.press('Escape');
+  assert.deepStrictEqual([(await state(page)).screen, await slot('boost-0').innerText()], ['keys', 'X'], 'Escape only stops the waiting');
+  await slot('boost-0').click();
+  await page.keyboard.press('Control');
+  assert.match(await note(), /Ctrl/);
+  await page.keyboard.press('ShiftLeft');
+  assert.strictEqual(await slot('boost-0').innerText(), 'Left Shift');
+  assert.match(await note(), /Left Shift is now Boost.*Sticky Keys/);
+  // With the keyboard alone, Space on Space's own slot included. The arrows are taken from steering and it is told.
+  await slot('camera-0').focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Space');
+  assert.deepStrictEqual([await slot('camera-0').innerText(), await slot('spin-0').innerText()], ['Space', 'C'], 'two keys change places');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('KeyC');
+  assert.deepStrictEqual([await slot('camera-0').innerText(), await slot('spin-0').innerText()], ['C', 'Space'], 'and back');
+  await slot('brake-1').click();
+  await page.keyboard.press('Delete');
+  assert.strictEqual(await slot('brake-1').innerText(), '–');
+  await fits('the keys with a message');
+  await shot('keys');
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await sleep(100);
+  await shot('keys-small');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  assert.deepStrictEqual((await saved(page, 'prefs')).keys.boost, ['ShiftLeft', 'KeyJ']);
+  await page.keyboard.press('Escape');
+  assert.strictEqual((await state(page)).screen, 'paused');
+  await page.keyboard.press('Escape');
+  assert.match(await page.locator('.fs-help').innerText(), /Left Shift boost/);
+  const drives = () => page.evaluate(() => Object.assign(window.__fullSlew.race.cars[0], { energy: 1, boosting: false }) && null);
+  await drives();
+  await page.keyboard.down('KeyX');
+  await sleep(300);
+  assert(!(await page.evaluate(() => window.__fullSlew.race.cars[0].boosting)), 'the old key still boosts');
+  await page.keyboard.up('KeyX');
+  await page.keyboard.down('ShiftLeft');
+  await car(() => window.__fullSlew.race.cars[0].boosting);
+  await page.keyboard.down('ArrowLeft');
+  await car(() => window.__fullSlew.race.cars[0].steer < -0.2);
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.up('ShiftLeft');
+  await car(() => !window.__fullSlew.race.cars[0].boosting);
+
+  // ---- the same key for boost and spin: held over a jump it does not spin, pressed in the air it does. Either way it
+  // boosts once the car is down (nothing boosts in the air)
+  await page.keyboard.press('Escape');
+  await button(page, 'Change keys');
+  await slot('boost-0').click();
+  await page.keyboard.press('Space');
+  assert.match(await note(), /press it again to spin/);
+  assert.deepStrictEqual([await slot('boost-0').innerText(), await slot('spin-0').innerText()], ['Space', 'Space']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__fullSlew.loop.stop());
+  // How far it turns in a third of a second of flight, with Space held on the road first or pressed in the air.
+  const flight = async (inTheAir) => {
+    const go = (how) => page.evaluate((how) => {
+      const f = window.__fullSlew;
+      Object.assign(f.race.cars[0], { v: 280, spun: 0, x: 0, dir: 0, nose: 0, steer: 0, side: 0, down: 0, ...how });
+      f.frame(1 / 60);
+    }, how);
+    const [road, air] = [{ s: 100, air: false, h: 0, vh: 0, energy: 1, boosting: false }, { air: true, h: 30, vh: 30 }];
+    await go(road);
+    if (!inTheAir) await page.keyboard.down('Space');
+    await go({});
+    await go(air);
+    if (inTheAir) await page.keyboard.down('Space');
+    await page.keyboard.down('ArrowRight');
+    const spun = await page.evaluate(() => {
+      for (let i = 0; i < 20; i++) window.__fullSlew.frame(1 / 60);
+      return window.__fullSlew.race.cars[0].spun;
+    });
+    await page.keyboard.up('ArrowRight');
+    await go(road);
+    assert(await page.evaluate(() => window.__fullSlew.race.cars[0].boosting), 'back on the road it boosts');
+    await page.keyboard.up('Space');
+    return spun;
+  };
+  const [over, spin] = [await flight(false), await flight(true)];
+  assert(over < 0.8 && spin > 1.5, `held over the jump it turns ${over.toFixed(2)}, pressed in the air ${spin.toFixed(2)}`);
+  await page.evaluate(() => window.__fullSlew.loop.start());
+  await page.keyboard.press('Escape');
+  await button(page, 'Change keys');
+  await button(page, 'Back to the usual keys');
+  assert.deepStrictEqual([await slot('boost-0').innerText(), await slot('brake-1').innerText()], ['X', 'S']);
+  await slot('boost-1').click();
+  await page.keyboard.press('ShiftRight');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await settle(page, 'drive');
+
   // ---- sound and music on, with every event they know
   await page.keyboard.press('KeyM');
   assert.strictEqual((await state(page)).prefs.sound, 'on');
@@ -370,4 +472,5 @@ run('full-slew', async (page, { shot }) => {
   await open(page);
   at = await state(page);
   assert.deepStrictEqual([at.prefs.last, at.prefs.circuit, at.prefs.craft, at.prefs.camera, await focused()], ['race', 'gloamwood', 'mobula', 'low', 'race'], 'choices are remembered');
+  assert.deepStrictEqual(at.prefs.keys.boost, ['KeyX', 'ShiftRight'], 'the keys are remembered');
 }, { viewport: { width: 1280, height: 720 }, args: GL, query: '?debug' });
