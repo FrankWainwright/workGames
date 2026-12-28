@@ -45,7 +45,7 @@
     const vec = (a) => new THREE.Vector3(a[0], a[1], a[2]);
     const onRoad = (...a) => world.onRoad(...a);
     /** The big pictures of the sky: smaller ones on Low. */
-    const wear = () => paint.wear(FS.THEMES[track.id], skies.paint(FS.THEMES[track.id], high ? 1024 : 512));
+    const wear = () => paint.wear(FS.themeOf(track.id), skies.paint(FS.themeOf(track.id), high ? 1024 : 512));
 
     // ================================================================ the cars
     const shared = {

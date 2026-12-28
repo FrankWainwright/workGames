@@ -39,7 +39,10 @@
   };
 
   // What a corner is made of: the first UV of every shape that paint.solid and paint.car draw.
-  const STUFF = { paint: 0, metal: 1, glass: 2, carbon: 3, light: 4, windows: 5, crowd: 6, flame: 7 };
+  // alive: glows from within and breathes; the second UV says how much. crystal: clear, with light caught in its edges.
+  const STUFF = { paint: 0, metal: 1, glass: 2, carbon: 3, light: 4, windows: 5, crowd: 6, flame: 7, alive: 8, crystal: 9 };
+  /** The colours of a circuit: here, or in the file of its place. */
+  const themeOf = (id) => THEMES[id] || FS.PLACES[id].theme;
   /** Say what a mesh is made of. Returns it. */
   function wearing(mesh, stuff, more = 0) {
     for (let i = 0; i < mesh.uv.length; i += 2) {
@@ -266,6 +269,19 @@
         // The glass between them mirrors the dusk.
         float f = five(1.0 - max(dot(view, n), 0.0));
         c = mix(c, sky(reflect(-view, n), 2.0), (0.1 + 0.5 * f) * (1.0 - k));
+      } else if (stuff > 8.5) {
+        // Ice: it shows the sky behind it, bent, and its thin edges are bright.
+        float f = five(1.0 - abs(dot(view, n)));
+        vec3 through = sky(refract(-view, n, 0.8), 3.0) * 0.8 + vC * (0.1 + 0.5 * around(n));
+        c = mix(through, sky(reflect(-view, n), 1.5 + rough * 2.0), 0.18 + 0.6 * f);
+        float vein = smoothstep(0.62, 0.95, crack);
+        c += vC * (0.55 * f + 0.4 * vein + 0.16 * vUv.y);
+        glow = 0.16 * f + 0.2 * vein * vUv.y;
+      } else if (stuff > 7.5) {
+        float beat = 0.8 + 0.2 * sin(uTime * 1.1 + vW.x * 0.013 + vW.z * 0.019);
+        float f = 1.0 - abs(dot(view, n));
+        c = c * 0.6 + vC * vUv.y * beat * (0.6 + 0.4 * f) * (0.75 + 0.5 * d.r);
+        glow = vUv.y * beat * 0.42;
       } else if (stuff > 5.5) {
         // A crowd: heads in rows, and now and then a camera flash.
         vec2 q = vec2(vO.z / 0.9, vUv.y / 0.9);
@@ -463,6 +479,15 @@
     // The film inside a gate.
     film: 'vec2 q = vUv * 2.0 - 1.0; float r = length(q); float a = atan(q.y, q.x); float k = smoothstep(0.55, 1.0, r) * step(r, 1.0) * (0.3 + 0.7 * abs(sin(a * 5.0 + r * 9.0 - uTime * 3.0))) * 0.7 * uPower * exp(-vK / 1500.0); vec3 c = uColour * k;',
     // Far traffic: beads of light, their fade running along the lane.
+    // Far lightning: a ribbon that is there for a blink; vC.r says when.
+    bolt: 'float t = uTime * 0.42 + vC.r * 17.0; float on = step(0.74, fract(sin(floor(t) * 12.9898 + vC.r * 78.2) * 43758.5)); float u = fract(t); float k = on * max(0.0, 1.0 - u * 3.2) * (0.55 + 0.45 * sin(u * 90.0)) * pow(max(1.0 - abs(vUv.x * 2.0 - 1.0), 0.0), 1.6) * uPower; vec3 c = mix(uColour, vec3(1.0), 0.55 * k) * k;',
+    // A curtain of light that hangs and folds: northern lights, or light that falls through water.
+    curtain: 'float s = vUv.x * 26.0; float k = 0.5 + 0.5 * sin(s + sin(s * 0.37 + uTime * 0.23) * 2.6 + uTime * 0.31); k = 0.25 + 0.75 * k * k; k *= smoothstep(0.0, 0.1, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.4) * smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x) * uPower; vec3 c = mix(uColour, vC, smoothstep(0.1, 0.75, vUv.y)) * k; k *= 0.35;',
+    // A bell of jelly, or a pane of curved glass: bright along its ribs and its rim. v runs from the top to the rim.
+    jelly: 'float rib = 1.0 - abs(fract(vUv.x * 12.0) * 2.0 - 1.0); rib *= rib; float v = vUv.y; float k = (0.1 + 0.55 * v * v * v + 0.4 * rib * rib * v) * (0.8 + 0.2 * sin(uTime * 1.3 + vC.b * 20.0)) * uPower * exp(-vK / 1800.0); vec3 c = mix(uColour, vC, v) * k;',
+    glass: 'float a = abs(fract(vUv.x * 3.0 + 0.18) * 2.0 - 1.0); float k = (0.03 + 0.22 * smoothstep(0.86, 1.0, a) + 0.1 * smoothstep(0.4, 0.0, abs(vUv.x - 0.72))) * uPower * exp(-vK / 700.0); vec3 c = uColour * k; k *= 0.2;',
+    // Something soft and round, brighter at its rim: jellyfish, spores, embers far off.
+    puff: 'vec2 q = vUv * 2.0 - 1.0; float r = length(q); float k = smoothstep(1.0, 0.1, r) * (0.55 + 0.45 * sin(uTime * 0.9 + vC.b * 30.0)) * uPower * exp(-vK / 1500.0); vec3 c = vC * k;',
     lane: 'float q = fract(vUv.y * vC.r * 60.0 - uTime * 0.12); float k = smoothstep(0.0, 0.05, q) * smoothstep(0.16, 0.05, q) * (1.0 - abs(vUv.x * 2.0 - 1.0)) * exp(-vK / 3200.0); vec3 c = mix(uColour, vec3(1.0, 0.25, 0.12), vC.g) * k;',
   };
 
@@ -532,6 +557,13 @@
           vertexColors: true, side: BOTH,
           uniforms: { uDecals: { value: decals || blank }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uGlowColour: { value: new THREE.Color(glow) }, uFlash: num(), uBurn: num(0.3) },
         }),
+      /** Ground of its own kind for one place: a fragment shader with the varyings and tools of the others. */
+      ground: (body, uniforms = {}, o = {}) =>
+        make({
+          vertexShader: VERT,
+          fragmentShader: `varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vO; varying vec2 vUv; varying vec3 vM; ${SKY} ${body}`,
+          vertexColors: true, side: BOTH, uniforms, ...o,
+        }),
       lift: (colour) => make({ vertexShader: VERT, fragmentShader: LIFT_FRAG, uniforms: { uGlowColour: { value: new THREE.Color(colour) }, uHot: num() } }),
       /** kind: a key of LIGHTS. */
       light: (kind, colour, o = {}) =>
@@ -575,5 +607,5 @@
     return paint;
   }
 
-  Object.assign(FS, { THEMES, STUFF, wearing, makePaint });
+  Object.assign(FS, { THEMES, STUFF, themeOf, wearing, makePaint });
 })();

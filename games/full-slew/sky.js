@@ -1,4 +1,4 @@
-// Full Slew: the three skies. Each is painted once, into a cube of pictures, when a circuit is opened. Everything that
+// Full Slew: the skies. Each is painted once, into a cube of pictures, when a circuit is opened. Everything that
 // needs the sky afterwards (the background, haze, reflections, the light on a wall) looks it up there, so a sky can be as
 // rich as it likes without costing anything in a race.
 //
@@ -6,7 +6,8 @@
 //   const cube = skies.paint(FullSlew.THEMES.carousel, 1024);   // a cube texture; alpha is glow, as everywhere
 //   skies.dispose();
 //
-// A sky is a function `vec4 place(vec3 d)`: the colour in direction d (y is up), and how much it glows.
+// A sky is a function `vec4 place(vec3 d)`: the colour in direction d (y is up), and how much it glows. The first three are
+// here; the others are in the file of their place (place-*.js).
 (() => {
   'use strict';
   const FS = (globalThis.FullSlew = globalThis.FullSlew || {});
@@ -211,7 +212,7 @@
       const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
       const material = new THREE.ShaderMaterial({
         vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
-        fragmentShader: `${TOOLS} ${PLACES[theme.kind]} void main() { vec4 c = place(normalize(vD)); gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), clamp(c.a, 0.0, 1.0)); }`,
+        fragmentShader: `${TOOLS} ${PLACES[theme.kind] || FS.PLACES[theme.kind].sky} void main() { vec4 c = place(normalize(vD)); gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), clamp(c.a, 0.0, 1.0)); }`,
         uniforms: { uSunAt: { value: new THREE.Vector3(...theme.sunAt).normalize() }, uAt: { value: new THREE.Vector3(...theme.at).normalize() } },
         side: THREE.BackSide, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
       });
