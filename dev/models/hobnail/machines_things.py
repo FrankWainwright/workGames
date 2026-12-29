@@ -223,3 +223,50 @@ def pad():
 
 
 ALL.append(pad)
+
+
+# ---------------------------------------------------------------- goods: each is one load, and the game lays them in piles (chain.js)
+def log():
+    """One bough from the crowns of Tallwood, trimmed: 22 m long and thicker than a dwarf is tall."""
+    t = thing('log', 'Log', 2.1)
+    from machines_wood import trunk_
+    trunk_(t, 'base', (0, 1.0, -11), (0, 1.0, 11), 1.0, 91)
+    return t
+
+
+def boards():
+    """What one log makes: four of these. Laid with laths between, so that the wind gets in."""
+    t = thing('boards', 'Boards', 1.5)
+    q = np.random.default_rng(7)
+    for j in range(5):
+        for i in range(4):
+            t.paint('boards', ['#c09a68', '#b58c5a', '#caa674'][int(q.integers(3))]).cube((-0.84 + i * 0.56 + q.uniform(-0.03, 0.03), 0.22 + j * 0.27, q.uniform(-0.09, 0.09)), (0.265, 0.095, 3.0))
+        for z in (-2.2, 0, 2.2):
+            t.paint('laths', '#7d5f40').cube((0, 0.085 + j * 0.27, z), (1.16, 0.04, 0.07))
+    return t
+
+
+def pigs():
+    """Iron as it comes out of the moulds: 5 t."""
+    t = thing('pigs', 'Iron', 1.0)
+    for j in range(3):
+        for i in range(5 - j):
+            for k in range(2 if j < 2 else 1):
+                t.metal('pigs', 'iron' if (i + j + k) % 3 else 'dark iron').cube((-0.72 + i * 0.36 + j * 0.18, 0.14 + j * 0.27, (k - 0.5) * 1.05 if j < 2 else 0), (0.155, 0.12, 0.48), about(Z, 0))
+    return t
+
+
+def ore():
+    """Ore as the trucks tip it: 10 t, with something that glitters in it."""
+    t = thing('ore', 'Ore', 1.9)
+    q = np.random.default_rng(5)
+    t.metal('ore', '#564639').lathe([[0, 1.45], [0.7, 1.2], [1.5, 0.62], [2.3, 0.1], [2.45, -0.15]], (0, 0, 0), Y, 13)
+    for i in range(30):
+        a, r = q.uniform(0, math.tau), 2.35 * math.sqrt(q.random())
+        s = q.uniform(0.16, 0.42)
+        p = V(math.cos(a) * r, max(0.05, 1.5 - r * 0.62), math.sin(a) * r)
+        t.metal('ore', '#6b5645' if i % 4 else '#a0664a').cube(p, (s, s * 0.8, s), about(unit(V(q.normal(), q.normal(), q.normal())), q.uniform(0, 180)))
+    return t
+
+
+ALL += [log, boards, pigs, ore]

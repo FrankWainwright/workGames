@@ -14,7 +14,7 @@ from castings import Forge, Polygon, V, X, Y, Z, about, cast, curve, ellipsoid, 
 BARK, PALE, RING, TOP, UNDER = '#5f5348', '#c39a6a', '#a87c4f', '#6f8163', '#46584a'
 
 
-def tube(t, pts, radii, colour, bone='base', name='trunks', sides=12, seed=1, rough=0.07, mat='paint', cut=(False, False)):
+def tube(t, pts, radii, colour, bone='base', name='trunks', sides=12, seed=1, rough=0.07, mat='bark', cut=(False, False)):
     """A trunk or a limb: rings along a path, with ridges in the bark that run all the way along it."""
     q = np.random.default_rng(seed)
     P = [np.asarray(p, float) for p in pts]
@@ -52,7 +52,7 @@ def leaves(t, c, r, high, seed, bone='base'):
     for colour, ok in ((TOP, ny > 0.5), ('#5b6e57', (ny <= 0.5) & (ny > 0.02)), (UNDER, ny <= 0.02)):
         if ok.any():
             F = T[ok]
-            t.tray('leaves', 'plain', colour, bone)._add(P[F].reshape(-1, 3), N[F].reshape(-1, 3), np.arange(F.size).reshape(-1, 3), None, False)
+            t.tray('leaves', 'leaf', colour, bone)._add(P[F].reshape(-1, 3), N[F].reshape(-1, 3), np.arange(F.size).reshape(-1, 3), None, False)
 
 
 HALF, HIGH = 66.0, 78.0
@@ -183,7 +183,7 @@ def felled():
     TX = -21.0
     arch = Polygon([(-3.6, -4), (3.6, -4), (3.6, 3.3), (2.7, 5.0), (0, 6.0), (-2.7, 5.0), (-3.6, 3.3)])
     m = m - prism(arch, -14, 14).translate((TX, 0, 0))
-    t.put(m, front(), BARK, name='trunks', mat='paint', crease=9)
+    t.put(m, front(), BARK, name='trunks', mat='bark', crease=9)
     for z in (-9.0, 9.0, -3, 3):  # shored up with timber
         out = arch.buffer(0.02)
         t.put(prism(out.difference(arch.buffer(-0.5)).intersection(Polygon([(-5, 0), (5, 0), (5, 7), (-5, 7)])), -0.4, 0.4), front((TX, 0, z * 0.93)), PALE if abs(z) > 5 else 'timber', name='shores')
@@ -209,7 +209,7 @@ def felled():
             R = 8.5 / abs(d[1])
         tw = V(0, math.sin(a + 0.35), math.cos(a + 0.35))
         tube(t, [b + d * 6 + X * 6, b + d * 9.6, b + d * R * 0.72 - X * 4 + tw * 1.5, b + tw * R + e - X * 3], [2.6, 2.3, 1.2, 0.25], '#57483b', name='roots', sides=7, seed=200 + i)
-    t.put(ellipsoid((0, 0, 0), 1, 18).scale((3.4, 9.8, 9.8)).translate((-82, AX, 0)), front(), '#4a3e35', name='earth', mat='paint', crease=10)
+    t.put(ellipsoid((0, 0, 0), 1, 18).scale((3.4, 9.8, 9.8)).translate((-82, AX, 0)), front(), '#4a3e35', name='earth', mat='bark', crease=10)
     # limbs it still has, sawn short, and what grows on it now
     for x, a, r in ((-52, 62, 2.0), (-38, 118, 1.7), (-6, 70, 1.9), (10, 112, 1.6), (26, 74, 1.4)):
         d = V(0.1, math.sin(math.radians(a)), math.cos(math.radians(a)))
@@ -290,12 +290,12 @@ def stage():
     """Where the ropeway puts logs down or takes them up. Its cable goes over it at y = 0, so the feet go down far enough for any ground."""
     t = Forge('stage', 'The Stage', 60, kind='town', about='The tram stops over it, opens its tongs, and the chain takes the log the rest of the way')
     K, B, O, M_, W_ = 'dark iron', 'brass', 'signal', 'mustard', 'timber'
-    top, low = -26.3, -78.0
+    top, low = -28.2, -78.0
     # four legs of whole trunks, braced
     feet = [(-6.0, -15.0), (13.0, -15.0), (13.0, 15.0), (-6.0, 15.0)]
     P = lambda i, y: V(feet[i][0] * (1 + (top - y) * (0.012 if feet[i][0] > 0 else 0.022)), y, feet[i][1] * (1 + (top - y) * 0.007))
     for i in range(4):
-        tube(t, [P(i, low), P(i, -50), P(i, top)], [1.0, 0.92, 0.8], '#6a5443', name='legs', sides=9, seed=20 + i, mat='paint')
+        tube(t, [P(i, low), P(i, -50), P(i, top)], [1.0, 0.92, 0.8], '#6a5443', name='legs', sides=9, seed=20 + i)
         for y in (-36, -47, -58):
             t.metal('leg bands', K).hoop(P(i, y), Y, 0.98, 0.11, 12, 5)
     for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
@@ -307,7 +307,7 @@ def stage():
     for x in np.linspace(-6.4, 13.4, 9):
         t.paint('joists', '#6a5443').cube((x, top - 0.85, 0), (0.22, 0.32, 17.2))
     for z in (-10.5, -3.5, 3.5, 10.5):
-        t.put(cast(curve([(-2.6, top, 1), (-2.4, top + 2.1, 1), (-1.9, top + 2.1, 1), (-1.35, top + 0.62), (0, top + 0.42), (2.2, top + 0.32), (12.6, top - 0.22, 1), (12.6, top - 0.3, 1), (-2.6, top - 0.3, 1)]), 0.3, ((0, 0.6), (0.1, 1))), front((0, 0, z)), K, name='cradles', mat='metal')
+        t.put(cast(curve([(-2.6, top, 1), (-2.4, top + 4.0, 1), (-1.9, top + 4.0, 1), (-1.5, top + 2.75), (0, top + 2.5), (2.2, top + 2.3), (12.6, top - 0.1, 1), (12.6, top - 0.3, 1), (-2.6, top - 0.3, 1)]), 0.3, ((0, 0.6), (0.1, 1))), front((0, 0, z)), K, name='cradles', mat='metal')
     # a gallery as high as the one on the tram, so that one steps across, with a waiting room
     g = -16.0
     for z in (-14, 0, 14):
@@ -320,7 +320,7 @@ def stage():
     t.metal('lamp posts', K).bar((7.3, g, 3.2), (7.3, g + 3.2, 3.2), 0.08, 0, 6)
     t.metal('bells', B).lathe([[0, 0.3], [0.16, 0.28], [0.24, 0], [0.36, -0.36]], (7.3, g + 2.5, -3.2), Y, 12)
     t.metal('bell posts', K).bar((7.3, g, -3.2), (7.3, g + 3.2, -3.2), 0.07, 0, 6)
-    organs.climb(t, [V(13.9, top, -14.5), V(13.9, -21.0, -5.5), V(13.9, g, -13.8)], 1.2)
+    organs.climb(t, [V(13.9, top, -14.5), V(13.9, -22.0, -5.5), V(13.9, g, -13.8)], 1.2)
     # stairs down, back and forth along the far side
     pts, y, z = [V(-7.6, top, 14)], top, 14.0
     while y > low + 8:
@@ -346,7 +346,7 @@ def stage():
     for z in (-7.5, 0, 7.5):
         t.put(cast(curve([(-0.5, 0.0, 1), (1.9, 0.0, 1), (1.9, 0.9, 1), (1.6, 0.9, 1), (1.45, 0.25), (-0.5, 0.18, 1)]), 0.2), (np.column_stack([way, n, np.cross(way, n)]), a + V(0, 0, z) + n * 0.1), O, sl, 'dogs')
     trunk_(t, t.load('log', a + way * 0.5 + n * 1.15, 'log', sl), a + way * 0.5 + n * 1.1 + V(0, 0, -11), a + way * 0.5 + n * 1.1 + V(0, 0, 11), 0.98, 31)
-    trunk_(t, t.load('laid log', (0, top + 1.5, 0), 'log'), (0.1, top + 1.5, -11), (0.1, top + 1.5, 11), 1.0, 32)
+    trunk_(t, t.load('laid log', (0, top + 3.6, 0), 'log'), (0.1, top + 3.6, -11), (0.1, top + 3.6, 11), 1.0, 32)
     d = t.spin('sheave', a + V(-0.4, 0.4, 0), Z, 0)
     t.metal('sheaves', K, d).lathe([[0, -8.6], [0.5, -8.6], [0.5, 8.6], [0, 8.6]], a + V(-0.4, -0.5, 0), Z, 12)
     t.paint('winch houses', 'teal').block((10.6, top + 1.4, -9.0), (1.9, 1.4, 2.2), 0.25)
@@ -364,4 +364,38 @@ def stage():
     return t
 
 
-ALL = (bough, felled, stage)
+def stock():
+    """A yard where goods wait for whoever takes them on: 30 by 20 m of planks, with a hut that weighs, and room for the piles, which
+    the game puts there (chain.js says how many)."""
+    t = Forge('stock', 'Stockyard', 8, kind='town', about='What is here is counted, and what leaves is counted again')
+    K, B = 'dark iron', 'brass'
+    q = np.random.default_rng(4)
+    for i in range(20):
+        t.tray('planks', 'hull', 'timber' if i % 3 else '#7d5f40').cube((0, 0.03, -9.5 + i), (14.9 + q.uniform(-0.25, 0.1), 0.05 + q.uniform(0, 0.02), 0.485))
+    for x, z in ((-15, -10), (15, -10), (-15, 10), (15, 10), (0, -10)):
+        t.paint('posts', 'signal').cube((x, 0.7, z), (0.22, 0.7, 0.22))
+        t.metal('post caps', K).cube((x, 1.46, z), (0.28, 0.08, 0.28))
+    for x, z in ((-15, -10), (15, 10)):
+        t.metal('lamp posts', K).bar((x, 1.4, z), (x, 6.6, z), 0.11, 0.02, 7).bar((x, 6.5, z), (x * 0.92, 6.9, z * 0.92), 0.07, 0, 5)
+        t.lamp((x * 0.92, 6.8, z * 0.92), V(0, -1, 0), 0.3, 'glow')
+    homes.home(t, 'base', (11.8, 0.05, -6.2), (2.2, 2.0, 2.4), 'teal', 'hull red', about(Y, -90), seed=61, foot=0.2, floors=1)
+    # the scales, with a needle, and a board where what is here is chalked up
+    t.metal('scales', K).cube((8.6, 0.16, 6.0), (1.5, 0.1, 1.5)).bar((8.6, 0.2, 4.4), (8.6, 2.5, 4.4), 0.16, 0.02, 8)
+    t.paint('dials', 'cream').lathe([[0.62, -0.1], [0.68, 0], [0.62, 0.1], [0, 0.1]], (8.6, 2.7, 4.42), Z, 18)
+    t.metal('dial rims', B).hoop((8.6, 2.7, 4.5), Z, 0.66, 0.06, 18, 5)
+    t.metal('needles', K).cube((8.75, 2.85, 4.55), (0.02, 0.24, 0.02), about(Z, -45))
+    for s in (1, -1):
+        t.metal('board posts', K).bar((-1.2 + 1.7 * s, 0, 9.4), (-1.2 + 1.7 * s, 2.9, 9.4), 0.09, 0, 6)
+    t.tray('boards', 'pane', '#25332f').cube((-1.2, 1.95, 9.4), (1.7, 0.85, 0.06))
+    for i in range(4):
+        w = q.uniform(0.5, 1.2)
+        t.paint('chalk', 'cream').cube((-2.6 + w, 2.5 - i * 0.36, 9.47), (w, 0.045, 0.01))
+        for k in range(int(q.integers(2, 6))):
+            t.paint('chalk', 'cream').cube((-0.3 + k * 0.14, 2.5 - i * 0.36, 9.47), (0.025, 0.1, 0.01))
+    folk.figure(t, 'base', (7.0, 0.09, 6.6), 110, 'plated', 'hard', None, dict(armL=-70, foreL=-40))
+    t.info['cut'] = 4
+    t.seat('gate', (-1.2, 0.1, 11.4))
+    return t
+
+
+ALL = (bough, felled, stage, stock)

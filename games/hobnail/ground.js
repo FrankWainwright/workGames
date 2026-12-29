@@ -49,7 +49,7 @@
   function roads(L) {
     const px = new Uint8Array(BIG * BIG * 4), g = L.SIZE / BIG; for (let o = 0; o < px.length; o += 4) { px[o] = 255; px[o + 2] = 255; }
     for (const w of L.ways) for (let i = 0; i + 1 < w.P.length; i++) {
-      const [a, b] = w.P[i], [c, d] = w.P[i + 1], u = c - a, v = d - b, l = u * u + v * v, heavy = w.id === 'haul' || w.id === 'gorge' || w.id === 'pass' ? 255 : 0;
+      const [a, b] = w.P[i], [c, d] = w.P[i + 1], u = c - a, v = d - b, l = u * u + v * v, heavy = w.id === 'haul' || w.id === 'gorge' || w.id === 'pass' || w.id === 'skid' || w.id === 'drag' ? 255 : 0;
       for (let q = Math.max(0, Math.floor((Math.min(b, d) - 64 + L.HALF) / g)); q <= Math.min(BIG - 1, (Math.max(b, d) + 64 + L.HALF) / g); q++) for (let p = Math.max(0, Math.floor((Math.min(a, c) - 64 + L.HALF) / g)); p <= Math.min(BIG - 1, (Math.max(a, c) + 64 + L.HALF) / g); p++) {
         const x = (p + 0.5) * g - L.HALF, z = (q + 0.5) * g - L.HALF, k = Math.min(1, Math.max(0, ((x - a) * u + (z - b) * v) / l)), e = x - a - u * k, f = z - b - v * k, r = Math.hypot(e, f), o = (q * BIG + p) * 4; if (r * 4 >= px[o + 2]) continue;
         px[o + 2] = r * 4; px[o] = Math.min(255, Math.max(0, 128 + (e * v - f * u < 0 ? -r : r) * 2)); px[o + 3] = heavy;

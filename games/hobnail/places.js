@@ -8,7 +8,7 @@
 //   Cinder (a volcano, north-east)       Clinker, where they cast iron, and the Sleeper, who is not finished
 //   The Shelves (red rock, east)         Ledge, at the foot of the walls; Millstone goes round in its rut and grinds ore
 //   Lowmoor (heath, south)               Bellows, the city, on a bay below the Shelves; wind engines
-//   Tallwood (trees of 175 m, west)      Rootfast; the ropeway carries logs
+//   Tallwood (trees of 175 m, west)      Topple, where they fell, and Rootfast, where they saw; the ropeway goes between the boughs
 //   The Pit (magenta, in the middle)     Rimside, where you live; the Cut, an open mine that Graveyard Shift digs
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), TAU = Math.PI * 2;
@@ -47,8 +47,11 @@
       { id: 'ledge', about: 'Ore from the Shelves, ground by Millstone', name: 'Ledge', x: 1840, z: 2680, r: 150, y: 20, soft: 130, cut: true },
       { id: 'bellows', about: 'The city, under its wind engines', name: 'Bellows', x: 1950, z: 4760, r: 390, y: 10, soft: 260, port: { x: 2420, z: 4260, r: 220 } },
       { id: 'rootfast', about: 'Timber from Tallwood', name: 'Rootfast', x: -2160, z: 1700, r: 140, y: 10, soft: 150, port: { x: -1770, z: 1690, r: 130 } },
+      { id: 'topple', about: 'The felling camp, in and round a fallen tree', name: 'Topple', x: -2780, z: 2410, r: 150, y: 166, soft: 90, wood: 45 }, // wood: the trees come closer than to other towns
     ],
-    /** Roads, through these points. half: metres to either side that are even. The first runs from the floor of the mine to the quay. */
+    /** Roads, through these points. half: metres to either side that are even, steep: how much it may rise (0.1 if not given), ends: how
+     *  high it begins and ends, logs: for something on legs that carries timber, so nobody walks there. The first runs from the floor of
+     *  the mine to the quay. */
     roads: [
       { id: 'haul', half: 26, way: [[-640, -1880], [-430, -1800], [-160, -1690], [110, -1600], [330, -1580], [470, -1600], [582, -1598]] },
       { id: 'west', half: 18, way: [[330, -1580], [60, -1430], [-330, -1230], [-720, -760], [-900, -180], [-1110, 330], [-1420, 760], [-1900, 1080], [-2270, 1400], [-2170, 1690], [-2060, 1700], [-1905, 1692]] },
@@ -57,11 +60,17 @@
       { id: 'quay', half: 18, way: [[1950, 4760], [2060, 4642], [2170, 4524], [2298, 4387]] },
       { id: 'pass', half: 20, cut: true, way: [[4160, 790], [4180, 300], [4340, -180], [4600, -660], [4720, -1050], [4700, -1240], [4600, -1310], [4475, -1326]] },
       { id: 'cold', half: 18, way: [[-430, -1800], [-560, -1430], [-1020, -1330], [-1430, -1700], [-1640, -2180], [-2080, -2230], [-2390, -1840], [-2430, -1420], [-2420, -1130], [-2334, -893]] },
+      { id: 'skid', half: 38, steep: 0.2, ends: [166, 10], logs: true, way: [[-2855, 2425], [-2855, 2335], [-2815, 2272], [-2740, 2250], [-2690, 2250], [-2600, 2228], [-2480, 2172], [-2402, 2072], [-2440, 1962], [-2520, 1880], [-2486, 1790], [-2385, 1765], [-2300, 1830]] },
+      { id: 'drag', half: 40, steep: 0.14, ends: [131, 126], logs: true, way: [[-4300, 2322], [-4307, 2400], [-4275, 2437], [-4225, 2446], [-4130, 2446]] },
     ],
     /** Where the camper stands, and where he stands on the title page. */
     home: { truck: [392, -1452], yaw: 2.5, stand: [401, -1461] },
     /** Sea bed that has to be deep enough, or shallow enough, for something that is not a town: [x, z, r, soft, lowest, highest]. */
-    beds: [[3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9]],
+    beds: [[3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126]],
+    /** The wood that is worked in Tallwood. stages: where the ropeway takes logs up and puts them down, near this place, and whether the
+     *  chain goes down to its other side. boughs: the middle of each grafted bough, which way it runs, and where its Dawdle puts logs
+     *  down, in metres along it. */
+    wood: { stages: [{ id: 'east', near: [-2957, 2362], flip: true }, { id: 'west', near: [-4405, 2415] }], boughs: [{ x: -4235, z: 2440, yaw: 0, drop: 30 }, { x: -4125, z: 2440, yaw: 0, drop: 30 }, { x: -2700, z: 2243, yaw: Math.PI, drop: 30 }] },
   };
   H.PLACES.town = (id) => H.PLACES.towns.find((t) => t.id === id);
   H.PLACES.oval = oval;

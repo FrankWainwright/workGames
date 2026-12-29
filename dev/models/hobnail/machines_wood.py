@@ -111,9 +111,10 @@ def ropewalk():
             t.pin((1.0 * s, -20.4, z), Z, 0.42, 0.62, 'base', K)
             t.piston('base', (3.5 * s, -18.4, z), j, (3.1 * s, -21.6, z), 0.2, near=(1.0 * s, -20.4, z))
         t.metal('tong blocks', K).cube((0, -19.9, z), (1.7, 0.75, 0.7))
-    trunk_(t, t.load('log', (0, -23.8, 0), 'log'), (0.1, -23.7, -11.4), (-0.1, -23.9, 11.4), 1.3, 4)
-    # a rope ladder down from the middle, for whoever wants to come up
-    t.ladder((5.9, -44, -9.0), (5.9, -16.6, -9.0), X, 0.6, 'base', B, 0.45)
+    for n_, (x, y, r) in enumerate(((-1.02, -24.7, 1.0), (1.02, -24.75, 0.98), (0.0, -23.0, 0.96))):
+        trunk_(t, t.load(f'log {n_ + 1}', (x, y, 0), 'log'), (x + 0.08, y + 0.05, -11.2), (x - 0.08, y - 0.05, 11.2), r, 4 + n_)
+    # a rope ladder, for whoever has to get at the tongs
+    t.ladder((5.9, -23.0, -9.0), (5.9, -16.6, -9.0), X, 0.6, 'base', B, 0.45)
     t.seat('gallery', (5.75, -15.6, 0.0))
     t.seat('roof', (0.9, -5.4, 0.6))
     t.seat('nose', (5.75, -15.6, pitch - 3.0), fore)
@@ -324,16 +325,18 @@ def dawdle():
     # ------------------------------------------------------------ the winch line, tongs and what hangs in them
     w = t.slide('winch', (0, keel(0), 0), Y, -48, 1.2)
     yb = keel(0) - 2.6
+    g = t.hinge('swivel', (0, yb, 0), Y, -92, 92, w)
+    t.metal('sheave boxes', K, w).block((0, yb + 1.25, 0), (0.5, 0.32, 1.9), 0.1).lathe([[0, 0.9], [0.4, 0.9], [0.34, 0.2], [0, 0.2]], (0, yb, 0), Y, 10)
     t.metal('sheave boxes', K).block((0, keel(0) + 0.1, 0), (0.7, 0.8, 5.4), 0.2)
     for z in (4.4, -4.4):
-        t.rope('base', (0, keel(0) - 0.5, z), w, (0, yb, z * 0.92), 0.075)
-    t.put(cast(curve([(-5.2, yb - 0.45, 1), (-5.0, yb + 0.35, 1), (-1.5, yb + 0.55), (0, yb + 0.95), (1.5, yb + 0.55), (5.0, yb + 0.35, 1), (5.2, yb - 0.45, 1), (2, yb - 0.2), (-2, yb - 0.2)]), 0.34, ((0, 0.6), (0.12, 1))), side(), 'signal', w, 'spreaders')
+        t.rope('base', (0, keel(0) - 0.5, z), w, (0, yb + 1.3, z * 0.4), 0.075)
+    t.put(cast(curve([(-5.2, yb - 0.45, 1), (-5.0, yb + 0.35, 1), (-1.5, yb + 0.55), (0, yb + 0.95), (1.5, yb + 0.55), (5.0, yb + 0.35, 1), (5.2, yb - 0.45, 1), (2, yb - 0.2), (-2, yb - 0.2)]), 0.34, ((0, 0.6), (0.12, 1))), side(), 'signal', g, 'spreaders')
     for z in (4.2, -4.2):
         for s in (1, -1):
-            j = t.hinge(f'tong {"fore" if z > 0 else "aft"} {"left" if s > 0 else "right"}', (0.3 * s, yb - 0.4, z), Z, -4 if s > 0 else -44, 44 if s > 0 else 4, w)
+            j = t.hinge(f'tong {"fore" if z > 0 else "aft"} {"left" if s > 0 else "right"}', (0.3 * s, yb - 0.4, z), Z, -4 if s > 0 else -44, 44 if s > 0 else 4, g)
             jaw = curve([(0.0, yb, 1), (0.9, yb - 0.1), (1.95, yb - 1.1), (2.0, yb - 2.5), (1.0, yb - 3.6), (0.2, yb - 3.75, 1), (0.45, yb - 3.3, 1), (1.2, yb - 2.9), (1.5, yb - 2.0), (1.2, yb - 1.1), (0.3, yb - 0.7, 1)])
             t.put(cast(jaw, 0.2, ((0, 0.6), (0.08, 1))), (np.array([[s, 0, 0], [0, 1, 0], [0, 0, s]], float), V(0, 0, z)), K, j, 'tongs', 'metal')
-    trunk_(t, t.load('log', (0, yb - 1.95, 0), 'log', w), (0, yb - 1.95, -11.0), (0, yb - 1.95, 11.0), 1.28, 3)
+    trunk_(t, t.load('log', (0, yb - 1.95, 0), 'log', g), (0, yb - 1.95, -11.0), (0, yb - 1.95, 11.0), 1.28, 3)
     t.info['ways'] = {'hands': 4, 'tongs': ['tong fore left', 'tong fore right', 'tong aft left', 'tong aft right']}
     t.info['stance'] = {'lid left': 14, 'lid right': 18, 'head nod': 6}
     t.seat('belly', (4.0, FLOOR + 0.05, 5.6))

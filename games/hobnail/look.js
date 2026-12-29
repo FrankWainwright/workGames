@@ -190,7 +190,7 @@
       vec3 o = pen(c, t, g); float one = smoothstep(0.17, 0.12, t);
       o *= 1.0 - smoothstep(0.55, 0.62, g) * 0.045;
       if (pool > 0.0) o = mix(o, o * 0.7 + w.rgb / max(w.a, 0.001) * 0.42, pool * 0.45);
-      float miss = smoothstep(0.735, 0.76, streak(0.7, 0.8)) * smoothstep(0.45, 0.75, l) * (1.0 - one) * (skin || m == LIT || m == LINK ? 0.0 : m == HULL ? 0.35 : 1.0);
+      float miss = smoothstep(0.735, 0.76, streak(0.7, 0.8)) * smoothstep(0.45, 0.75, l) * (1.0 - one) * (skin || m == LIT || m == LINK || m == BARK || m == LEAF ? 0.0 : m == HULL ? 0.35 : 1.0);
       o = mix(o, vec3(0.99), miss * 0.8 * (1.0 - uAir.w * 0.6));
       if (m == SKIN || m == HAIR || m == LEATHER) o = mix(o, vec3(0.03, 0.04, 0.12), smoothstep(-0.16, -0.36, vBend) * 0.92);
       if (m == SKIN || m == HAIR) o = mix(o, vec3(0.47, 0.72, 0.98), smoothstep(0.1, 0.3, vBend) * smoothstep(0.35, 0.6, l) * 0.55);
