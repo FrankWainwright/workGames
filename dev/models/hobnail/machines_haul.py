@@ -132,7 +132,7 @@ def dray():
 
 # ---------------------------------------------------------------- the slip: a bridge that prints a part, layer by layer
 def slip():
-    t = Forge('slip', 'Slip', 7.4, kind='still', about='A bed with a bridge that runs along it and melts boards and iron into a part for the Sleeper')
+    t = Forge('slip', 'Workshop', 7.4, kind='still', about='A bed with a bridge that runs along it and melts boards and iron into a part for the Sleeper')
     # ------------------------------------------------------------ the bed: a plate on beams, two saddles that hold the part, rails for the bridge
     t.metal('bed plates', 'iron').block((-1.5, 0.2, 0), (2.5, 0.12, 5.6), 0.06)
     for x in (-3.5, 0.5):
