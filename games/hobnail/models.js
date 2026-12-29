@@ -26,6 +26,8 @@
     return g;
   }
 
+  /** What is too small to see from some hundreds of metres: half the triangles of a giant. */
+  const SMALL = /clips|conduits|ladders|rails|fittings|rivets|bolts|folk|pipes|wares|stools|table|flags|lines|lamp (rings|posts|arms|drums)|poles|container posts|handles|door|battens|stays|chains|cab frames|hub (caps|rings|drums)|bollards|boxes|braces|counters|kegs|barrels|benches|knuckles|antenna|cables|hooks/;
   /** A machine. The rows are listed in pack() of build_machines.py. */
   async function unpack(m) {
     const buf = await unzip(m.data), n = m.n;
@@ -33,14 +35,20 @@
     const take = (T, w) => { const a = new T(buf, at, n * w); at += a.byteLength; return a; };
     const P = take(Int16Array, 3), N = take(Int8Array, 3), C = take(Uint8Array, 1), A = take(Uint8Array, 1), I = take(Uint8Array, 1), U = take(Uint8Array, 2);
     at = (at + 3) & ~3;
-    const T = n < 65536 ? new Uint16Array(buf, at, m.tris * 3) : new Uint32Array(buf, at, m.tris * 3);
+    const T0 = n < 65536 ? new Uint16Array(buf, at, m.tris * 3) : new Uint32Array(buf, at, m.tris * 3), T = new T0.constructor(T0.length);
+    { // the triangles in another order: first what is always drawn, then what is small, then glass; from here on the parts say where theirs are now
+      const kind = (p) => (p[1] === 'glass' ? 2 : p[7] || p[1] === 'decal' || (m.tall > 5 && SMALL.test(p[0]) && p[1] !== 'lit' && p[1] !== 'light') ? 1 : 0); let to = 0;
+      if (!m.sorted) { m.parts = m.parts.map((p) => [kind(p), p]).sort((a, b) => a[0] - b[0]).map(([k, p]) => { p = p.slice(); p.kind = k; p.from = p[4]; p[4] = to; to += p[5]; return p; }); m.sorted = true; }
+      for (const p of m.parts) T.set(T0.subarray(p.from * 3, (p.from + p[5]) * 3), p[4] * 3);
+    }
     const pal = m.colours.map(rgb), r = rows(n), belts = m.belts || [];
     let glass = m.tris, coarse = 0;
-    for (const [name, mat, v0, nv, t0, nt, bone, fine, cell, x0, y0, z0, grain] of m.parts) {
+    for (const part of m.parts) {
+      const [name, mat, v0, nv, t0, nt, bone, fine, cell, x0, y0, z0, grain] = part;
       const k = MATS.indexOf(mat), c = cell ? H.atlas.uv[cell] : null, o = [x0, y0, z0], belt = mat === 'link' ? belts.findIndex((b) => b.bone === m.bones[bone]) : 0;
       if (k < 0) throw new Error(`${m.id}: no such material: ${mat} (${name})`);
       if (cell && !c) throw new Error(`${m.id}: no such picture: ${cell}`);
-      if (mat === 'glass') glass = Math.min(glass, t0); else if (!fine || mat === 'lit') coarse = Math.max(coarse, t0 + nt);
+      if (mat === 'glass') glass = Math.min(glass, t0); else if (part.kind === 0) coarse = Math.max(coarse, t0 + nt);
       for (let i = v0; i < v0 + nv; i++) {
         const q = i * 4, p = pal[C[i]];
         for (let a = 0; a < 3; a++) { r.pos[i * 3 + a] = P[a * n + i] * grain + o[a]; r.nor[q + a] = N[a * n + i]; r.col[q + a] = p[a]; }

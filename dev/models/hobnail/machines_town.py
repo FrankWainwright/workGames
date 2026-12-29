@@ -184,7 +184,7 @@ def moot():
     t.ladder((0, 38, -7.4), (0, 58, -7.4), -Z)
     organs.dress(t, 30, 5, names=('shafts', 'buttresses', 'halls'), walls=0.9, big=0.6)
     t.info['cut'] = 5
-    t.info['smokes'] = [[6, 47, -8, 'base'], [-6, 47, -8, 'base']]
+    t.info['smokes'] = [[6, 47, -8, 'base', 0.7], [-6, 47, -8, 'base', 0.7]]
     t.seat('steps', (0, 3.4, 18))
     t.seat('deck', (0, 48.5, 13))
     return t
@@ -345,7 +345,7 @@ def works():
         folk.figure(t, 'base', p, yaw, su, sh, None, ps)
     organs.dress(t, 24, 3, names=('furnaces', 'chimneys', 'tanks'), walls=0.95, big=0.6)
     t.info['cut'] = 5
-    t.info['smokes'] = [[*map(float, q), 'base'] for q in tops] + [[-9, 30, 2, 'base']]
+    t.info['smokes'] = [[*map(float, q), 'base', r] for q, r in zip(tops, (2.3, 2.0, 1.7))] + [[-9, 30, 2, 'base', 1.1]]
     t.seat('yard', (-2, 0.1, 17))
     return t
 
@@ -459,3 +459,52 @@ def market():
 for _f, _i in ((terrace_a, 'terracea'), (terrace_b, 'terraceb')):
     _f.id = _i
 ALL = [terrace_a, terrace_b, moot, depot, pier, works, windmill, beacon, market]
+
+
+def logs():
+    """Trunks from Tallwood, waiting for the saw: each is as thick as a house is high. 74 by 34 m."""
+    t = Forge('logs', 'Timber Yard', 26, kind='town', about='One of these keeps a town warm for a winter')
+    rng = np.random.default_rng(12)
+
+    def trunk(a, b, r, seed):
+        q = np.random.default_rng(seed)
+        way, L_ = unit(V(*b) - V(*a)), float(np.linalg.norm(V(*b) - V(*a)))
+        x = unit(np.cross(Y, way)); y = np.cross(way, x)
+        w = q.uniform(0.93, 1.07, (4, 12))
+        rings = [V(*a) + way * L_ * k + np.array([(math.cos(j / 12 * math.tau) * x + math.sin(j / 12 * math.tau) * y) * r * (1.06 - 0.1 * k) * w[i][j] for j in range(12)]) for i, k in enumerate((0, 0.3, 0.7, 1))]
+        t.put(lofted(rings), front(), '#6a5443', name='trunks', mat='paint', crease=16)
+        for e, s in ((V(*a), -1), (V(*b), 1)):
+            t.paint('cuts', '#c39a6a').lathe([[r * 0.93, 0], [r * 0.6, 0.12], [0, 0.14]], e, way * s, 14)
+            t.paint('year rings', '#a87c4f').lathe([[r * 0.62, 0.1], [r * 0.58, 0.16], [r * 0.5, 0.14]], e, way * s, 14)
+        return way
+
+    for i, (z, y, r) in enumerate(((-9.4, 5.4, 4.5), (0, 5.8, 4.9), (9.6, 5.3, 4.4), (-4.6, 13.4, 4.2), (4.9, 13.5, 4.0))):
+        trunk((-32 + rng.uniform(-2, 2), y, z), (30 + rng.uniform(-3, 3), y, z), r, 40 + i)
+    for x in (-22, 0, 22):  # what they lie in
+        t.put(cast(curve([(-16, 0, 1), (16, 0, 1), (17, 8, 1), (15, 8.4, 1), (13.6, 1.4), (-13.6, 1.4), (-15, 8.4, 1), (-17, 8, 1)]), 0.6, ((0, 0.5), (0.2, 1))), (about(Y, 90) , V(x, 0, 0)), O if x else K, name='cradles', mat='hull')
+        t.tray('chains', 'rubber', S_).pipe([(x + 1.6, 1.0, 15.6), (x + 1.6, 9.0, 14.6), (x + 1.6, 17.6, 7.0), (x + 1.6, 18.2, 0), (x + 1.6, 17.6, -7.0), (x + 1.6, 9.0, -14.6), (x + 1.6, 1.0, -15.6)], 0.22, 6, seg=3)
+    # a saw on an arch that goes along them
+    g = t.slide('saw', (-10, 0, 0), X, -16, 34)
+    t.put(cast(curve(mirrored([(0, 25.6, 1), (9, 25), (18, 19), (20.4, 9), (20.6, 0.6, 1), (18.6, 0.6, 1), (18.2, 9), (16, 17.4), (8, 22.6), (0, 23.2, 1)])), 1.0, ((0, 0.5), (0.3, 1))), (about(Y, 90), V(-10, 0, 0)), M_, g, 'arches', 'hull')
+    c = t.slide('blade', (-10, 21, 4.9), Y, -6, 2, g)
+    t.metal('blade arms', K, c).bar((-10, 21, 4.9), (-10, 27.4, 4.9), 0.5, 0.05, 8)
+    b = t.spin('blade turn', (-10, 20.4, 4.9), X, 1.3, c)
+    t.metal('blades', 'pale steel', b).lathe([[4.4, -0.09], [4.7, 0], [4.4, 0.09], [0, 0.1]], (-10, 20.4, 4.9), X, 28)
+    t.metal('blade hubs', O, b).lathe([[1.0, -0.4], [1.0, 0.4], [0, 0.5]], (-10, 20.4, 4.9), X, 12)
+    t.paint('cabs', 'teal', g).block((-10, 17.4, -14.4), (1.5, 1.5, 2.2), 0.3)
+    t.windows((-8.46, 17.7, -14.4), 3.4, 1.7, about(Y, 90), g)
+    for sx in (1, -1):
+        t.tray('bogies', 'hull', K, g).block((-10, 0.8, 19.6 * sx), (2.6, 0.8, 1.0), 0.15)
+        t.metal('rails', K).cube((8, 0.12, 19.6 * sx), (34, 0.12, 0.3))
+        t.lamp((-9, 20, 14 * sx), V(1, -0.6, 0), 0.4, 'glow', g)
+    homes.home(t, 'base', (39.5, 0, 8), (3.2, 2.4, 3.2), 'sand', 'moss', about(Y, 90), seed=83, foot=0.3)
+    t.ladder((-33.6, 0, 3), (-33.6, 10.4, 3), -X)
+    for p, yaw, su, sh, ps in (((-2, 17.55, -4.2), 60, 'rust', 'hard', dict(armL=-40)), ((12, 17.5, 5), -100, 'moss', 'hard', {}), ((34, 0, -6), 80, 'plated', 'hard', dict(armR=-70)), ((35.6, 0, -4.4), -120, 'visor', 'tube', dict(armL=-30, foreL=-80))):
+        folk.figure(t, 'base', p, yaw, su, sh, None, ps)
+    t.info['cut'] = 4
+    t.info['stance'] = {'saw': 6}
+    t.seat('top', (4, 18.3, 0))
+    return t
+
+
+ALL.append(logs)

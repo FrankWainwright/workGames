@@ -6,50 +6,50 @@
 //   places.js   what is where on the map                           life.js   where every machine goes, and how it walks
 //   land.js     the ground, 16 by 16 km of it (its heights are in land-data.js, which is generated)
 //   solid.js    what a machine is to the touch                     walk.js   the dwarf: feet, ladders, line, thrusters
-//   drive.js    the camper truck
+//   drive.js    the camper truck                              towns.js  what stands in the towns, and who walks there
 // And drawing:
 //   look.js     air, light, lines, materials                       ground.js, country.js, water.js   land, what stands on it, sea
 //   models.js   unpacks a model        dwarf.js  poses a dwarf      fx.js     dust, flakes, flames       sound.js
-//   yard.js     the machine yard: every joint on a slider
+//   crowd.js    walkers and birds        yard.js     the machine yard: every joint on a slider
 WorkGames.registerGame('hobnail', {
   async mount(root, { signal, storage, exit }) {
     const { kit, h } = WorkGames, at = 'games/hobnail/', THREE_ = () => window.THREE;
     const DEBUG = /[?&]debug\b/.test(location.search), H = (globalThis.Hobnail = globalThis.Hobnail || {}); H.debug = DEBUG;
     const { sin, cos, tan, atan2, asin, hypot, exp, min, max, abs, round, floor, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = (a) => atan2(sin(a), cos(a)), calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const own = (...names) => names.reduce((p, n) => p.then(() => kit.script(`${at}${n}.js`)), Promise.resolve());
-    const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'plumbline', 'ropewalk', 'mudlark', 'skillet', 'fiddler', 'burrow'], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
+    const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'plumbline', 'ropewalk', 'sleeper', 'gannet', 'skimmer', 'hauler', 'tick', 'mudlark', 'skillet', 'fiddler', 'burrow'], BUILT = ['terracea', 'terraceb', 'moot', 'market', 'depot', 'works', 'windmill', 'beacon', 'pier', 'logs'], WALK = ['porter', 'longjohn', 'folk1', 'folk2', 'folk3', 'folk4', 'folk5'], ALL = [...MACHINES, ...BUILT, ...WALK], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
     const prefs = { suit: 'visor', sound: 'on', graphics: 'auto', shake: 'on', hints: true, cam: 1, ...storage.get('prefs', {}) }; if (!SUITS[prefs.suit]) prefs.suit = 'visor'; const save = () => storage.set('prefs', prefs);
 
     // ================================================================ the page, and loading
     root.classList.add('hb');
     const canvas = h('canvas', { class: 'hb-canvas' }), bar = h('i'), what = h('p', {}, 'Waking the machines'), loading = h('div', { class: 'hb-load' }, h('h2', {}, 'Hobnail'), what, h('div', { class: 'hb-load__bar' }, bar)); root.append(canvas, loading);
-    const STEPS = 5 + MACHINES.length * 3 + 4; let done = 0; const tick = (text) => { done++; bar.style.width = `${min(100, (done / STEPS) * 100)}%`; if (text) what.textContent = text; return new Promise((r) => setTimeout(r)); };
+    const STEPS = 6 + ALL.length * 2 + 4; let done = 0; const tick = (text) => { done++; bar.style.width = `${min(100, (done / STEPS) * 100)}%`; if (text) what.textContent = text; return new Promise((r) => setTimeout(r)); };
     await Promise.all([kit.css(`${at}style.css`), kit.script('games/_shared/vendor/three.min.js'), kit.script('games/_shared/library/core.js')]);
     const L = WorkGames.library; await Promise.all([L.load('shapes'), L.font('bebas-neue'), L.font('barlow-condensed')]); await tick();
-    await own('joints', 'models', 'look', 'places', 'land-data', 'land', 'rope', 'ground', 'water', 'dwarf', 'life', 'solid', 'walk', 'drive', 'country', 'fx', 'sound', 'yard'); await H.Land.load(); await tick();
-    await Promise.all([...MACHINES, ...Object.keys(SUITS)].map((id) => kit.script(`${at}models/${id}.js`).then(() => tick()))); if (signal.aborted) return null;
+    await own('joints', 'models', 'look', 'places', 'land-data', 'land', 'rope', 'ground', 'water', 'dwarf', 'life', 'towns', 'crowd', 'solid', 'walk', 'drive', 'country', 'fx', 'sound', 'yard'); await H.Land.load(); await tick();
+    await Promise.all([...ALL, ...Object.keys(SUITS)].map((id) => kit.script(`${at}models/${id}.js`).then(() => tick()))); if (signal.aborted) return null;
     const THREE = THREE_(), Land = H.Land, HOME = H.PLACES.home, KINDS = ['snow', 'sea', 'canyon', 'forest', 'heath', 'cinder', 'pit'], hole = H.PLACES.hole, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
     let look; try { look = H.makeLook(canvas); } catch (e) { loading.remove(); root.append(h('div', { class: 'hb-load' }, h('h2', {}, 'Hobnail'), h('p', {}, 'This PC cannot draw the planet: ' + e.message + '.'), h('button', { class: 'btn btn--primary', type: 'button', onclick: exit }, 'Back'))); return null; }
-    const soft = look.soft, POOR = soft || prefs.graphics === 'low', G = { H, look, prefs, SUITS, MACHINES, kit, h, root, signal, save, calm };
+    const soft = look.soft, POOR = soft || prefs.graphics === 'low', G = { H, look, prefs, SUITS, MACHINES: ALL, kit, h, root, signal, save, calm };
     const world = new THREE.Group(); look.scene.add(world); G.world = world;
     const eye = V(HOME.stand[0], Land.at(...HOME.stand) + 3, HOME.stand[1]), ground = H.makeGround(look); world.add(ground.all); for (let i = 0; i < 40 && !ground.follow(eye, 60); i++) await new Promise((r) => setTimeout(r)); const water = H.makeWater(look); world.add(water.all); await tick('Planting trees 175 m tall');
     const country = H.makeCountry(look, { more: POOR ? 0.45 : 1 }); world.add(country.all); await tick('Bolting giants together');
     const life = H.makeLife(window.HobnailModels), S = H.makeSolids(), GEO = {}, bodies = new Map(), un = {};
     const COVER = { snow: ['#b9c0c6', 0.4], sea: ['#b9c0c6', 0.3], canyon: ['#a98a68', 0.4], forest: ['#5d6b46', 0.35], heath: ['#77704a', 0.25], cinder: ['#4a4444', 0.4], pit: ['#6e4a68', 0.25] }, near = (x, z) => { const w = Land.mix(x, z); return KINDS[w.indexOf(max(...w))]; };
-    for (const id of MACHINES) { un[id] = await H.unpack(HobnailModels[id]); GEO[id] = await H.geometry(HobnailModels[id], un[id]); await tick(); if (signal.aborted) { look.dispose(); return null; } }
+    for (const id of ALL) { un[id] = await H.unpack(HobnailModels[id]); GEO[id] = await H.geometry(HobnailModels[id], un[id]); await tick(); if (signal.aborted) { look.dispose(); return null; } }
     for (const a of life.all) { S.add(a, un[a.id].r, un[a.id].T); const g = look.made(GEO[a.id], a.rig, { tall: a.tall, cover: a.tall > 8 ? COVER[near(a.x, a.z)] : null }); g.matrixAutoUpdate = false; world.add(g); bodies.set(a, g); }
-    G.GEO = GEO; await tick('Waking one dwarf');
+    G.GEO = GEO; await tick('Showing people the way'); const folk = H.makeFolk(), crowd = H.makeCrowd(look, folk, GEO, HobnailModels); world.add(crowd.all); await tick('Waking one dwarf');
     const fx = H.makeFx(look); world.add(fx.all); for (const a of life.all) fx.wear(a);
     const suits = {}; async function suit(id) { if (!suits[id]) { const d = H.dwarfOf(DWARVES[id]), b = look.made(await H.body(DWARVES[id]), d, { skin: true, tall: 1.4 }); b.visible = false; world.add(b); suits[id] = { d, b }; } for (const k in suits) suits[k].b.visible = false; G.dwarf = suits[id]; prefs.suit = id; }
     await suit(prefs.suit); if (signal.aborted) { look.dispose(); return null; }
     G.suit = suit;
-    const burrow = life.find('burrow'), dw = H.makeWalker(S, { solid: country.solid }), truck = H.makeDriver(burrow, { S, solid: country.solid }), sound = H.makeSound(); Object.assign(G, { life, S, dw, truck, bodies, country, ground, fx, sound });
+    const burrow = life.find('burrow'), dw = H.makeWalker(S, { solid: country.solid }), truck = H.makeDriver(burrow, { S, solid: country.solid }), sound = H.makeSound(); Object.assign(G, { life, folk, crowd, S, dw, truck, bodies, country, ground, fx, sound });
     signal.addEventListener('abort', () => { sound.stop(); look.dispose(); });
 
     // lamps that light what is round them: a few of every machine's, spread out
     for (const a of life.all) {
-      const Q = GEO[a.id].lights, n = min(Q.n, a.tall > 60 ? 14 : 4), picked = []; if (!Q.n) continue; let best = 0, low = 1e9; for (let i = 0; i < Q.n; i++) if (Q.at[i * 4 + 1] < low) { low = Q.at[i * 4 + 1]; best = i; }
+      const Q = GEO[a.id].lights, n = min(Q.n, a.town ? (a.id === 'terracea' || a.id === 'terraceb' ? 6 : 3) : a.tall > 60 ? 14 : 4), picked = []; if (!Q.n) continue; let best = 0, low = 1e9; for (let i = 0; i < Q.n; i++) if (Q.at[i * 4 + 1] < low) { low = Q.at[i * 4 + 1]; best = i; }
       const far = new Float32Array(Q.n).fill(1e9); for (let k = 0; k < n; k++) { picked.push(best); let m = -1, next = 0; for (let i = 0; i < Q.n; i++) { far[i] = min(far[i], hypot(Q.at[i * 4] - Q.at[best * 4], Q.at[i * 4 + 1] - Q.at[best * 4 + 1], Q.at[i * 4 + 2] - Q.at[best * 4 + 2])); if (far[i] > m) { m = far[i]; next = i; } } best = next; }
       a.lamps = picked.map((i) => { const l = { at: V(), r: clamp(a.tall * 0.12, 5, 34), colour: V(Q.tint[i * 4], Q.tint[i * 4 + 1], Q.tint[i * 4 + 2]), on: false, p: [Q.at[i * 4], Q.at[i * 4 + 1], Q.at[i * 4 + 2]], bone: Q.tint[i * 4 + 3] }; look.lamps.push(l); return l; });
     }
@@ -100,6 +100,10 @@ WorkGames.registerGame('hobnail', {
         drop(p[0], p[1]); const m = middle(a), y = Land.at(p[0], p[1]); yaw = atan2(m[0] - p[0], m[2] - p[1]); pitch = clamp(atan2(m[1] - y, hypot(m[0] - p[0], m[2] - p[1])) * 0.8, 0.02, 0.62); dw.yaw = yaw; entered();
       },
       on(a) { if (mode === 'drive') truck.stop(); const seats = a.model.seats || [], s = seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || seats[0]; mode = 'walk'; dw.aboard(a, s); yaw = a.yaw; pitch = 0.05; dw.yaw = yaw; entered(); say(`You are on ${a.name}. It keeps going, and so do you.`, 5); },
+      town(id) { // on its square, in front of the biggest thing there
+        if (mode === 'drive') truck.stop(); const p = H.townPlan(id), b = p.things.reduce((m, o) => (HobnailModels[o.is].tall * (o.is === 'windmill' ? 0.1 : 1) > HobnailModels[m.is].tall ? o : m)), s = p.spots.filter((q) => { const d = hypot(q[0] - b.x, q[1] - b.z); return d > 30 && Land.at(q[0], q[1]) > 3; }).sort((q, r) => hypot(q[0] - b.x, q[1] - b.z) - hypot(r[0] - b.x, r[1] - b.z))[0];
+        drop(s[0], s[1]); yaw = dw.yaw = atan2(b.x - s[0], b.z - s[1]); pitch = 0.12; entered();
+      },
       home() { if (mode === 'drive') truck.stop(); const p = truck.door(); drop(p[0], p[2]); yaw = atan2(burrow.x - p[0], burrow.z - p[2]) + 0.5; dw.yaw = yaw; entered(); },
     };
     function truckKey() {
@@ -141,13 +145,15 @@ WorkGames.registerGame('hobnail', {
     const spot = (x, z) => [(x / Land.SIZE + 0.5) * MAP, (z / Land.SIZE + 0.5) * MAP];
     function machines(back) {
       if (!sheet) paintMap(); const first = screen !== 'machines'; screen = 'machines'; if (first) { unlock(); sound.hush(true); paused = true; }
-      const map = h('canvas', { class: 'hb-map', width: MAP * 2, height: MAP * 2, 'aria-label': 'Map' }), c = map.getContext('2d'), list = h('div', { class: 'hb-list' }), big = life.all.slice().sort((a, b) => b.tall - a.tall), me = mode === 'title' ? V(burrow.x, burrow.y, burrow.z) : eye; let on = null;
+      const map = h('canvas', { class: 'hb-map', width: MAP * 2, height: MAP * 2, 'aria-label': 'Map' }), c = map.getContext('2d'), list = h('div', { class: 'hb-list' }), big = life.all.filter((a) => !a.town).sort((a, b) => b.tall - a.tall), me = mode === 'title' ? V(burrow.x, burrow.y, burrow.z) : eye; let on = null;
       c.scale(2, 2); const draw = () => { c.drawImage(sheet, 0, 0, MAP, MAP); marks = big.map((a) => [a, ...spot(a.x, a.z)]); for (const [a, x, y] of marks) { const r = clamp(2 + a.tall ** 0.45 * 0.42, 2.5, 11); c.beginPath(); c.arc(x, y, r, 0, PI * 2); c.fillStyle = a === on ? '#e8743b' : '#20242c'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#ece6da'; c.stroke(); } const [x, y] = spot(me.x, me.z); c.save(); c.translate(x, y); c.rotate(-yaw + PI); c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 3); c.lineTo(-6, 7); c.closePath(); c.fillStyle = '#e8743b'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#20242c'; c.stroke(); c.restore(); };
-      const go = (f, a) => { GO[f](a); begin(); }, row = (a) => { const el = h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, a.name), h('span', {}, `${tallness(a)}, ${metres(away(a, me))} away`)), h('div', { class: 'hb-row__go' }, h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('fly', a) }, 'Fly to'), h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('under', a) }, 'Stand near'), (a.model.seats || []).length && h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('on', a) }, 'Get on'))); const pick = () => { on = a; draw(); }; el.addEventListener('pointerenter', pick); el.addEventListener('focusin', pick); return el; };
-      const rows = new Map(big.filter((a) => a !== burrow).map((a) => [a, row(a)])); list.append(h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, 'Camp'), h('span', {}, `Burrow, your truck, ${metres(away(burrow, me))} away`)), h('div', { class: 'hb-row__go' }, h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => { GO.home(); begin(); } }, 'Go home'), h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => yard() }, 'Machine yard'))), ...rows.values());
-      map.addEventListener('pointermove', (e) => { const b = map.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * MAP, y = ((e.clientY - b.top) / b.height) * MAP; let d = 18, n = null; for (const [a, p, q] of marks) { const l = hypot(p - x, q - y); if (l < d && a !== burrow) { d = l; n = a; } } if (n !== on) { on = n; draw(); if (n) rows.get(n).scrollIntoView({ block: 'nearest' }); for (const [a, r] of rows) r.classList.toggle('is-on', a === n); } });
-      map.addEventListener('click', () => { if (on) go('fly', on); }); draw();
-      panel.show({ kicker: 'Map', title: 'Machines', content: h('div', { class: 'hb-machines' }, map, list), buttons: [{ label: 'Back', primary: true, onClick: () => { if (back === 'title') title(); else if (back === 'pause') { paused = false; pause(); } else begin(); } }] });
+      const go = (f, a) => { GO[f](a); begin(); }, kinds = new Map(), one = (id) => (on && on.id === id ? on : kinds.get(id)[0]), but = (text, onclick) => h('button', { class: 'btn btn--secondary', type: 'button', onclick }, text), line = (name, about, ...buttons) => h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, name), h('span', {}, about)), h('div', { class: 'hb-row__go' }, ...buttons));
+      for (const a of big) if (a !== burrow) { if (!kinds.has(a.id)) kinds.set(a.id, []); kinds.get(a.id).push(a); } for (const L of kinds.values()) L.sort((a, b) => away(a, me) - away(b, me));
+      const rows = new Map([...kinds].map(([id, L]) => { const a = L[0], el = line(a.name, `${tallness(a)}, ${L.length > 1 ? `${L.length} of them, the nearest ` : ''}${metres(away(a, me))} away`, but('Fly to', () => go('fly', one(id))), but('Stand near', () => go('under', one(id))), (a.model.seats || []).length && but('Get on', () => go('on', one(id)))), pick = () => { if (!on || on.id !== id) { on = L[0]; draw(); } }; el.addEventListener('pointerenter', pick); el.addEventListener('focusin', pick); return [id, el]; }));
+      list.append(line('Camp', `Burrow, your truck, ${metres(away(burrow, me))} away`, but('Go home', () => { GO.home(); begin(); }), but('Machine yard', () => yard())), h('h3', {}, 'Towns'), ...H.PLACES.towns.slice().sort((a, b) => b.r - a.r).map((t) => line(t.name, `${t.about}, ${metres(hypot(t.x - me.x, t.z - me.z))} away`, but('Go there', () => go('town', t.id)))), line('The Cut', `An open mine, ${metres(hypot(H.PLACES.mine.x - me.x, H.PLACES.mine.z - me.z))} away`, but('Go there', () => go('town', 'cut'))), h('h3', {}, 'Machines'), ...rows.values());
+      map.addEventListener('pointermove', (e) => { const b = map.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * MAP, y = ((e.clientY - b.top) / b.height) * MAP; let d = 18, n = null; for (const [a, p, q] of marks) { const l = hypot(p - x, q - y); if (l < d && a !== burrow) { d = l; n = a; } } if (n !== on) { on = n; draw(); if (n) rows.get(n.id).scrollIntoView({ block: 'nearest' }); for (const [id, r] of rows) r.classList.toggle('is-on', !!n && id === n.id); } });
+      map.addEventListener('click', (e) => { if (on) { go('fly', on); return; } const b = map.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width - 0.5) * Land.SIZE, z = ((e.clientY - b.top) / b.height - 0.5) * Land.SIZE; toFly(V(x, max(0, Land.at(x, z)) + 90, z)); pitch = -0.25; begin(); }); draw();
+      panel.show({ kicker: 'Map', title: 'Where to?', text: 'Click anywhere on the map to fly there.', content: h('div', { class: 'hb-machines' }, map, list), buttons: [{ label: 'Back', primary: true, onClick: () => { if (back === 'title') title(); else if (back === 'pause') { paused = false; pause(); } else begin(); } }] });
     }
     // ---------------------------------------------------------------- the machine yard
     let yardOpen = null; function yard() { const from = mode; panel.hide(); screen = 'yard'; mode = 'yard'; hud.hidden = true; paused = true; world.visible = false; yardOpen = H.makeYard(G, () => { yardOpen.close(); yardOpen = null; world.visible = true; mode = from; if (from === 'title') title(); else machines('play'); entered(); hud.hidden = true; }); }
@@ -205,7 +211,7 @@ WorkGames.registerGame('hobnail', {
         const aside = first ? 0 : l * off; eye.set(c[0] - f.x * l - cos(yaw) * aside, c[1] - f.y * l, c[2] - f.z * l + sin(yaw) * aside); if (first && drive) eye.set(...burrow.world([0.56, 3.0, 1.9])); const g = Land.foot(eye.x, eye.z, -0.05) + (drive ? 0.8 : 0.24); if (eye.y < g && !first) eye.y = g;
       }
     }
-    const SHOTS = [['cloudwader', 1.05, 0.05, 0.5], ['graveyard', 1.3, 0.12, 0.35], ['millstone', 1.5, 0.05, 0.45], ['lamplighter', 1.1, 0.04, 0.5], ['basker', 1.0, 0.1, 0.4], ['ropewalk', 1.6, 0.1, 0.5], ['halfmoon', 1.3, 0.08, 0.5]]; let shot = 0, shotAt = -99;
+    const SHOTS = [['cloudwader', 1.05, 0.05, 0.5], ['sleeper', 1.25, 0.03, 0.5], ['graveyard', 1.3, 0.12, 0.35], ['millstone', 1.5, 0.05, 0.45], ['lamplighter', 1.1, 0.04, 0.5], ['basker', 1.0, 0.1, 0.4], ['ropewalk', 1.6, 0.1, 0.5], ['halfmoon', 1.3, 0.08, 0.5]]; let shot = 0, shotAt = -99;
     function showing() { // behind the menu: one giant after another, from near the ground
       if (t - shotAt > 14) { shotAt = t; if (t > 1) shot = (shot + 1) % SHOTS.length; hurry(); } const [id, far, up, high] = SHOTS[shot], a = life.find(id), R = max(a.model.box[1][0], a.model.box[1][2], a.tall * 0.5), w = a.yaw + 0.6 + shot + (t - shotAt) * 0.008, x = a.x + sin(w) * R * (far + 0.6), z = a.z + cos(w) * R * (far + 0.6); eye.set(x, max(Land.at(x, z), 0) + max(2, a.tall * up), z); lookAt(a.x, a.y + a.tall * high, a.z); yaw += 0.34;
     }
@@ -222,6 +228,11 @@ WorkGames.registerGame('hobnail', {
       while (queue.length && queue[0][0] <= t) shake = max(shake, queue.shift()[1]);
     }
     const queue = [];
+    /** People keep out of the way of trucks, and trucks out of the way of people. */
+    const cars = life.all.filter((a) => a.road), inWay = []; function traffic(dt) {
+      inWay.length = 0; for (const a of cars) if (hypot(a.x - eye.x, a.z - eye.z) < 600) inWay.push({ x: a.x, z: a.z, fast: a.pace, wide: a.id === 'hauler' ? 10 : 5 }); if (mode === 'walk') inWay.push({ x: dw.p[0], z: dw.p[2] }); if (mode === 'drive') inWay.push({ x: burrow.x, z: burrow.z, fast: abs(truck.speed), wide: 5 }); folk.step(dt, [eye.x, eye.y, eye.z], inWay);
+      life.near = folk.all.filter((w) => w.far < 420 && abs(Land.road(w.x, w.z)) < 9.5).map((w) => ({ x: w.x, z: w.z, r: 0.3 })); if (mode === 'walk') life.near.push({ x: dw.p[0], z: dw.p[2], r: 0.4 }); life.near.push({ x: burrow.x, z: burrow.z, r: 3 });
+    }
     function readouts(dt) {
       if (hintLeft > 0 && (hintLeft -= dt) <= 0) hint.classList.remove('is-on'); if (bare) return;
       const w = Land.mix(eye.x, eye.z), i = w.indexOf(max(...w)), T = Land.town(eye.x, eye.z, 30), wet = Land.plain(eye.x, eye.z) < -25, name = T ? T.name : wet && hypot(eye.x - 2100, eye.z + 2400) < 2000 ? 'The Sound' : wet ? region : H.PLACES.NAMES[i]; if (name !== region && (T || wet || w[i] > 0.7) && !ride) { region = name; place.textContent = name; regionAt = t; place.classList.add('is-on'); } if (t - regionAt > 4) place.classList.remove('is-on');
@@ -247,12 +258,12 @@ WorkGames.registerGame('hobnail', {
       const go = !paused || mode === 'title', step = go ? dt : 0; t += step;
       if (go) {
         const i = read(); if (play()) byKeys(dt); still = i.x || i.y || i.jump || i.line ? 0 : still + dt;
-        const ev = life.step(step).slice(); if (mode === 'fly') flying(dt, i); else if (mode === 'walk') walking(dt, i); else if (mode === 'drive') { S.skip = burrow; S.near([burrow.x, burrow.y, burrow.z], 30); for (const e of truck.step(dt, { x: i.x, y: i.y || pad.rt - pad.lt, brake: i.jump })) { sound.hit(e.hard); shake = max(shake, e.hard * 0.2); } S.skip = null; if (abs(truck.speed) > 4 && Math.random() < dt * 14) fx.puff(burrow.world([Math.random() < 0.5 ? 1.2 : -1.2, 0.2, -7]), { n: 1, size: 0.9, life: 1.6, strong: 0.4 }); if (!kb.isDown('ArrowLeft', 'ArrowRight') && !dragging && still > 0.6) yaw = wrap(yaw + wrap(burrow.yaw - yaw) * (1 - exp(-dt * (abs(truck.speed) > 3 ? 1.6 : 0)))); } else showing();
+        traffic(step); const ev = life.step(step).slice(); if (mode === 'fly') flying(dt, i); else if (mode === 'walk') walking(dt, i); else if (mode === 'drive') { S.skip = burrow; S.near([burrow.x, burrow.y, burrow.z], 30); for (const e of truck.step(dt, { x: i.x, y: i.y || pad.rt - pad.lt, brake: i.jump })) { sound.hit(e.hard); shake = max(shake, e.hard * 0.2); } S.skip = null; if (abs(truck.speed) > 4 && Math.random() < dt * 14) fx.puff(burrow.world([Math.random() < 0.5 ? 1.2 : -1.2, 0.2, -7]), { n: 1, size: 0.9, life: 1.6, strong: 0.4 }); if (!kb.isDown('ArrowLeft', 'ArrowRight') && !dragging && still > 0.6) yaw = wrap(yaw + wrap(burrow.yaw - yaw) * (1 - exp(-dt * (abs(truck.speed) > 3 ? 1.6 : 0)))); } else showing();
         camera(dt); footfalls(ev); weather(step);
         // in thick air only the lamps of a machine are left
-        for (const a of life.all) { bodies.get(a).matrix.fromArray(a.m); const d = away(a), b = bodies.get(a); b.visible = d < a.tall / (look.u.uPix.value * 1.2) + 60; const solid = d - a.R < G.sight * 4.6; for (const c of b.children) if (c.userData.tall) c.visible = solid; if (a.lamps) for (const l of a.lamps) { l.on = d < a.tall + 420; if (l.on) l.at.set(...a.world(l.p, l.bone)); } }
+        for (const a of life.all) { bodies.get(a).matrix.fromArray(a.m); const d = away(a), b = bodies.get(a); b.visible = d < min(a.tall / (look.u.uPix.value * 1.2), (a.R * 2) / (look.u.uPix.value * (a.tall < 60 ? 9 + look.ease * 4 : 2))) + 60; const solid = d - a.R < G.sight * 4.6; for (const c of b.children) if (c.userData.tall) c.visible = solid; if (a.lamps) for (const l of a.lamps) { l.on = d < a.tall + 420; if (l.on) l.at.set(...a.world(l.p, l.bone)); } }
         pose(dt); const hook = mode === 'walk' && dw.hook && G.dwarf.b.visible; if (hook) { const p = dw.now(dw.hook), a = dw.p, s = dw.yaw; fx.line([a[0] - cos(s) * 0.1 + sin(s) * 0.16, a[1] + 1.45, a[2] + sin(s) * 0.1 + cos(s) * 0.16], p, dw.mode === 'line' ? 1 : 0.6); } else fx.line(null); fx.jets(dw.p, dw.yaw, mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0); sound.jet(mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0);
-        look.u.uTime.value = Land.time; fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); country.follow(eye, mode === 'walk' ? V(...dw.p) : null, [1, 0.75, 0.5, 0.25][look.ease]);
+        look.u.uTime.value = Land.time; fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); crowd.step(eye, facing(), life, [1, 0.8, 0.55, 0.35][look.ease]); country.follow(eye, mode === 'walk' ? V(...dw.p) : null, [1, 0.75, 0.5, 0.25][look.ease]);
         let hum = 0; for (const a of life.all) if (a.tall > 20) { const d = max(0, away(a) - a.tall * 0.5); hum = max(hum, clamp(1 - d / (a.tall * 1.6 + 60), 0, 1)); } const high = clamp((eye.y - Land.at(eye.x, eye.z)) / 400, 0, 1); sound.air({ wind: clamp(0.25 + high * 0.6 + speed / 120, 0, 1), height: high, cave: air.cave, hum, motor: mode === 'drive' ? 0.4 + abs(truck.speed) / 30 : 0 });
         if ((horn -= step) < 0 && mode !== 'title') { horn = 45 + Math.random() * 70; const c = life.all.filter((a) => a.tall > 100 && away(a) < 4500); if (c.length) { const a = c[floor(Math.random() * c.length)]; sound.horn(away(a), clamp(260 / a.tall, 0.55, 1.4)); } }
         readouts(dt);

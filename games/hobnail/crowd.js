@@ -1,0 +1,44 @@
+// Hobnail: draws who walks about (towns.js), and the birds. It reads folk.all and changes nothing.
+//
+//   const crowd = Hobnail.makeCrowd(look, folk, GEO, HobnailModels);   scene.add(crowd.all);   crowd.step(dt, eye, way, most)
+//
+// One draw call for each kind of walker, however many there are: look.crowd() moves their limbs on the graphics chip.
+(() => {
+  const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE, { min, hypot } = Math;
+
+  /** Flocks that go round something: [x, z, how high, how wide, how many]. */
+  const FLOCKS = [['cloudwader', 620, 420, 90], ['sleeper', 250, 230, 70], ['basker', 130, 200, 40], ['lamplighter', 210, 120, 34], ['graveyard', 150, 190, 40], ['halfmoon', 90, 130, 40]];
+
+  H.makeCrowd = (look, folk, GEO, models) => {
+    const all = new THREE.Group(), kinds = new Map(), P = H.shaders; for (const w of folk.all) { if (!kinds.has(w.id)) kinds.set(w.id, []); kinds.get(w.id).push(w); }
+    const lots = [...kinds].map(([id, list]) => { const g = look.crowd(GEO[id], models[id], list.length); all.add(g); return { g, list, tall: models[id].tall }; });
+    // ------------------------------------------------------------ birds: two triangles for each wing, and they never land
+    const birds = (n) => {
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0.5, 0, 0, -0.35, 0.62, 0, 0.08, 0, 0, 0.5, 0, 0, -0.35, -0.62, 0, 0.08, 0.62, 0, 0.08, 0, 0, -0.35, 1.3, 0, -0.28, -0.62, 0, 0.08, 0, 0, -0.35, -1.3, 0, -0.28]), 3)); g.instanceCount = n;
+      const s = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) s[i] = (Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1; for (let i = 0; i < n * 4; i++) if (s[i] < 0) s[i] += 1; g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(s, 4));
+      const m = look.own(`${P.LIB} in vec3 position; in vec4 aSeed; uniform mat4 viewMatrix, projectionMatrix; uniform vec4 uRound; out vec3 vPos, vNor;
+        vec3 way(float t) { float a = t * (0.11 + 0.05 * aSeed.x) + aSeed.y * 1.4 + floor(aSeed.z * 3.0) * 2.1, r = uRound.w * (0.72 + 0.34 * aSeed.x + 0.16 * sin(t * 0.13 + aSeed.w * 6.3)); return vec3(sin(a) * r, uRound.w * (0.10 * sin(t * 0.21 + aSeed.z * 6.3) + 0.22 * (aSeed.w - 0.5)), cos(a) * r); }
+        void main() { vec3 at = way(uTime), f = normalize(way(uTime + 0.4) - at), r = normalize(cross(vec3(0.0, 1.0, 0.0), f)), u = cross(f, r), p = position * (0.9 + 0.7 * aSeed.x); float beat = sin(uTime * (7.0 + 3.0 * aSeed.w) + aSeed.y * 20.0) * smoothstep(-0.2, 0.5, sin(uTime * 0.7 + aSeed.x * 9.0)); p.y += abs(p.x) * (0.18 + 0.75 * beat);
+          vec3 w = uRound.xyz + at + r * p.x + u * p.y + f * p.z; vPos = w; vNor = u; float far = length(uEye - w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (far * uPix > 1.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
+        `${P.LIB} ${P.OUT} in vec3 vPos, vNor; void main() { put(mix(vec3(0.13, 0.14, 0.17), vec3(0.5, 0.5, 0.5), 0.12), vec3(0.0), vPos, normalize(vNor), 252.0, 0.0); }`, { uRound: { value: new THREE.Vector4() } }, { side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.userData = { main: m }; all.add(mesh); return mesh;
+    };
+    const flocks = FLOCKS.map(([id, high, wide, n]) => ({ id, high, wide, mesh: birds(n) }));
+
+    return {
+      all, shown: 0,
+      /** most: a share of how far off people are still drawn. life: whom the birds follow. */
+      step(eye, way, life, most = 1) {
+        const pix = look.u.uPix.value || 0.0014; let shown = 0;
+        for (const { g, list, tall } of lots) {
+          const far = min(tall / (pix * 1.6), 1500) * most; let n = 0;
+          for (const w of list) { const x = w.x - eye.x, z = w.z - eye.z, d = hypot(x, z); if (d > far || (d > 40 && x * way.x + z * way.z < -30)) continue; g.put(n++, w.x, w.y, w.z, w.yaw, w.size, w.gone, w.going, w.dye, (w.seed * 0.618) % 1); }
+          g.show(n); shown += n;
+        }
+        for (const f of flocks) { let b = null, d = 1e9; for (const a of life.all) if (a.id === f.id) { const l = hypot(a.x - eye.x, a.z - eye.z); if (l < d) { d = l; b = a; } } f.mesh.visible = !!b && d < 1500; if (b) f.mesh.material.uniforms.uRound.value.set(b.x, b.y + f.high, b.z, f.wide); }
+        this.shown = shown;
+      },
+    };
+  };
+
+})();

@@ -11,7 +11,7 @@ from castings import Forge, V, X, Y, Z, about, brick, cast, curve, front, groove
 
 
 def hauler():
-    t = Forge('hauler', 'Hauler', 8.4, kind='truck', about='It takes ore from the mine to the quay, day and night. It does not stop for dwarves')
+    t = Forge('hauler', 'Hauler', 8.4, kind='truck', about='It takes ore from the mine to the quay, day and night. It stops for dwarves. It takes a while')
     A, L, K, O, S_ = 'mustard', 'cream', 'dark iron', 'signal', 'coal'
     R, W = 1.75, 1.5
     wheels = []
@@ -106,7 +106,7 @@ def hauler():
     t.info['cut'] = 1.4
     t.info['wheels'] = wheels
     t.info['trails'] = dict(steer=['front steer left', 'front steer right'], nose=4.4, tail='hitch', back=17)
-    t.info['smokes'] = [[-2.2, 8.0, 0.1, 'base']]
+    t.info['smokes'] = [[-2.2, 8.0, 0.1, 'base', 0.45]]
     t.info['stance'] = {'hitch': 16, 'front steer left': 14, 'front steer right': 14}
     return t
 

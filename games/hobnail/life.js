@@ -34,24 +34,26 @@
   function lane(id, a, b, side = 2.9, r = 11) {
     const w = H.Land.ways.find((q) => q.id === id), P = [], off = (p, s) => [p.x + cos(p.yaw) * s, p.z - sin(p.yaw) * s]; if (b === undefined || b > w.L) b = w.L; const n = Math.ceil((b - a) / 6), end = (p, f) => { const q = p.yaw + (f > 0 ? 0 : PI), c = [p.x + sin(q) * r * 1.5, p.z + cos(q) * r * 1.5]; for (let i = 0; i <= 12; i++) { const g = q + PI / 2 + 0.6 - (i / 12) * (PI + 1.2); P.push([c[0] + sin(g) * r, c[1] + cos(g) * r]); } };
     for (let i = 0; i <= n; i++) P.push(off(w.at(a + ((b - a) * i) / n), side)); end(w.at(b), 1); for (let i = n; i >= 0; i--) P.push(off(w.at(a + ((b - a) * i) / n), -side)); end(w.at(a), -1);
-    const out = P.map((p, i) => { let x = 0, z = 0; for (let k = -2; k <= 2; k++) { const q = P[(i + k + P.length) % P.length]; x += q[0] / 5; z += q[1] / 5; } return [x, z]; }); return wayOf(out);
+    const out = P.map((p, i) => { let x = 0, z = 0; for (let k = -2; k <= 2; k++) { const q = P[(i + k + P.length) % P.length]; x += q[0] / 5; z += q[1] / 5; } return [x, z]; }), way = wayOf(out); way.ends = [w.at(b), w.at(a)].map((q) => way.near(q.x, q.z)); return way;
   }
-  /** The way of something that flies from place to place and comes down at each: places are [x, z, y]; up: how high it cruises, more
-   *  over high ground. Gives { path, stops }. */
+  /** The way of something that flies from place to place and comes down at each. places: { at: [x, z], y, yaw: which way it comes in,
+   *  one way or the other, wait } or { via: [x, z] } to go round by there; up: how high it cruises, clear: metres over the ground
+   *  below, steep: 1 for a boat of 80 m, less for something small. Gives { path, stops }. */
   function hop(places, { up = 70, clear = 70, steep = 1, wait = 24 } = {}) {
-    const n = places.length, knots = [], L = H.Land, top = (x, z) => { let t = 0; for (let i = 0; i < 9; i++) t = max(t, L.plain(x + ((i % 3) - 1) * 130, z + (floor(i / 3) - 1) * 130)); return t; }, unit = (a, b) => { const l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l]; };
+    const n = places.length, knots = [], L = H.Land, top = (x, z) => { let t = 0; for (let i = 0; i < 9; i++) t = max(t, L.plain(x + ((i % 3) - 1) * 130, z + (floor(i / 3) - 1) * 130)); return max(up, t + clear); }, P = places.map((p) => p.at || p.via), unit = (a, b) => { const l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const ends = places.map((p, i) => { const q = P[i]; if (p.via) return [q, q]; const u = unit(P[(i + n - 1) % n], q), v = unit(q, P[(i + 1) % n]); let d = [sin(p.yaw), cos(p.yaw)]; if (d[0] * (u[0] + v[0]) + d[1] * (u[1] + v[1]) < 0) d = [-d[0], -d[1]]; p.d = d; const s = 430 * steep; return [[q[0] - d[0] * s, q[1] - d[1] * s], [q[0] + d[0] * s, q[1] + d[1] * s]]; });
     places.forEach((p, i) => {
-      const a = places[(i + n - 1) % n], b = places[(i + 1) % n], u = unit(a, p), v = unit(p, b); let d = [u[0] + v[0], u[1] + v[1]], l = hypot(...d); if (l < 0.5) { d = [u[1], -u[0]]; l = 1; } d = [d[0] / l, d[1] / l]; const put = (s, y) => knots.push([p[0] + d[0] * s, p[1] + d[1] * s, y === null ? max(up, top(p[0] + d[0] * s, p[1] + d[1] * s) + clear) : p[2] + y]);
-      put(-430 * steep, null); put(-190 * steep, 26); put(-60 * steep, 0); put(0, 0); put(60 * steep, 0); put(190 * steep, 26); put(430 * steep, null);
-      const from = [p[0] + d[0] * 430 * steep, p[1] + d[1] * 430 * steep], m = Math.round(v[2] / 700) - 1; for (let k = 1; k <= m; k++) { const q = k / (m + 1), c = places[(i + 1) % n], x = from[0] + (c[0] - from[0]) * q, z = from[1] + (c[1] - from[1]) * q; if (hypot(x - c[0], z - c[1]) < 760 * steep || hypot(x - p[0], z - p[1]) < 620 * steep) continue; knots.push([x, z, max(up, top(x, z) + clear)]); }
+      const q = P[i], y0 = p.y || 0; if (p.via) knots.push([...q, top(...q)]); else for (const [s, y] of [[-430, null], [-190, 26], [-60, 0], [0, 0], [60, 0], [190, 26], [430, null]]) { const x = q[0] + p.d[0] * s * steep, z = q[1] + p.d[1] * s * steep; knots.push([x, z, y === null ? top(x, z) : y0 + y * (steep < 1 ? 0.7 : 1)]); }
+      const a = ends[i][1], b = ends[(i + 1) % n][0], m = Math.round(hypot(b[0] - a[0], b[1] - a[1]) / 600) - 1; for (let k = 1; k <= m; k++) { const e = k / (m + 1), x = a[0] + (b[0] - a[0]) * e, z = a[1] + (b[1] - a[1]) * e; knots.push([x, z, top(x, z)]); }
     });
-    const path = loopOf(knots); return { path, stops: places.map((p) => ({ u: path.near(p[0], p[1]), wait })).sort((a, b) => a.u - b.u) };
+    const path = loopOf(knots); return { path, stops: places.filter((p) => p.at).map((p) => ({ u: path.near(...p.at), wait: p.wait || wait })).sort((a, b) => a.u - b.u) };
   }
 
   class Actor {
     constructor(model, o) {
       Object.assign(this, { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, u: 0, speed: 0 }, o); this.model = model; this.rig = H.rigOf(model); this.tall = model.tall; this.id = model.id; this.name = o.name || model.title;
       this.m = H.math.one(); this.inv = H.math.one(); this.t = o.t || 0; this.R = max(...model.box[1].map((v, i) => max(abs(v), abs(model.box[0][i]))));
+      this.spins = Object.entries(model.move || {}).filter(([k, m]) => m.kind === 'spin' && m.rate && !/wheel|crane/.test(k)).map(([k, m]) => [k, m.rate]);
       for (const [k, v] of Object.entries({ ...model.stance, ...o.stance })) this.rig.set(k, v);
       if (this.path) this.put(this.path.at(this.u)); this.pace = this.stops || this.road ? 0 : this.speed;
       if (o.at) { [this.x, this.z] = o.at; }
@@ -69,7 +71,7 @@
     }
     world(p, bone) { return point(this.m, bone === undefined ? p : this.rig.at(bone, p)); }
     local(p) { return point(this.inv, p); }
-    step(dt, events) { if (this.free) return; this.t += dt; if (this.path) this.u += (this.stops || this.road ? this.along(dt) : this.speed) * dt; this.go(dt, events); this.rig.pose(); if (this.do) this.do(this, this.t, dt); this.rig.pose(); }
+    step(dt, events) { if (this.free || (this.still && !this.do && !this.spins.length)) return; this.t += dt; if (this.still) { if (this.do) this.do(this, this.t, dt); else for (const [k, r] of this.spins) this.rig.set(k, (this.t * r) % 1); this.rig.pose(); return; } if (this.path) this.u += (this.stops || this.road ? this.along(dt) : this.speed) * dt; this.go(dt, events); this.rig.pose(); if (this.do) this.do(this, this.t, dt); this.rig.pose(); }
     go(dt, events) {
       if (this.gait) this.walk(dt, events); else if (this.boat) this.sail(dt); else if (this.rope) this.hang(dt); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie && !dt) this.sit(1); this.place(); }
     }
@@ -80,7 +82,15 @@
       for (const s of this.stops || []) { let d = s.u - this.u; d -= Math.floor(d / this.path.L) * this.path.L; if (d < 0.6 && s !== this.left) { this.wait = s.wait; this.left = s; this.stop = s; return (this.pace = 0); } if (s !== this.left || d > 30) most = min(most, Math.sqrt(2 * soft_ * max(0, d - 0.4)) + 0.35); }
       if (this.left) { let d = this.u - this.left.u; d -= Math.floor(d / this.path.L) * this.path.L; if (d > 4 && d < this.path.L - 4) this.left = null; }
       if (this.road) { const a = this.path.at(this.u).yaw; for (const e of [6, 16, 30]) most = min(most, 3 + Math.sqrt((this.road * e) / max(0.02, abs(wrap(this.path.at(this.u + e).yaw - a))))); }
+      if (this.minds) most = min(most, this.clear());
       this.pace += clamp(most - this.pace, -soft_ * 2.2 * dt, soft_ * dt); return this.pace;
+    }
+
+    /** What is in the way: somebody on the road, whoever drives in front, or, for a boat, the leg of a giant. */
+    clear() {
+      const s = sin(this.yaw), c = cos(this.yaw), nose = this.model.box[1][2], half = this.model.box[1][0], room = (this.pace * this.pace) / (2 * (this.brake || 1.2)); let most = 1e9;
+      for (const o of this.minds()) { if (o.who === this) continue; const x = o.x - this.x, z = o.z - this.z, f = x * s + z * c - nose - (o.r || 0), q = abs(x * c - z * s) - half - (o.r || 0); if (f < -nose || f > room + 26 || q > (o.r > 6 ? 14 : 0.7)) continue; most = min(most, f < 3 ? 0 : Math.sqrt(2 * (this.brake || 1.2) * (f - 3))); }
+      return most;
     }
 
     // ------------------------------------------------------------ on legs
@@ -137,7 +147,7 @@
       this.put(this.path.at(this.u)); this.sit(dt ? 1 - Math.exp(-dt * max(0.3, (this.speed / this.lie[1]) * 4)) : 1); this.place();
       for (const b of this.model.belts || []) this.rig.set(b.bone, this.u);
       for (const w of this.model.wheels || []) this.rig.set(w.bone, (((this.u / (TAU * w.r)) % 1) + 1) % 1);
-      const T = this.model.trails; if (T) { const y = this.path.at(this.u + T.nose).yaw; this.rig.set(T.steer, clamp(wrap(y - this.yaw) / RAD * 1.4, -32, 32)); if (T.tail) this.rig.set(T.tail, clamp(wrap(this.path.at(this.u - T.back).yaw - this.yaw) / RAD, -60, 60)); }
+      const T = this.model.trails; if (T) { const y = clamp(wrap(this.path.at(this.u + T.nose).yaw - this.yaw) / RAD * 1.4, -32, 32); for (const j of [].concat(T.steer)) this.rig.set(j, y); if (T.tail) this.rig.set(T.tail, clamp(wrap(this.path.at(this.u - T.back).yaw - this.yaw) / RAD, -60, 60)); }
     }
     // ------------------------------------------------------------ one great wheel
     wheels(dt) {
@@ -155,7 +165,7 @@
     sail(dt) {
       const p = this.path.at(this.u), q = this.path.at(this.u + max(8, this.pace * 2.2)), low = clamp(1 - p.y / 14, 0, 1), was = this.y, L = H.Land, k = dt ? 1 - Math.exp(-dt * 1.1) : 1; this.put(p); this.low = low;
       const e = this.R * 0.5, s = sin(this.yaw), c = cos(this.yaw), w = this.dry ? 0 : low, W = (a, b) => L.wave(this.x + a, this.z + b, L.time); this.y = p.y + (w ? W(0, 0) * w * 0.8 : 0) + (this.dry ? 0 : (1 - low) * sin(this.t * 0.5) * 0.5);
-      const climb = clamp((q.y - p.y) / max(8, this.pace * 2.2), -0.5, 0.5), bend = wrap(q.yaw - p.yaw); this.pitch += (clamp(-climb * 0.55, -0.2, 0.2) * (1 - low) - w * atan2(W(s * e, c * e) - W(-s * e, -c * e), 2 * e) - this.pitch) * k; this.roll += (clamp(-bend * 0.9, -0.35, 0.35) * (1 - low) + w * atan2(W(c * e, -s * e) - W(-c * e, s * e), 2 * e) * 0.7 - this.roll) * k; this.bend = bend; this.up = climb; void was; this.place();
+      const climb = clamp((q.y - p.y) / max(8, this.pace * 2.2), -0.5, 0.5), bend = wrap(q.yaw - p.yaw); this.pitch += (clamp(-climb * 0.55, -0.2, 0.2) * (1 - low) - w * atan2(W(s * e, c * e) - W(-s * e, -c * e), 2 * e) - this.pitch) * k; this.roll += (clamp(-bend * 0.9, -0.35, 0.35) * (1 - low) + w * atan2(W(c * e, -s * e) - W(-c * e, s * e), 2 * e) * 0.7 - this.roll) * k; this.bend = bend; this.up = climb; void was; this.place(); const B = this.model.boat; if (B) { const hot = clamp(this.pace / this.speed, 0, 1), g = clamp(bend * 90, -28, 28); this.tilt = (this.tilt ?? 6) + (6 + 58 * hot * hot * (1 - low * 0.8) - climb * 30 - (this.tilt ?? 6)) * (dt ? 1 - Math.exp(-dt * 0.9) : 1); for (const j of B.tilt) this.rig.set(j, clamp(this.tilt + (/left/.test(j) ? g : -g) * 0.3, -12, 80)); for (const j of B.rudder) this.rig.set(j, -g); if (B.lift) this.rig.set(B.lift, clamp(climb * 40, -20, 20)); } for (const [k, r] of this.spins) this.rig.set(k, (this.t * r) % 1);
     }
     // ------------------------------------------------------------ in the air
     level(x, z) { const L = H.Land; let t = -1e9; for (let i = 0; i < 9; i++) t = max(t, L.at(x + ((i % 3) - 1) * 260, z + (floor(i / 3) - 1) * 260)); return max(0, t) + this.high; }
@@ -179,6 +189,12 @@
     longshanks(a, t) { const s = clamp(-(a.bend || 0) * 60, -18, 18); set(a.rig, { 'engine front left': 14 + wave(t, 9, -2, 2), 'engine front right': -14, 'engine back left': 12, 'engine back right': -12, 'engine front left lean': 10 + s, 'engine front right lean': 10 - s, 'engine back left lean': 10 + s, 'engine back right lean': 10 - s, 'engine front left fan': t * 1.7, 'engine front right fan': -t * 1.7, 'engine back left fan': -t * 1.6, 'engine back right fan': t * 1.6, 'rudder left': s, 'rudder right': s, radar: t * 0.15, crane: 150 }); },
     plumbline(a, t) { a.roll = wave(t, 19, -0.03, 0.03); a.pitch = wave(t, 23, -0.025, 0.025); a.place(); set(a.rig, { radar: t * 0.1, hose: wave(t, 80, 6, 34), 'thruster 1': wave(t, 11, -20, 20), 'thruster 2': wave(t, 13, -20, 20), 'thruster 3': wave(t, 12, -20, 20) }); },
     millstone() {},
+    gannet(a, t) { a.rig.set('crane', 40 + (a.wait > 0 ? wave(t, 21, 0, 95) : 0)); a.rig.set('crane jib', wave(t, 17, -4, 22)); },
+    hauler(a, t, dt) { const w = a.stop && a.wait > 0 && a.stop.tip ? 1 : 0; a.tip = (a.tip || 0) + clamp(w - (a.tip || 0), -dt * 0.18, dt * 0.18); a.rig.set('tip', a.tip * 46); },
+    sleeper(a, t) { const b = a.model.breath; set(a.rig, { [b.joint]: wave(t, b.time, -b.deg * 0.4, b.deg), 'yard crane': 60 + wave(t, 130, -40, 60), 'yard crane jib': wave(t, 61, -6, 24), 'yard crane hook': wave(t, 83, -10, 10), 'head crane': 200 + wave(t, 97, -50, 50), 'quay crane': 150 + wave(t, 71, -80, 40), 'quay crane jib': wave(t, 43, -4, 26) }); },
+    depot(a, t) { set(a.rig, { gantry: shuttle(t, 64, -8, 22, 0.1), trolley: shuttle(t, 43, -6, 9, 0.12), hook: wave(t, 32, -3.2, 3.2) }); },
+    pier(a, t) { set(a.rig, { crane: wave(t, 58, -20, 120), 'crane jib': wave(t, 37, -4, 24), 'crane hook': wave(t, 29, -4, 5) }); },
+    logs(a, t) { set(a.rig, { saw: wave(t, 90, -14, 32), blade: wave(t, 45, 1.8, -5.5), 'blade turn': (t * 1.3) % 1 }); },
     mudlark(a, t) { set(a.rig, { slew: wave(t, 23, 0, 0.09), boom: wave(t, 11, -8, 24), stick: wave(t, 13, -20, 20), beak: wave(t, 7, -20, 30) }); },
     skillet(a, t) { const o = a.o || 0; set(a.rig, { 'pan tilt': wave(t, 7, -12, 14, o), 'pan roll': wave(t, 9, -9, 9, o), neck: wave(t, 5, -30, 30, o), eye: wave(t, 3.7, -34, 34, o), proboscis: max(0, sin(t * 0.7 + o * 9)) * 0.4, bit: t * 2 }); },
     fiddler(a, t) { const o = a.o || 0; set(a.rig, { 'stalk left': wave(t, 6, -12, 12, o), 'stalk right': wave(t, 7, -12, 12, o), 'eye left': wave(t, 4, -50, 50, o), 'eye right': wave(t, 4.6, -50, 50, o), 'great shoulder': wave(t, 9, -26, 14, o), 'great arm': wave(t, 8, -18, 14, o), 'great elbow': wave(t, 7, -10, 40, o), 'great jaw': wave(t, 3, 0, 36, o), 'small shoulder': wave(t, 5, -20, 20, o), 'small elbow': wave(t, 4, -20, 20, o) }); },
@@ -188,7 +204,12 @@
   const step4 = { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 }, step3 = { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 };
   const lamp = { T: 20, down: 0.74, lift: 15, drop: 3, bob: 1.4, foot: 8, shift: 14 }, moon = { T: 15, down: 0.72, lift: 5, drop: 5, bob: 0.6, foot: 5, wide: 1, out: 10, order: [0, 0.5, 0.66, 0.16, 0.33, 0.83] };
   const WHO = () => {
-    const PL = H.PLACES, port = (id) => { const t = PL.town(id).port; return [t.x, t.z]; }, M = PL.mine, by = (id, x, z) => { const t = PL.town(id); return [t.x + x, t.z + z]; }, trade = loopOf([port('rimside'), [2300, -900], port('clinker'), [5150, 300], [5450, 2300], [4300, 3900], port('bellows'), [900, 5300], [-1100, 4200], [-2500, 3100], port('rootfast'), [-2050, 400], port('coldharbour'), [-1500, -2400], port('thaw')]);
+    const PL = H.PLACES, port = (id) => { const t = PL.town(id).port; return [t.x, t.z]; }, M = PL.mine,
+      // where a boat comes to rest: beyond the end of the pier, along the shore
+      berth = (id, k = 0) => { const q = H.townPlan(id).piers[k]; return { at: q.berth, yaw: q.yaw + PI / 2, wait: 26 }; }, pad = (id, x, z, yaw) => { const t = id === 'cut' ? M : PL.town(id), a = [t.x + x, t.z + z]; return { at: a, y: H.Land.at(...a) + 0.12, yaw, wait: 15 }; },
+      sound = hop([berth('rimside'), berth('thaw'), { via: [2200, -4000] }, berth('clinker'), { via: [2900, -1300] }]), west = hop([berth('coldharbour'), { via: [-1900, 300] }, berth('rootfast'), { via: [-1250, 900] }, { via: [-1700, -300] }], { up: 90, clear: 205 }), east = hop([berth('bellows'), { via: [900, 5400] }, { via: [-1300, 4300] }, berth('rootfast'), { via: [-1500, 600] }, { via: [200, 1500] }, { via: [600, 3200] }], { up: 90, clear: 205 }), coast = hop([berth('bellows', 1), { via: [3300, 4700] }, { via: [5300, 3700] }, { via: [6300, 700] }, { via: [6100, -900] }, berth('clinker'), { via: [2800, -500] }, { via: [1300, 1400] }, { via: [1100, 3300] }], { up: 100, clear: 190 }),
+      hops = hop([pad('rimside', 116, 92, PI / 2), pad('cut', 118, -60, 0.4), pad('coldharbour', -112, 78, 0), { via: [-1500, -2500] }], { up: 60, clear: 62, steep: 0.36, wait: 15 }), north = hop([pad('thaw', 96, -84, PI / 2), pad('rimside', -20, 118, PI / 2), pad('clinker', -118, 112, 0), { via: [3000, -3300] }], { up: 60, clear: 62, steep: 0.36, wait: 15 }), south = hop([pad('bellows', -170, 230, PI / 2), pad('ledge', -98, 4, 0.2), { via: [2600, 3300] }, pad('bellows', 40, 262, PI / 2), pad('rootfast', 96, 104, PI / 2), { via: [-900, 3400] }], { up: 60, clear: 200, steep: 0.36, wait: 15 }),
+      haul = lane('haul', 24, H.Land.ways.find((w) => w.id === 'haul').L - 34, 4.9, 15), drives = { west: lane('west', 250, 3950), moor: lane('moor', 60, 6900), gorge: lane('gorge', 330, 2700), pass: lane('pass', 60, 2150), cold: lane('cold', 60, 3500), quay: lane('quay', 60, 430) }, many = (is, way, n, o) => Array.from({ length: n }, (_, i) => ({ is, ...way, u: way.path.L * ((i + 0.2) / n), t: i * 5.3, ...o })), by = (id, x, z) => { const t = PL.town(id); return [t.x + x, t.z + z]; }, trade = loopOf([port('rimside'), [2300, -900], port('clinker'), [5150, 300], [5450, 2300], [4300, 3900], port('bellows'), [900, 5300], [-1100, 4200], [-2500, 3100], port('rootfast'), [-2050, 400], port('coldharbour'), [-1500, -2400], port('thaw')]);
     return [
       { is: 'cloudwader', path: trod('cloudwader'), u: 0, speed: 6.4, gait: { T: 26, down: 0.74, lift: 62, drop: 8, bob: 4, foot: 40, shift: 12, order: [0, 0.5, 0.75, 0.25] } },
       { is: 'basker', path: trod('basker'), u: 2600, speed: 2.2, lie: [30, 78] },
@@ -205,15 +226,22 @@
       { is: 'plumbline', path: ring(-3700, 2400, 420, 360, -1), u: 0, speed: 1.8, high: 230, t: 9 },
       { is: 'ropewalk', path: H.rope(), rope: true, u: 1500, speed: 4.2 },
       { is: 'ropewalk', path: H.rope(), rope: true, u: 3880, speed: 4.2, t: 8 },
+      ...many('gannet', sound, 3, { speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', west, 1, { speed: 32, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', east, 2, { speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', coast, 2, { speed: 36, boat: true, brake: 2.4, minds: 'legs' }),
+      ...many('skimmer', hops, 3, { speed: 17, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', north, 3, { speed: 22, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', south, 4, { speed: 21, boat: true, dry: true, brake: 3, minds: 'legs' }),
+      ...many('hauler', { path: haul, stops: [{ u: haul.ends[0], wait: 24, tip: true }, { u: haul.ends[1], wait: 20 }].sort((a, b) => a.u - b.u) }, 4, { speed: 9, road: 1.6, lie: [2.4, 4.6], minds: 'road' }),
+      ...Object.entries(drives).flatMap(([k, path], i) => many('tick', { path }, { west: 3, moor: 5, gorge: 3, pass: 2, cold: 3, quay: 1 }[k], { speed: 10 + (i % 3) * 1.5, road: 2.4, lie: [0.98, 1.3], brake: 2.6, minds: 'road' })),
+      { is: 'sleeper', at: [3760, -1960], y: 0, yaw: 0.72, still: true },
+      ...H.townThings().map((o, i) => ({ is: o.is, at: [o.x, o.z], y: o.y, yaw: o.yaw, town: o.town, still: true, t: i * 7.7 })),
       ...[[M.x + 60, M.z + 250, 34, 22, 1], [M.x - 240, M.z - 60, 26, 40, -1], [M.x + 40, M.z - 262, 40, 20, 1], [420, 250, 60, 40, -1], [-1720, -640, 50, 40, 1], [2300, -4080, 60, 36, 1]].map(([x, z, a, b, w], i) => ({ is: 'mudlark', path: ring(x, z, a, b, w), u: i * 40, speed: 0.55, t: i * 1.7, gait: step4 })),
-      ...[[...by('rimside', -30, 118), 22, 12, 1], [...by('rimside', 96, 112), 16, 10, -1], [...by('thaw', -60, 40), 24, 12, 1], [...by('rootfast', 40, -70), 20, 12, 1], [...by('bellows', 130, 120), 24, 16, -1], [...by('ledge', -40, 60), 18, 14, 1]].map(([x, z, a, b, w], i) => ({ is: 'skillet', path: ring(x, z, a, b, w), u: i * 14, speed: 0.42, o: (i * 0.37) % 1, t: i * 1.3, gait: step3 })),
-      ...[[...by('rimside', 20, 60), 30, 16, -1], [...by('coldharbour', 40, 60), 30, 20, 1], [...by('clinker', -40, -60), 34, 20, 1], [M.x - 120, M.z + 215, 26, 18, 1], [...by('bellows', -120, -140), 40, 22, 1]].map(([x, z, a, b, w], i) => ({ is: 'fiddler', path: ring(x, z, a, b, w), u: i * 23, speed: 0.7, o: (i * 0.41) % 1, lie: [1.4, 1.5] })),
+      ...[[...by('rimside', -76, 112), 22, 12, 1], [...by('rimside', 20, 138), 16, 8, -1], [...by('thaw', -62, 44), 20, 12, 1], [...by('rootfast', 92, -98), 20, 12, 1], [...by('bellows', 90, 292), 24, 16, -1], [...by('ledge', 104, 18), 14, 12, 1]].map(([x, z, a, b, w], i) => ({ is: 'skillet', path: ring(x, z, a, b, w), u: i * 14, speed: 0.42, o: (i * 0.37) % 1, t: i * 1.3, gait: step3 })),
+      ...[[...by('rimside', -52, -112), 30, 14, -1], [...by('coldharbour', -62, 116), 24, 14, 1], [...by('clinker', -112, -112), 24, 14, 1], [M.x - 120, M.z + 235, 26, 18, 1], [...by('bellows', -90, 262), 36, 20, 1]].map(([x, z, a, b, w], i) => ({ is: 'fiddler', path: ring(x, z, a, b, w), u: i * 23, speed: 0.7, o: (i * 0.41) % 1, lie: [1.4, 1.5] })),
       { is: 'burrow', at: PL.home.truck, yaw: PL.home.yaw, lie: [0.9, 2.2], parked: true },
     ];
   };
   H.makeLife = (models, who = WHO()) => {
-    const all = [], life = { all, events: [], t: 0, step(dt) { life.t += dt; H.Land.time = life.t; life.events.length = 0; for (const a of all) a.step(dt, life.events); return life.events; }, find: (id) => all.find((a) => a.id === id) };
-    const n = {}; for (const w of who) { const M = models[w.is]; if (!M) continue; n[w.is] = (n[w.is] || 0) + 1; const a = new Actor(M, { do: DO[w.is], ...w, stance: w.parked ? M.parked : w.stance }); a.rig.pose(); a.key = w.is + (n[w.is] > 1 ? ' ' + n[w.is] : ''); all.push(a); }
+    const all = [], life = { all, events: [], t: 0, step(dt) { life.t += dt; H.Land.time = life.t; life.events.length = 0; life.mind(); for (const a of all) a.step(dt, life.events); return life.events; }, find: (id) => all.find((a) => a.id === id) };
+    const legs = () => all.flatMap((a) => (a.tall > 150 && a.feet ? a.feet.map((f) => ({ x: f.x, z: f.z, r: (a.gait.foot || 5) + 12 })) : [])), MIND = { legs: () => life.legs, road: () => life.onRoad }; life.near = []; life.legs = []; life.onRoad = []; life.mind = () => { life.legs = legs(); life.onRoad = [...all.filter((a) => a.minds && a.road).map((a) => ({ x: a.x, z: a.z, r: a.model.box[1][2] * 0.4, who: a })), ...life.near]; }; // near: { x, z, r } of the people on the roads, set by the game
+    const n = {}; for (const w of who) { const M = models[w.is]; if (!M) continue; n[w.is] = (n[w.is] || 0) + 1; const a = new Actor(M, { do: DO[w.is], ...w, minds: w.minds && MIND[w.minds], stance: w.parked ? M.parked : w.stance }); a.rig.pose(); a.key = w.is + (n[w.is] > 1 ? ' ' + n[w.is] : ''); all.push(a); }
     return life;
   };
   Object.assign(H, { loopOf, wayOf, ring, lane, hop, Actor, WHO });

@@ -181,6 +181,7 @@ def sleeper():
     t.seat('shoulder', (124, 196.1, -44))
     t.seat('landing', (52, 3.3, 180))
     t.info['cut'] = 16
+    t.info['smokes'] = t.info.get('smokes', []) + [[*map(float, at(0, 208, 92)), h, 5.0]]
     t.info['stance'] = {'yard crane': 60, 'head crane': 200, 'quay crane': 150}
     t.info['breath'] = dict(joint='head', deg=2.6, time=17)
     return t
