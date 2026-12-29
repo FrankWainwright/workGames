@@ -19,6 +19,80 @@ const CHECKS = {
     const ways = await at(() => __snake.G.dir);
     must(ways[1] === -1 && !ways[0], `the stick up should turn it up, got ${JSON.stringify(ways)}`);
   },
+  async hobnail({ pad, at, shot }) {
+    // The picture is slow without a graphics chip, so the test moves the clock and draws nothing.
+    await at(() => __hobnail.loop.stop());
+    const go = (seconds) => at((n) => { for (let i = 0; i < n; i++) __hobnail.frame(1 / 30, performance.now(), false); }, Math.round(seconds * 30));
+    const see = () => at(() => { const g = __hobnail; return { mode: g.mode, screen: g.screen, p: [...g.dw.p], eye: g.eye.toArray(), yaw: g.view.yaw, high: g.dw.high, truck: [g.truck.a.x, g.truck.a.z], speed: g.truck.speed }; });
+    const way = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+    await at(() => __hobnail.drop(__hobnail.truck.a.x - 60, __hobnail.truck.a.z + 60));
+    await go(1);
+    const a = await see();
+    must(a.mode === 'walk', `A should start the walk, got ${a.mode}`);
+    // half the stick is a slower walk than all of it
+    await pad.stick(0, -0.5);
+    await go(1.5);
+    const b = await see();
+    await pad.stick(0, -1);
+    await go(1.5);
+    const c = await see();
+    await pad.stick(0, 0);
+    must(way(a.p, b.p) > 0.8 && way(b.p, c.p) > way(a.p, b.p) * 1.3, `half the stick ${way(a.p, b.p).toFixed(1)} m, all of it ${way(b.p, c.p).toFixed(1)} m`);
+    await pad.right(1, 0);
+    await go(0.5);
+    await pad.right(0, 0);
+    must(Math.abs((await see()).yaw - c.yaw) > 0.3, 'the right stick should look about');
+    await pad.hold('a', 1);
+    await go(1);
+    const d = await see();
+    await pad.hold('a', 0);
+    must(d.high > 1.5, `A held should burn the jets, ${d.high.toFixed(1)} m up`);
+    await go(4);
+    // up in the air: the stick flies, RT is fast
+    await pad.tap('y');
+    await go(0.2);
+    const e = await see();
+    must(e.mode === 'fly', 'Y should fly');
+    await pad.stick(0, -1);
+    await go(1);
+    const f = await see();
+    await pad.hold('rt', 1);
+    await go(1);
+    const g = await see();
+    await pad.hold('rt', 0);
+    await pad.stick(0, 0);
+    must(way(f.eye, g.eye) > way(e.eye, f.eye) * 2, 'RT should fly faster');
+    // the map, and back out of it
+    await pad.tap('back');
+    must((await see()).screen === 'machines', 'Back should open the map');
+    await sleep(500); // a panel that has just opened takes no buttons yet
+    await pad.tap('b');
+    must((await see()).screen === '', `B should close the map, got ${(await see()).screen}`);
+    // the truck
+    await at(() => { __hobnail.GO.home(); __hobnail.begin(); });
+    await go(0.3);
+    await pad.tap('x');
+    await go(1);
+    const h = await see();
+    must(h.mode === 'drive', 'X should get into the truck');
+    await pad.stick(0, -1);
+    await go(4);
+    const i = await see();
+    await pad.stick(0, 0);
+    must(Math.hypot(i.truck[0] - h.truck[0], i.truck[1] - h.truck[1]) > 8, 'the stick should drive it');
+    // its wagon: LB asks the crane, B lets the wagon go
+    await pad.hold('a', 1);
+    await go(4);
+    await pad.hold('a', 0);
+    await pad.tap('lb');
+    await go(0.2);
+    const said = await at(() => [document.querySelector('.hb-hint').textContent, document.querySelector('.hb-acts').textContent].join(' '));
+    must(/load/i.test(said), `LB should ask the crane, got ${said}`);
+    await pad.tap('b');
+    must(!(await at(() => __hobnail.haul.hooked)), 'B should unhook the wagon');
+    await at(() => __hobnail.frame(1 / 30, performance.now()));
+    await shot('hobnail');
+  },
   async 'number-merge'({ pad, at }) {
     const board = () => at(() => document.querySelector('.player__stage').textContent + __numberMerge.score);
     const before = await board();

@@ -1,0 +1,529 @@
+// Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
+// truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
+//   node dev/tests/t-hobnail.cjs              everything, on eight pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, small
+// Pictures: shots/hobnail-*.png
+const assert = require('assert');
+const { run, sleep } = require('./harness.cjs');
+
+const GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const KEY = 'workgames:game:hobnail:';
+const asked = process.argv.slice(2);
+const wanted = (name) => !asked.length || asked.includes(name);
+
+const open = async (page) => {
+  await page.evaluate(() => {
+    Element.prototype.requestPointerLock = undefined; // a headless page cannot hold the mouse; the game then takes dragging
+    location.hash = '#/play/hobnail';
+  });
+  await page.waitForFunction(() => window.__hobnail && window.__hobnail.mode === 'title', null, { timeout: 60000 });
+  await page.evaluate(() => window.__hobnail.loop.stop()); // too slow without a graphics chip; the test moves the clock itself
+};
+/** So many seconds of the game's own time with these keys held; only the last two frames are drawn. */
+const go = async (page, seconds, ...keys) => {
+  for (const k of keys) await page.keyboard.down(k);
+  await page.evaluate((n) => { for (let i = 0; i < n; i++) window.__hobnail.frame(1 / 30, performance.now(), i > n - 3); }, Math.round(seconds * 30));
+  for (const k of keys) await page.keyboard.up(k);
+};
+const state = (page) =>
+  page.evaluate(() => {
+    const g = window.__hobnail;
+    const on = g.dw.on && g.dw.on.who;
+    const { yaw, pitch } = g.view;
+    return { mode: g.mode, screen: g.screen, paused: g.paused, foot: g.dw.mode, p: [...g.dw.p], high: g.dw.high, on: on ? on.id : null, eye: g.eye.toArray(), yaw, pitch, truck: { x: g.truck.a.x, z: g.truck.a.z, speed: g.truck.speed } };
+  });
+const button = (page, text) => page.locator('.kit-overlay:not([hidden]) button').filter({ hasText: text }).first().click();
+const row = (page, name, what) => page.locator('.hb-row').filter({ hasText: name }).first().locator('button').filter({ hasText: what }).click();
+const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+/** How many colours the middle of the picture has: a black or an empty one has a handful. */
+const colours = async (page) => {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [64, 40];
+    const x = c.getContext('2d');
+    x.drawImage(img, img.width * 0.1, img.height * 0.15, img.width * 0.8, img.height * 0.7, 0, 0, 64, 40);
+    const d = x.getImageData(0, 0, 64, 40).data;
+    const set = new Set();
+    for (let i = 0; i < d.length; i += 4) set.add(((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4));
+    return set.size;
+  }, png);
+};
+
+/** For the jobs: parkAt in the page puts the whole train in a line with its crane beside a place, and what the test reads. */
+async function hauler(page) {
+  await page.evaluate(() => {
+    const { sin, cos } = Math;
+    window.parkAt = (x, z, yaw, side) => {
+      const X = window.__hobnail; // another one after the game was left
+      const H = X.H;
+      const t = X.truck.a;
+      const h = X.haul;
+      const f = [sin(yaw), cos(yaw)];
+      Object.assign(h.a, { yaw, x: x + f[1] * side - f[0] * 3.5, z: z - f[0] * side - f[1] * 3.5 });
+      t.yaw = yaw;
+      t.rig.set('hitch', 0).set('trailer', 0);
+      t.x = h.a.x + f[0] * 14.54;
+      t.z = h.a.z + f[1] * 14.54;
+      t.y = H.Land.foot(t.x, t.z, 0.85);
+      t.sit(1); t.place(); t.rig.pose();
+      h.bounce = null;
+      H.lieDray(h, 0, t);
+      h.a.rig.pose(); h.settle();
+      X.truck.stop(); X.truck.start();
+    };
+  });
+  const busy = () => page.evaluate(() => window.__hobnail.haul.busy);
+  return {
+    hud: async () => ({ goal: await page.locator('.hb-goal').textContent(), acts: await page.locator('.hb-acts').textContent() }),
+    bed: () => page.evaluate(() => window.__hobnail.haul.bed.map((q) => q.is)),
+    work: async (most = 120) => { for (let s = 0; s < most && (await busy()); s += 4) await go(page, 4); assert(!(await busy()), 'the crane folds up'); },
+  };
+}
+
+const PARTS = {
+  async foot(page, shot) {
+    await open(page);
+    await go(page, 0.3);
+    await shot('title');
+    assert.deepStrictEqual(await page.locator('.kit-overlay:not([hidden]) .kit-buttons button, .kit-overlay:not([hidden]) .btn--primary').first().textContent(), 'Start as the dwarf');
+    await button(page, 'Start as the dwarf');
+    await go(page, 1);
+    const a = await state(page);
+    assert.strictEqual(a.mode, 'walk');
+    assert(!a.paused && a.foot === 'walk', 'he stands on the ground');
+    const first = await page.evaluate(() => { const g = window.__hobnail; const c = g.life.find('cloudwader'); const p = g.dw.p; return { giant: Math.hypot(c.x - p[0], c.z - p[2]), way: Math.atan2(c.x - p[0], c.z - p[2]) - g.view.yaw, truck: Math.hypot(g.truck.a.x - p[0], g.truck.a.z - p[2]) }; });
+    assert(first.giant < 1100 && Math.abs(Math.sin(first.way)) < 0.2 && Math.cos(first.way) > 0, `the first thing he sees is a giant: ${JSON.stringify(first)}`);
+    assert(first.truck < 15, 'and his truck');
+    await shot('home');
+    assert((await colours(page)) > 25, 'there is a picture');
+    // walking, looking, jumping
+    await go(page, 3, 'KeyA');
+    const b = await state(page);
+    assert(far(a.p, b.p) > 8, `he walked ${far(a.p, b.p).toFixed(1)} m in 3 s`);
+    await go(page, 0.6, 'ArrowRight');
+    assert(Math.abs((await state(page)).yaw - b.yaw) > 0.4, 'the arrows look about');
+    await go(page, 1.2, 'Space');
+    assert((await state(page)).high > 2, 'he jumps and burns');
+    await go(page, 4);
+    // under a giant, and on it
+    await page.keyboard.press('KeyM');
+    assert.strictEqual((await state(page)).screen, 'machines');
+    await sleep(200);
+    await shot('map');
+    await row(page, 'Cloudwader', 'Stand near');
+    await go(page, 4);
+    assert.strictEqual((await state(page)).foot, 'walk');
+    await shot('under');
+    assert((await colours(page)) > 20, 'there is a picture under a giant');
+    await page.keyboard.press('KeyM');
+    await row(page, 'Cloudwader', 'Get on');
+    await go(page, 1);
+    const c = await state(page);
+    assert.strictEqual(c.on, 'cloudwader');
+    assert(c.high > 700, `${c.high.toFixed(0)} m up`);
+    await go(page, 5);
+    const d = await state(page);
+    assert.strictEqual(d.on, 'cloudwader', 'he is still on it');
+    assert(far(c.p, d.p) > 10, 'and it has taken him along');
+    await shot('aboard');
+    // F: into the air, and back to the ground where he looks
+    await page.keyboard.press('KeyF');
+    await go(page, 0.5);
+    assert.strictEqual((await state(page)).mode, 'fly');
+    const e = await state(page);
+    await go(page, 2, 'KeyW', 'ShiftLeft');
+    const f = await state(page);
+    assert(far(e.eye, f.eye) > 200, `he flew ${far(e.eye, f.eye).toFixed(0)} m in 2 s`);
+    await page.evaluate(() => window.__hobnail.set({ pitch: -0.9 }));
+    await page.keyboard.press('KeyF');
+    await go(page, 3);
+    const g = await state(page);
+    assert.strictEqual(g.mode, 'walk', 'F puts him on the ground');
+    assert.strictEqual(g.foot, 'walk');
+    // the line gun
+    await page.evaluate(() => { const X = window.__hobnail; const m = X.life.find('basker'); X.GO.under(m); });
+    await go(page, 1);
+    await page.evaluate(() => { const X = window.__hobnail; const m = X.life.find('basker'); X.aim(m.x, m.y + 70, m.z); });
+    const h = await state(page);
+    await go(page, 2.5, 'KeyR');
+    const i = await state(page);
+    assert(i.p[1] > h.p[1] + 8 && ['line', 'hang', 'walk'].includes(i.foot), `the line pulls him up (${(i.p[1] - h.p[1]).toFixed(1)} m, ${i.foot})`);
+    await shot('line');
+    // Esc
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).screen, 'pause');
+    const j = await state(page);
+    await go(page, 1, 'KeyW');
+    assert.deepStrictEqual((await state(page)).p, j.p, 'nothing moves while it is paused');
+    await button(page, 'Go on');
+    await page.keyboard.press('Escape');
+    await button(page, 'Leave');
+    await page.waitForFunction(() => /^#?\/?$/.test(location.hash));
+  },
+
+  async truck(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.5);
+    await page.keyboard.press('KeyE');
+    await go(page, 2);
+    const a = await state(page);
+    assert.strictEqual(a.mode, 'drive', 'E gets him in next to the truck');
+    await go(page, 5, 'KeyW');
+    await go(page, 1.5, 'KeyW', 'KeyD');
+    const b = await state(page);
+    assert(Math.hypot(b.truck.x - a.truck.x, b.truck.z - a.truck.z) > 25, 'it drives');
+    assert(b.truck.speed > 6);
+    const bend = await page.evaluate(() => ['hitch', 'trailer'].map((j) => window.__hobnail.truck.a.rig.get(j)));
+    assert(bend.every((v) => Math.abs(v) > 0.5), `both pivots bend: ${bend.map((v) => v.toFixed(1)).join(' and ')}`);
+    await shot('truck');
+    await go(page, 4, 'Space');
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    const c = await state(page);
+    assert.strictEqual(c.mode, 'walk');
+    assert(Math.hypot(c.p[0] - c.truck.x, c.p[2] - c.truck.z) < 7, 'he gets out next to it');
+    await page.keyboard.press('KeyF');
+    await page.keyboard.press('KeyE');
+    await go(page, 0.2);
+    assert.strictEqual((await state(page)).mode, 'fly', 'E does nothing in the air');
+    // the forest tram, at dusk
+    await page.keyboard.press('KeyM');
+    await row(page, 'Ropewalk', 'Get on');
+    await page.keyboard.press('KeyN');
+    await go(page, 9);
+    assert.strictEqual((await state(page)).on, 'ropewalk');
+    await shot('tram');
+    assert((await colours(page)) > 20, 'there is a picture on the tram');
+  },
+
+  // one job from the first load of iron to the landing at the Sleeper's boot, with the keys. The driving between is done in
+  // t-hobnail-rules.cjs; here the truck is put down where it has to go.
+  async cargo(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    const { hud, bed, work } = await hauler(page);
+    const a = await hud();
+    assert(/^Fetch 3 loads of iron/.test(a.goal), `the first goal: ${a.goal}`);
+    assert(await page.locator('.hb-pin span').isVisible(), 'a mark shows the way');
+    await page.keyboard.press('KeyQ');
+    await go(page, 0.2);
+    assert(/Nothing to load|Stop first/.test(await page.locator('.hb-hint').textContent()), 'Q says why nothing happens');
+    // the heap, the crane, the bed
+    await page.evaluate(() => { const X = window.__hobnail; const s = X.haul.nearest('pigs', 3).store; s.set(s.cap); parkAt(s.x, s.z, s.yaw, s.half[0] + 2.7); });
+    await go(page, 0.5);
+    assert.strictEqual((await hud()).acts, 'QLoad 3 loads of iron');
+    await page.keyboard.press('KeyQ');
+    await go(page, 9);
+    await shot('cargo-crane');
+    assert(/Loading iron/.test((await hud()).acts), 'it says what the crane does');
+    const still = await state(page);
+    await go(page, 1, 'KeyW');
+    assert(far([still.truck.x, still.truck.z], [(await state(page)).truck.x, (await state(page)).truck.z]) < 0.2, 'the truck waits for its crane');
+    await work();
+    assert.strictEqual((await bed()).length, 1, 'W stops the crane when the piece on the hook is down');
+    await page.keyboard.press('KeyQ');
+    await go(page, 1);
+    await work();
+    assert.deepStrictEqual(await bed(), ['pigs', 'pigs', 'pigs']);
+    assert(/^Fetch 1 stack of boards/.test((await hud()).goal), (await hud()).goal);
+    // it drives with them
+    const b = await state(page);
+    await go(page, 4, 'KeyW');
+    await go(page, 0.1);
+    const c = await state(page);
+    assert(Math.hypot(c.truck.x - b.truck.x, c.truck.z - b.truck.z) > 10, 'it drives with a load');
+    await shot('cargo-loaded');
+    // the page Jobs takes another one, and back again
+    await page.keyboard.press('KeyJ');
+    await sleep(350);
+    assert.strictEqual((await state(page)).screen, 'work');
+    assert.strictEqual(await page.locator('.hb-jobs .hb-row').count(), 7);
+    await shot('cargo-jobs');
+    await row(page, 'Keel rib', 'Take this job');
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.haul.job), 4);
+    await row(page, 'Shoulder bearing', 'Take this job');
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).paused, false);
+    // the workshop: iron off the wagon, boards from somebody else, and then it is built
+    await page.evaluate(() => { const o = window.__hobnail.haul.orders[0]; o.stock.boards.set(1); parkAt(o.a.x, o.a.z, o.a.yaw, 7.4); });
+    await go(page, 0.5);
+    assert(/^Bring it to Rimside/.test((await hud()).goal), (await hud()).goal);
+    assert.strictEqual((await hud()).acts, 'RGive the workshop 3 loads of iron');
+    await page.keyboard.press('KeyR');
+    await go(page, 1);
+    await work();
+    await go(page, 6);
+    assert(/Rimside builds the shoulder bearing/.test((await hud()).goal), (await hud()).goal);
+    await shot('cargo-workshop');
+    await go(page, 45);
+    assert(/^Load the shoulder bearing/.test((await hud()).goal), (await hud()).goal);
+    await page.keyboard.press('KeyQ');
+    await go(page, 1);
+    await work();
+    assert.deepStrictEqual(await bed(), ['bearing']);
+    // the map shows the way to him
+    await page.keyboard.press('KeyM');
+    assert(/The orange line is its way: Take the shoulder bearing to the Sleeper/.test(await page.locator('.hb-list .hb-row').first().textContent()));
+    await sleep(350);
+    await shot('cargo-map');
+    await page.keyboard.press('Escape');
+  },
+
+  // the other half: a part on the wagon, in the sea at his boot, and what comes after it
+  async landing(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    const { hud, bed, work } = await hauler(page);
+    await page.evaluate(() => {
+      const X = window.__hobnail;
+      const o = X.haul.orders[0];
+      const pass = (s) => { for (let i = 0; i < s * 20; i++) X.haul.step(0.05); };
+      for (const s of Object.values(o.stock)) s.set(s.cap);
+      pass(50);
+      parkAt(o.a.x, o.a.z, o.a.yaw, 7.4);
+      X.haul.load();
+      pass(50);
+    });
+    assert.deepStrictEqual(await bed(), ['bearing']);
+    // it is still there the next time
+    await page.evaluate(() => { const X = window.__hobnail; const G = X.life.find('sleeper'); const p = G.world(X.H.PLACES.landing.at); parkAt(p[0], p[2], G.yaw + Math.PI / 2, -8.6); });
+    await go(page, 0.5);
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    assert.deepStrictEqual(await bed(), ['bearing'], 'the part is still on the wagon');
+    assert(await page.evaluate(() => window.__hobnail.truck.a.y) > -1.5, 'and the truck still swims');
+    await button(page, 'Map');
+    await row(page, 'Your truck', 'Go to it');
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    assert.strictEqual((await state(page)).mode, 'drive', 'he gets in from the water');
+    assert.strictEqual((await hud()).acts, 'RHand over the shoulder bearing');
+    await shot('cargo-landing');
+    await page.keyboard.press('KeyR');
+    await go(page, 1);
+    await work();
+    assert.deepStrictEqual(await bed(), []);
+    for (let s = 0; s < 120 && !(await page.evaluate(() => window.__hobnail.haul.fitted)); s += 6) await go(page, 6);
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.haul.fitted), 1, 'his crew fits it');
+    assert.notStrictEqual(await page.evaluate(() => window.__hobnail.haul.job), 0, 'and the next job is the nearest one');
+    // the wagon stays where it is unhooked
+    await page.keyboard.press('KeyG');
+    await go(page, 3, 'KeyW');
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.haul.hooked), false);
+    const gap = await page.evaluate(() => { const X = window.__hobnail; return Math.hypot(X.truck.a.x - X.haul.a.x, X.truck.a.z - X.haul.a.z); });
+    assert(gap > 17, `the truck drives off without it: ${gap.toFixed(1)} m`);
+    // what is written on the picture does not lie on top of something else, in any window
+    for (const [w, h] of [[390, 760], [800, 460], [1280, 720], [1920, 1000]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => { const X = window.__hobnail; const s = X.haul.nearest('pigs', 3).store; s.set(s.cap); X.haul.hooked = true; X.haul.follow(4); parkAt(s.x, s.z, s.yaw, s.half[0] + 2.7); X.aim(s.x, s.y + 1, s.z); });
+      await go(page, 0.5);
+      const clash = await page.evaluate(() => {
+        const L = ['.hb-goal', '.hb-tag', '.hb-acts', '.hb-keys', '.hb-info', '.hb-hint.is-on'].map((q) => [q, document.querySelector(q)]).filter(([, e]) => e && !e.hidden && e.textContent && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.1).map(([q, e]) => [q, e.getBoundingClientRect()]);
+        const out = [];
+        for (const [q, r] of L) if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(`${q} sticks out`);
+        L.forEach(([q, r], i) => L.slice(i + 1).forEach(([p, s]) => { if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) out.push(`${q} and ${p}`); }));
+        return out;
+      });
+      await shot(`cargo-${w}`);
+      assert.deepStrictEqual(clash, [], `${w} × ${h}`);
+    }
+  },
+
+  // every town from the map: he stands on its ground, in a picture, with people about who walk; and a flying boat takes him along
+  async towns(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    const towns = await page.evaluate(() => window.__hobnail.H.PLACES.towns.map((t) => [t.id, t.name]));
+    assert.strictEqual(towns.length, 8);
+    for (const [id, name] of [...towns, ['cut', 'The Cut']]) {
+      await page.keyboard.press('KeyM');
+      await row(page, name, 'Go there');
+      await go(page, 1);
+      const near = () => page.evaluate(() => { const X = window.__hobnail; const p = X.dw.p; return X.G.folk.all.map((w, i) => [i, w.x, w.z, Math.hypot(w.x - p[0], w.z - p[2])]).filter((w) => w[3] < 160); });
+      const a = await near();
+      await go(page, 3);
+      const b = new Map((await near()).map((w) => [w[0], w]));
+      const s = await state(page);
+      assert.strictEqual(s.mode, 'walk');
+      assert.strictEqual(s.foot, 'walk', `${name}: he stands`);
+      assert(s.high < 3, `${name}: he is ${s.high.toFixed(1)} m up`);
+      const walked = a.filter((w) => b.has(w[0]) && Math.hypot(b.get(w[0])[1] - w[1], b.get(w[0])[2] - w[2]) > 1.5).length;
+      assert(walked >= (id === 'cut' ? 3 : 8), `${name}: ${walked} of ${a.length} people walk`);
+      assert((await colours(page)) > 18, `${name}: there is a picture`);
+      await shot(`town-${id}`);
+    }
+    // a wall of a house stops him, and so does a crate
+    const into = await page.evaluate(() => {
+      const X = window.__hobnail;
+      const o = X.G.streets.all.find((q) => q.is === 'cargo' && q.town === 'rimside');
+      return [o.C[0][0], o.C[0][1]];
+    });
+    await page.evaluate(([x, z]) => { const X = window.__hobnail; X.drop(x + 9, z); X.set({ yaw: -Math.PI / 2, pitch: 0 }); }, into);
+    await go(page, 4, 'KeyW');
+    const c = await state(page);
+    assert(Math.hypot(c.p[0] - into[0], c.p[2] - into[1]) > 1, 'he cannot walk through a container');
+    // up with a boat
+    await page.keyboard.press('KeyM');
+    await row(page, 'Gannet', 'Get on');
+    await go(page, 5);
+    assert.strictEqual((await state(page)).on, 'gannet');
+    await shot('gannet');
+  },
+
+  // the work in the wood: riding both machines, what they carry in words, a heap that is in the way, the page Work, and its stocks
+  // are still there the next time
+  async work(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    for (const [name, id] of [['Dawdle', 'dawdle'], ['Longhorn', 'longhorn']]) {
+      await page.keyboard.press('KeyM');
+      await row(page, name, 'Get on');
+      await go(page, 5);
+      const s = await state(page);
+      assert.strictEqual(s.on, id, `he stands on ${name}`);
+      assert(s.high > (id === 'dawdle' ? 25 : 3), `${name}: ${s.high.toFixed(1)} m up`);
+      await shot(`on-${id}`);
+      await page.keyboard.press('KeyM');
+      await row(page, name, 'Stand near');
+      await go(page, 1);
+      await page.evaluate((id) => { const X = window.__hobnail; const p = X.dw.p; const a = X.life.all.filter((q) => q.id === id).sort((u, v) => Math.hypot(u.x - p[0], u.z - p[2]) - Math.hypot(v.x - p[0], v.z - p[2]))[0]; X.aim(a.x, a.y + (id === 'dawdle' ? -30 : 8), a.z); }, id);
+      await go(page, 0.7);
+      const tag = await page.locator('.hb-tag').textContent();
+      assert(tag.includes(name) && /log|limb/.test(tag), `the label says what ${name} is doing: ${tag}`);
+      await shot(`near-${id}`);
+      assert((await colours(page)) > 18, `${name}: there is a picture`);
+    }
+    // a heap of logs stops him
+    const heap = await page.evaluate(() => { const X = window.__hobnail; const s = X.life.chain.stores.topple; X.drop(s.x + 13, s.z + 2); X.set({ yaw: -Math.PI / 2, pitch: 0 }); return [s.x, s.n]; });
+    assert(heap[1] > 5, 'there are logs at Topple');
+    await go(page, 5, 'KeyW');
+    const into = (await state(page)).p[0] - heap[0];
+    assert(into > 5, `he walked ${(6.2 - into).toFixed(1)} m into the heap`);
+    // the page Work
+    await page.keyboard.press('KeyM');
+    await button(page, 'Jobs');
+    await sleep(350);
+    assert.strictEqual((await state(page)).screen, 'work');
+    assert.strictEqual(await page.locator('.hb-work section').count(), 9);
+    const said = await page.locator('.hb-work').textContent();
+    for (const w of ['Tallwood', 'Topple', 'Rootfast', 'Clinker', 'The Sleeper', 'Logs', 'Heaps of ore', 'Percent built']) assert(said.includes(w), `the page does not say ${w}`);
+    await shot('work');
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).paused, false, 'Esc goes on with the game');
+    // what is saved
+    const was = await page.evaluate(() => { const C = window.__hobnail.life.chain; C.nodes.sleeper.made = 450; C.stores.yard.set(17); return C.save(); });
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    const now = await page.evaluate(() => window.__hobnail.life.chain.save());
+    assert.strictEqual(now.built, 450, 'the Sleeper is as far as it was');
+    assert(Math.abs(now.stores.yard - was.stores.yard) <= 1, `${now.stores.yard} logs in the yard after ${was.stores.yard}`);
+  },
+
+  async yard(page, shot) {
+    await open(page);
+    await button(page, 'Map');
+    await page.locator('button').filter({ hasText: 'Machine yard' }).click();
+    await go(page, 0.5);
+    assert.strictEqual((await state(page)).mode, 'yard');
+    const names = [];
+    const count = await page.locator('.hb-yard__pick option').count();
+    assert(count >= 45, `${count} things to look at`);
+    for (let i = 0; i < count; i++) {
+      await go(page, 0.1);
+      const name = await page.locator('.hb-yard h2').textContent();
+      const sliders = await page.locator('.hb-joint input').count();
+      const joints = await page.evaluate(() => Object.values(window.HobnailModels[window.__hobnail.yardOpen.id].move || {}).filter((j) => /hinge|slide|spin|load/.test(j.kind)).length);
+      assert.strictEqual(sliders, joints, `${name} has a slider for every joint and for all it carries`);
+      if (!sliders) assert(await page.locator('.hb-yard__none').isVisible(), `${name}: nothing says that nothing moves`);
+      assert(!names.includes(name), `${name} came twice`);
+      names.push(name);
+      await page.locator('.hb-yard button').filter({ hasText: 'Next' }).click();
+    }
+    assert.strictEqual(names[0], 'Burrow');
+    assert.strictEqual(new Set(names).size, count);
+    assert.strictEqual(await page.locator('.hb-yard h2').textContent(), 'Burrow', 'round to the first again');
+    await page.locator('.hb-yard__pick').selectOption({ label: 'Gannet' });
+    await go(page, 0.3);
+    assert.strictEqual(await page.locator('.hb-yard h2').textContent(), 'Gannet', 'the list goes straight to one');
+    await shot('yard-gannet');
+    await page.locator('.hb-yard__pick').selectOption({ label: 'Burrow' });
+    await go(page, 0.1);
+    // a slider moves its joint, to its end and no further
+    const at = () => page.evaluate(() => { const y = window.__hobnail.yardOpen; const r = y.rows[0]; return [r.b, y.rig.get(r.b), r.lo, r.hi]; });
+    await page.locator('.hb-joint input').first().focus();
+    await page.keyboard.press('End');
+    await go(page, 0.2);
+    const [bone, v, , hi] = await at();
+    assert(Math.abs(v - hi) < 0.01, `${bone} is at ${v} of ${hi}`);
+    await page.locator('.hb-yard button').filter({ hasText: 'Move by itself' }).click();
+    await go(page, 1);
+    const before = await at();
+    await go(page, 1);
+    assert.notStrictEqual((await at())[1], before[1], 'it moves by itself');
+    await page.locator('.hb-yard button').filter({ hasText: 'Reset' }).click();
+    await go(page, 2);
+    await shot('yard');
+    assert((await colours(page)) > 12);
+    // drag to turn it
+    const side = () => page.evaluate(() => { window.__hobnail.frame(1 / 30, performance.now()); return window.__hobnail.look.u.uEye.value.toArray(); });
+    const from = await side();
+    await page.mouse.move(400, 400);
+    await page.mouse.down();
+    await page.mouse.move(600, 380, { steps: 4 });
+    await page.mouse.up();
+    assert(far(from, await side()) > 2, 'dragging turns it');
+    await page.keyboard.press('Escape');
+    await go(page, 0.1);
+    assert.strictEqual((await state(page)).mode, 'title', 'Esc leads back');
+    assert(await page.locator('.hb-yard').count() === 0, 'the yard is put away');
+    // what is saved
+    await page.locator('.kit-overlay:not([hidden]) button').filter({ hasText: 'Plated' }).click();
+    await page.waitForFunction((key) => Object.keys(localStorage).some((k) => k.startsWith(key) && localStorage[k].includes('plated')), KEY);
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.G.prefs.suit), 'plated', 'the suit is still on');
+  },
+
+  // a small window: every button of every panel can be reached, and nothing sticks out at the side
+  async small(page, shot) {
+    await open(page);
+    for (const [w, h] of [[390, 760], [800, 460], [1920, 1000]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const screen of ['title', 'machines', 'work', 'yard']) {
+        await page.evaluate((s) => { const X = window.__hobnail; if (s === 'yard') X.yard(); else X[s]('title'); X.frame(1 / 30, performance.now(), false); }, screen);
+        await go(page, 0.1);
+        const bad = await page.evaluate(() => {
+          const out = [];
+          for (const b of document.querySelectorAll('.kit-overlay:not([hidden]) button, .hb-yard button')) {
+            b.scrollIntoView({ block: 'nearest' });
+            const r = b.getBoundingClientRect();
+            if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1 || r.width < 20) out.push(`${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+          }
+          return out;
+        });
+        assert.deepStrictEqual(bad, [], `${screen} at ${w} × ${h}`);
+        await shot(`small-${w}-${screen}`);
+        if (screen === 'yard') await page.evaluate(() => window.__hobnail.yardOpen.leave());
+      }
+    }
+  },
+};
+
+(async () => {
+  await Promise.all(Object.keys(PARTS).filter(wanted).map((name) => run('hobnail', async (page, { shot }) => { const t = Date.now(); await PARTS[name](page, shot); console.log(`[hobnail] ${name}: passed in ${((Date.now() - t) / 1000).toFixed(0)} s`); }, { args: GL, query: '?debug' })));
+})();

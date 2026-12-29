@@ -237,6 +237,20 @@ WorkGames.games = [
     isNew: true,
   },
   {
+    id: 'hobnail',
+    title: 'Hobnail',
+    cover: 'games/hobnail/cover.webp',
+    description:
+      'An early build of a world to explore. You are a dwarf 1.4 m tall on a planet of walking machines, and the tallest is 1,000 m. Fly over a broken coast of snow, ice, red rock, giant forest and a volcano, then drop to the ground, look up, and climb aboard while they walk. Visit eight towns, hop on a flying cargo boat, or take the camper truck and its crane wagon and haul boards and iron to the towns: each builds one part for the Sleeper, a 300 m giant who wakes when all seven are in.',
+    genre: 'arcade',
+    tags: ['Open world', 'Exploring', '3D', 'Early build'],
+    players: '1 Player',
+    playtime: '5–60 min',
+    controls: 'WASD and mouse, F to fly or land, hold the mouse button for the line gun, Space jumps, E drives the truck, Q and R load and unload, G unhooks the wagon, J for jobs, M for the map, Esc pauses. Or a gamepad',
+    pad: 'Left stick moves, right stick looks. A jumps and burns, RT holds the line gun, LB runs, X gets in the truck, where LB loads, RB unloads and B unhooks the wagon. Y flies or lands, Back opens the map.',
+    isNew: true,
+  },
+  {
     id: 'siege-line',
     title: 'Siege Line',
     description:
