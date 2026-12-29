@@ -27,7 +27,7 @@
   }
 
   /** A machine. The rows are listed in pack() of build_machines.py. */
-  async function geometry(m) {
+  async function unpack(m) {
     const buf = await unzip(m.data), n = m.n;
     let at = 0;
     const take = (T, w) => { const a = new T(buf, at, n * w); at += a.byteLength; return a; };
@@ -40,7 +40,7 @@
       const k = MATS.indexOf(mat), c = cell ? H.atlas.uv[cell] : null, o = [x0, y0, z0], belt = mat === 'link' ? belts.findIndex((b) => b.bone === m.bones[bone]) : 0;
       if (k < 0) throw new Error(`${m.id}: no such material: ${mat} (${name})`);
       if (cell && !c) throw new Error(`${m.id}: no such picture: ${cell}`);
-      if (mat === 'glass') glass = Math.min(glass, t0); else if (!fine) coarse = Math.max(coarse, t0 + nt);
+      if (mat === 'glass') glass = Math.min(glass, t0); else if (!fine || mat === 'lit') coarse = Math.max(coarse, t0 + nt);
       for (let i = v0; i < v0 + nv; i++) {
         const q = i * 4, p = pal[C[i]];
         for (let a = 0; a < 3; a++) { r.pos[i * 3 + a] = P[a * n + i] * grain + o[a]; r.nor[q + a] = N[a * n + i]; r.col[q + a] = p[a]; }
@@ -49,7 +49,11 @@
         r.uv[i * 2] = c ? c[0] + x * c[2] : mat === 'link' ? U[i] : x; r.uv[i * 2 + 1] = c ? c[1] + y * c[3] : mat === 'link' ? belt : y;
       }
     }
-    const out = { solid: shape(r, T.slice(0, glass * 3)), glass: null, coarse: coarse * 3 };
+    return { r, T, glass, coarse };
+  }
+  /** What the graphics chip gets; got: what unpack() gave, if that has been done. */
+  async function geometry(m, got = null) {
+    const { r, T, glass, coarse } = got || (await unpack(m)), out = { solid: shape(r, T.slice(0, glass * 3)), glass: null, coarse: coarse * 3 };
     if (glass < m.tris) { out.glass = shape(r, T.slice(glass * 3)); for (const k of Object.keys(out.solid.attributes)) out.glass.setAttribute(k, out.solid.attributes[k]); }
     // where the lamps are: every loose piece of 'light' is one
     const at4 = [], tint = [];
@@ -63,7 +67,7 @@
     out.lights = { n: tint.length / 4, at: new Float32Array(at4), tint: new Float32Array(tint) };
     const [lo, hi] = m.box, c = lo.map((v, i) => (v + hi[i]) / 2), R = Math.hypot(...hi.map((v, i) => v - lo[i])) / 2;
     for (const g of [out.solid, out.glass]) if (g) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...c), R * 1.25 + 0.5);
-    out.rows = r; out.index = T; // for walking on it (walk.js)
+    out.rows = r; out.index = T; // for walking on it (solid.js)
     return out;
   }
 
@@ -129,5 +133,5 @@
   }
   const uv = Object.fromEntries(Object.entries(CELLS).map(([k, [x, y, w, h]]) => [k, [(x + 1.5) / SIZE, 1 - (y + h - 1.5) / SIZE, (w - 3) / SIZE, (h - 3) / SIZE]]));
 
-  Object.assign(H, { MATS, geometry, body, unzip, atlas: { paint, uv } });
+  Object.assign(H, { MATS, unpack, geometry, body, unzip, atlas: { paint, uv } });
 })();

@@ -127,7 +127,7 @@ def cloudwader():
     # ------------------------------------------------------------ four legs: each shin is a tower 640 m high that you could live in
     for i, (sx, sz, ph) in enumerate(((1, 1, 0.0), (-1, 1, 0.5), (1, -1, 0.75), (-1, -1, 0.25))):
         hip, knee, ankle = V(70 * sx, 838, 92 * sz - 6), V(214 * sx, 700, 178 * sz - 6), V(196 * sx, 34, 186 * sz - 6)
-        y, th, sh, ft, out, across = t.leg(f'leg {i + 1}', hip, knee, ankle, 'base', (-22, 22), (-24, 24), (-26, 26), 34, ph)
+        y, th, sh, ft, out, across = t.leg(f'leg {i + 1}', hip, knee, ankle, 'base', (-42, 42), (-32, 32), (-34, 34), 34, ph)
         t.metal('hips', K, y).lathe([[0, -34], [20, -34], [26, -26], [26, 22], [18, 30], [0, 30]], hip, Y, 26)
         t.hub(hip, across, 19, 26, th, O, K, 12)
         u = knee - hip
@@ -286,7 +286,7 @@ def lamplighter():
     for i, (sx, sz, ph) in enumerate(((1, 1, 0.0), (-1, 1, 0.5), (1, -1, 0.75), (-1, -1, 0.25))):
         d = unit(V(sx, 0, sz * 1.05))
         hip, knee, ankle = V(15 * sx, 150, 20 * sz), d * 74 + V(0, 206, 0), d * 92 + V(0, 8, 0)
-        y, th, sh, ft, out, across = t.leg(f'leg {i + 1}', hip, knee, ankle, 'base', (-26, 26), (-28, 28), (-34, 34), 8, ph)
+        y, th, sh, ft, out, across = t.leg(f'leg {i + 1}', hip, knee, ankle, 'base', (-50, 50), (-36, 36), (-34, 34), 8, ph)
         t.metal('hips', K, y).lathe([[0, -10], [7, -10], [8.6, -7], [8.6, 7], [6, 10], [0, 10]], hip, Y, 20)
         u, w = knee - hip, ankle - knee
         bow = np.cross(across, unit(u))

@@ -390,6 +390,15 @@
           k = min(k, 0.9); oCol = vec4(uTint * k, k * 0.55); oInk = vec4(0.0); }`, { uTint: { value: hex(colour) }, uStrong: { value: 0.5 } }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.userData = { main: m }; return mesh;
     }
+    /** Lamps with nothing to them but their halo: rows of [x, y, z, size]. */
+    halos(rows, colour = '#ffd9a0') {
+      const q = new THREE.InstancedBufferGeometry(), c = hex(colour), n = rows.length; q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.instanceCount = n; q.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(rows.flat()), 4));
+      const m = this.raw(`${LIB} in vec3 position; in vec4 aAt; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uTint; out vec2 vAt; out vec4 vTint;
+        void main() { vec3 w = aAt.xyz, d = uEye - w; float L = length(d), far = L * uPix, r = max(aAt.w * 7.0, far * 4.0); vAt = position.xy; float k = (1.0 - air(w) * 0.72) * (1.0 - deck(w).x) * min(1.0, aAt.w * 9.0 / far); vTint = vec4(uTint * k, k); vec4 v = viewMatrix * vec4(w, 1.0); v.xy += position.xy * r; gl_Position = projectionMatrix * v; }`,
+        `precision highp float; layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt; in vec4 vTint; void main() { float r = length(vAt), k = max(0.0, 1.0 - r); k = k * k * k * 0.75 + smoothstep(0.26, 0.12, r) * 0.9; oCol = vec4(vTint.rgb * k, 0.0); oInk = vec4(0.0); }`,
+        { ...this.u, uTint: { value: c } }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+      const h = new THREE.Mesh(q, m); h.frustumCulled = false; h.renderOrder = 7; h.userData = { main: m }; return h;
+    }
     /** Your own shader for ground, trees and water: gets the same light, air and lines. Give it `depth` to throw a shadow. */
     own(vertex, fragment, uniforms = {}, more = {}) { return this.raw(vertex, fragment, { ...this.u, ...uniforms }, more); }
 

@@ -93,7 +93,7 @@ def arm(t, bone, a, b, up, ra, rb, top, low, wide, colour, core='dark iron', cov
     return F, L, armour, W
 
 
-def tusk(t, name, hip, knee, ankle, sole, s, colour, phase=0.0, up='base', core='dark iron', second=None, pivot=None, yaw=(-35, 35), thigh=(-38, 45), shin=(-50, 50), hoof='split', mark=None, crest=1.0, stripe=None, bend=1.0, post=True):
+def tusk(t, name, hip, knee, ankle, sole, s, colour, phase=0.0, up='base', core='dark iron', second=None, pivot=None, yaw=(-42, 42), thigh=(-62, 45), shin=(-50, 50), hoof='split', mark=None, crest=1.0, stripe=None, bend=1.0, post=True):
     """A leg like the tusk of something: a dark link up from the hip, a hub, and a curved blade down to a hoof.
     s is its size: the shin is about 2 s wide at the knee."""
     y, h, k, f, out, across = t.leg(name, hip, knee, ankle, up, yaw, thigh, shin, sole, phase, pivot)

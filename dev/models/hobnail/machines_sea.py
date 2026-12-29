@@ -41,7 +41,7 @@ def halfmoon():
         lean = 1 if z >= 0 else -1
         hip = V(15.5 * sx, keel(z) + 6.5, z)
         knee, ankle = V(25.5 * sx, 35, z + 7.5 * lean), V(24.5 * sx, 4.6, z - 1.5 * lean)
-        y, th, sh, ft, out, across = t.leg(f'leg {i + 1}', hip, knee, ankle, 'base', (-26, 26), (-26, 26), (-34, 34), 4.6, ph)
+        y, th, sh, ft, out, across = t.leg(f'leg {i + 1}', hip, knee, ankle, 'base', (-44, 44), (-48, 48), (-60, 60), 4.6, ph)
         t.metal('hip drums', K, y).lathe([[0, -6.2], [4.6, -6.2], [5.6, -4.8], [5.6, 3.6], [4.4, 5.2], [0, 5.2]], hip, Y, 24)
         t.tray('hip rings', 'hull', O, y).lathe([[5.55, -1.6], [5.95, -1.4], [5.95, 1.0], [5.55, 1.2]], hip, Y, 24)
         t.hub(hip, across, 3.3, 5.4, th, O, K, 10)

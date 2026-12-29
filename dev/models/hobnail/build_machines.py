@@ -83,7 +83,7 @@ def make(fn):
                 o[k] = np.concatenate([o[k], m[k]])
         else:
             by[key] = m
-    ms = sorted(by.values(), key=lambda m: (m['mat'] == 'glass', m['fine']))
+    ms = sorted(by.values(), key=lambda m: (m['mat'] == 'glass', m['fine'] and m['mat'] != 'lit'))  # lit windows stay: they are what a giant is measured by
     tall = t.info['tall']
     for m in ms:
         if m['mat'] not in FLAT and not m['fine'] and m['mat'] != 'link':
