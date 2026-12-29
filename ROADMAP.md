@@ -693,9 +693,12 @@ A game about dwarves in space suits, after two drawings the owner sent: DW7 (fro
 - [x] Hobnail: a machine yard with a slider for every joint, and a list of everything there is (Map, then Machine yard).
 - [x] Hobnail: Auto leaves things out by itself when the PC is too slow (`EASE` in `game.js`).
 - [ ] Hobnail: measure it on a PC with a graphics chip. One frame is 2.7 to 3.4 million triangles with the shadows at full quality (Topple is the heaviest place). Cloudwader alone is 800,000 of them, because he is drawn once for the near half of the picture and once for the far half.
-- [ ] Hobnail: something to do. The supply chain runs without the player; the camper could carry goods to whoever waits for them, which would be a goal. Until then there is none, and the people in the towns only walk about: nobody talks, trades or goes indoors.
+- [x] Hobnail: something to do. The camper pulls the Dray, a cargo wagon with a crane (Q loads, R unloads, G unhooks it). Seven towns each build one part for the Sleeper when they are brought boards and iron; the part goes to the landing at his left boot, his crew fits it, and with all seven in he opens his eyes and stands up straighter. The page Jobs (J) lists them, the top of the screen says what to do next, and a mark and an orange line on the map show the way.
+- [ ] Hobnail: jobs that feel different from each other. All seven are the same trip with other goods and another town; a scripted driver needs 14 to 31 minutes for one and about two and a half hours for all. Ideas: a load that must not be shaken, a road that is closed, a part so long that it needs the ropeway, somebody who has to be fetched.
+- [ ] Hobnail: something after the Sleeper is awake. He lights up and moves his head and arm, and then the game goes on as before.
+- [ ] Hobnail: people in the towns only walk about. Nobody talks, trades or goes indoors, and nobody notices that a part has come.
 - [ ] Hobnail: flying a Skimmer and driving a Tick or a Hauler. They have their joints and their ways; the controls are missing.
-- [ ] Hobnail: show how far the Sleeper is on the Sleeper itself. Its percentage grows with every load, its shape does not.
+- [x] Hobnail: the Sleeper shows how far he is: each of the seven parts closes a piece of him. (His percentage still comes from the iron and logs of the supply chain and changes nothing you can see.)
 - [ ] Hobnail: indoors. The market hall, the depot and the smelter are open and can be walked into; homes have no inside.
 - [ ] Hobnail: make the giants controllable from inside. The joints are ready (the yard moves every one), the controls are not.
 - [ ] Hobnail: real caves. The Pit is a hole 300 m deep with an open top; there are no tunnels under the planet.
