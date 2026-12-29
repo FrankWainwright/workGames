@@ -77,9 +77,9 @@
       { id: 'coldharbour boards', town: 'coldharbour', good: 'boards', x: 33, z: 166, turn: 180, cap: 18, first: 7 },
       { id: 'rimside ore', town: 'rimside', good: 'ore', x: 134, z: -66, turn: 180, cap: 8, first: 3 },
       { id: 'rimside pigs', town: 'rimside', good: 'pigs', x: 167, z: -21, turn: 90, cap: 24, first: 10 },
-      { id: 'cut boards', town: 'cut', good: 'boards', x: 1, z: -126, turn: 0, cap: 12, first: 5 },
-      { id: 'cut pigs', town: 'cut', good: 'pigs', x: -11, z: -114, turn: 0, cap: 16, first: 6 },
-      { id: 'cut ore', town: 'cut', good: 'ore', x: -26, z: -111, turn: 0, cap: 8, first: 3 },
+      { id: 'cut boards', town: 'cut', good: 'boards', x: -44, z: -114, turn: 180, cap: 12, first: 5 },
+      { id: 'cut pigs', town: 'cut', good: 'pigs', x: -65, z: -114, turn: 90, cap: 16, first: 6 },
+      { id: 'cut ore', town: 'cut', good: 'ore', x: -62, z: -93, turn: 135, cap: 8, first: 3 },
       { id: 'clinker ore', town: 'clinker', good: 'ore', x: -155, z: 10, turn: 0, cap: 8, first: 3 },
       { id: 'clinker pigs', town: 'clinker', good: 'pigs', x: -188, z: 1, turn: 90, cap: 24, first: 10 },
       { id: 'clinker boards', town: 'clinker', good: 'boards', x: -155, z: 28, turn: 90, cap: 18, first: 7 },
@@ -87,7 +87,7 @@
       { id: 'bellows pigs', town: 'bellows', good: 'pigs', x: 264, z: -312, turn: 135, cap: 24, first: 10 },
     ],
     wood: { stages: [{ id: 'east', near: [-2957, 2362], flip: true }, { id: 'west', near: [-4405, 2415] }], boughs: [{ x: -4235, z: 2440, yaw: 0, drop: 30, heap: 'west 1' }, { x: -4125, z: 2440, yaw: 0, drop: 30, heap: 'west 2' }, { x: -2700, z: 2243, yaw: Math.PI, drop: 30, heap: 'east 1' }],
-      heaps: [{ id: 'west 1', bough: 0, turn: 90, cap: 15, first: 5 }, { id: 'west 2', bough: 1, turn: 90, cap: 15, first: 4 }, { id: 'east 1', bough: 2, turn: 90, cap: 15, first: 5 }, { id: 'west', at: [-4327, 2396], turn: -3, cap: 21, first: 9 }, { id: 'topple', town: 'topple', at: [-2892, 2366], turn: 0, cap: 21, first: 12 }, { id: 'yard', town: 'rootfast', at: [-2276, 1802], turn: 52, cap: 21, first: 9 }] },
+      heaps: [{ id: 'west 1', bough: 0, turn: 90, cap: 15, first: 5 }, { id: 'west 2', bough: 1, turn: 90, cap: 15, first: 4 }, { id: 'east 1', bough: 2, turn: 90, cap: 15, first: 5 }, { id: 'west', at: [-4327, 2396], turn: -3, cap: 21, first: 9 }, { id: 'topple', town: 'topple', at: [-2894.5, 2366], turn: 0, cap: 21, first: 12 }, { id: 'yard', town: 'rootfast', at: [-2276, 1802], turn: 52, cap: 21, first: 9 }] },
   };
   H.PLACES.town = (id) => H.PLACES.towns.find((t) => t.id === id);
   H.PLACES.oval = oval;

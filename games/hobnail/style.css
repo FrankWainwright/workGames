@@ -74,6 +74,19 @@
 .hb-row__go { display: flex; flex: none; gap: 4px; }
 .hb-row__go .btn { min-height: 32px; padding: 4px 10px; font-size: 1rem; }
 
+/* ---------- the work ---------- */
+.hb .kit-panel:has(.hb-work) { width: min(1040px, 100%); justify-content: flex-start; }
+.hb .kit-content:has(.hb-work) { flex: none; max-height: none; margin: 16px 0 0; overflow: visible; }
+.hb-work { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 22px 28px; width: 100%; text-align: left; }
+.hb-work h3 { margin: 0; font: 400 1.8rem / 1 var(--hb-big); }
+.hb-work p { margin: 3px 0 9px; color: var(--hb-dim); font-size: 1.02rem; line-height: 1.25; }
+.hb-stock { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; margin-top: 7px; font-size: 1.05rem; }
+.hb-stock b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hb-stock > i { grid-column: 1 / -1; display: block; height: 5px; margin-top: 3px; background: rgba(255, 255, 255, 0.12); }
+.hb-stock > i > i { display: block; height: 100%; background: var(--hb-bone); }
+.hb-stock.is-low b { color: var(--hb-hot); }
+.hb-stock.is-low > i > i { background: var(--hb-hot); }
+
 /* ---------- the yard ---------- */
 .hb-yard { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; width: min(360px, 46%); padding: 20px; background: rgba(23, 26, 32, 0.94); color: var(--hb-bone); }
 .hb-yard__pick { align-self: flex-start; max-width: 100%; margin-bottom: 14px; padding: 6px 10px; border: 0; background: #2b303a; color: var(--hb-bone); font: 1.05rem / 1.2 inherit; font-family: inherit; }

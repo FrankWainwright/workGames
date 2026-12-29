@@ -147,6 +147,7 @@
       vec4 pic = texture(uAtlas, vUv), crisp = texture(uAtlas, vUv, -2.5); // before any branch, or Direct3D will not have it
       int m = vMore.x; bool skin = m == SKIN || m == HAIR || m == EYE || m == LINING;
       vec3 n = normalize(vNor), d = uEye - vPos, v; gDist = length(d); v = d / gDist;
+      vec3 bends = fwidth(vNor); float round_ = step(1e-4, bends.x + bends.y + bends.z); // a bulb is round and gets a highlight, a lit panel is flat and does not
       if (!gl_FrontFacing && m != GLASS) n = -n;
       vec3 c = vCol.rgb, glow = vec3(0.0); float ao = vCol.a, g = streak(0.0, 1.0), px = gDist * uPix;
       float line = 1.0 - smoothstep(uTall.y, uTall.y * 5.0, gDist * (vMore.w == 1 ? 2.2 : 1.0)); if (uTall.x < 3.0) line = min(line, mix(1.0, 0.3, smoothstep(0.009, 0.018, px))); else if (uTall.x < 16.0) line = min(line, mix(1.0, vMore.w == 1 ? 0.0 : 0.3, smoothstep(0.018, 0.05, px))); else line = min(line, vMore.w == 1 ? 1.0 - smoothstep(0.025, 0.09, px) : mix(1.0, 0.34, smoothstep(0.08, 0.26, px)));
@@ -200,7 +201,7 @@
         o = mix(vec3(0.05, 0.09, 0.3), mix(uHaze, uTop, 0.55) * vec3(0.55, 0.7, 0.95), smoothstep(-0.1, 0.9, r.y) * 0.75); o = mix(o, vec3(0.9, 0.97, 1.0), smoothstep(0.1, 0.07, k) * 0.7 * smoothstep(-0.4, 0.3, l)); line *= 0.6;
       }
       if (m == LIT) o = c;
-      if (m == LIGHT) { float b = vCol.g < 0.4 && vCol.r > 0.9 ? uBlink : 1.0; o = mix(c, vec3(1.0), smoothstep(0.72, 0.8, dot(n, normalize(uL + v * 0.6))) * 0.9); glow = c * 0.75 * b; o *= 0.55 + 0.45 * b; }
+      if (m == LIGHT) { float b = vCol.g < 0.4 && vCol.r > 0.9 ? uBlink : 1.0; o = mix(c, vec3(1.0), smoothstep(0.72, 0.8, dot(n, normalize(uL + v * 0.6))) * 0.9 * round_); glow = c * 0.75 * b; o *= 0.55 + 0.45 * b; }
       put(o, glow, vPos, n, float(vMore.y), line);
     }`;
 

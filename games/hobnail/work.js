@@ -59,10 +59,10 @@
     yield* over(a, 0.5, (k) => grab(a, k)); yield* swing(a, high(A, max(lift - 3, A[2] + 2.5)), 0.6 + abs(A[0] - a.arm[0]) * 1.5); yield* swing(a, A, 0.7 + abs(a.arm[2] - A[2]) * 0.13); yield* over(a, 0.5, (k) => grab(a, 1 - k)); got(); a.rig.set('held', 1); yield* rest(a, 0.3);
     yield* swing(a, high(A, lift), 0.7 + (lift - A[2]) * 0.16); yield* swing(a, high(B, lift), 0.8 + abs(B[0] - A[0]) * 2.2); yield* swing(a, B, 0.8 + (lift - B[2]) * 0.17); yield* over(a, 0.5, (k) => grab(a, k)); a.rig.set('held', 0); gone(); yield* swing(a, high(B, min(lift, B[2] + 2.5)), 0.7);
   }
-  /** What a Longhorn does while it stands beside a heap: it fills its rack, or empties it. */
+  /** What a Longhorn does while it stands beside a heap: it fills its rack, or empties it. It leaves room if the next heap is higher. */
   function* serve(a) {
-    const st = a.life.chain.stores[a.stop.at], load = a.stop.load, slot = (s) => [a.local([s.x, s.y + 1.05, s.z]), lined(s.yaw - a.yaw)]; let t = 0;
-    while (load ? a.has < 3 && t < (a.stop.more ? 8 : a.has ? 40 : 75) : a.has > 0 && t < 150) {
+    const S = a.life.chain.stores, st = S[a.stop.at], load = a.stop.load, full = a.stop.more && S[a.stop.more].have > st.have + 1 ? 1 : 3, slot = (s) => [a.local([s.x, s.y + 1.05, s.z]), lined(s.yaw - a.yaw)]; let t = 0;
+    while (load ? a.has < full && t < (a.stop.more ? 8 : a.has ? 40 : 75) : a.has > 0 && t < 150) {
       const i = load ? st.hold() : st.book(); if (i < 0) { t += a.dt; a.wait = 1; yield; continue; } t = 0; const s = st.slots[i], other = [RACK[load ? a.has : a.has - 1], 0];
       const job = load ? carry(a, slot(s), other, () => st.take(i), () => { a.has++; racks(a); }) : carry(a, other, slot(s), () => { a.has--; racks(a); }, () => { const [x, y, z] = a.world(a.rig.at('held', [0, 9.97, -10.4])); st.fill(i, [x, y, z, a.yaw + (a.arm[3])], 0.4); });
       for (;;) { a.wait = 1; if (job.next().done) break; yield; }
@@ -117,7 +117,7 @@
   /** A tram over a Stage: down in the east, up in the west. */
   function* tram(a) {
     const s = a.stop.of, load = a.stop.load, show = () => { for (let i = 0; i < 3; i++) a.rig.set(`log ${i + 1}`, a.has > i ? 1 : 0); }; let t = 0; const job = (function* () {
-      yield* rest(a, 1.5); while (load ? a.has < 3 && t < 55 : a.has > 0 && t < 90) { if (load ? !s.laid : s.laid) { t += a.dt; yield; continue; } yield* over(a, 1, (k) => jaws(a, k)); if (load) { s.laid = 0; s.rig.set('laid log', 0); a.has++; } else { a.has--; s.laid = 1; s.rig.set('laid log', 1); } show(); yield* over(a, 1, (k) => jaws(a, 1 - k)); }
+      yield* rest(a, 1.5); while (s && (load ? a.has < 3 && t < 55 : a.has > 0 && t < 90)) { if (load ? !s.laid : s.laid) { t += a.dt; yield; continue; } yield* over(a, 1, (k) => jaws(a, k)); if (load) { s.laid = 0; s.rig.set('laid log', 0); a.has++; } else { a.has--; s.laid = 1; s.rig.set('laid log', 1); } show(); yield* over(a, 1, (k) => jaws(a, 1 - k)); }
       yield* rest(a, 1);
     })(); for (;;) { a.wait = 1; if (job.next().done) break; yield; } a.wait = 0.1;
   }

@@ -218,7 +218,7 @@
   const TO = { yard: 'Rootfast', west: 'the ropeway' };
   function logRoad(id, side, r, heaps, many, speed) {
     const path = lane(id, 0, undefined, side, r), stride = path.L / Math.round(path.L / 4.4), S = H.wood().stores, stops = heaps.map(([at, load]) => { const h = S.find((s) => s.id === at), u = path.near(h.x, h.z) + 2, k = (u / stride) * 2; return { u: (Math.round(k - 0.12) / 2 + 0.06) * stride + 0.59, at, load, wait: 1, name: TO[at] }; }).sort((a, b) => a.u - b.u);
-    stops.forEach((s, i) => { s.more = s.load && stops[(i + 1) % stops.length].load; }); // there is another heap to go to
+    stops.forEach((s, i) => { const n = stops[(i + 1) % stops.length]; s.more = s.load && n.load ? n.at : null; }); // there is another heap to go to
     return Array.from({ length: many }, (_, i) => { const u = path.L * ((i + 0.45) / many), next = stops.find((s) => s.u > u) || stops[0]; return { is: 'longhorn', path, stops, u, speed, brake: 0.7, road: 1, minds: 'road', gap: 46, girth: [21, 12], has: next.load ? 0 : 3, t: i * 7, gait: { stride, T: stride / speed, down: 0.62, lift: 1.4, drop: 0.4, bob: 0.08, foot: 1.4, lean: 0.01, order: [0, 0.5, 0.5, 0, 0, 0.5] } }; });
   }
   const WHO = () => {
@@ -245,7 +245,7 @@
       ...[0, 1, 2, 3].map((i) => ({ is: 'ropewalk', path: H.rope(), rope: true, u: (H.rope().L * (i + 0.55)) / 4, speed: 6, brake: 0.5, gap: 80, t: i * 8, has: [3, 3, 0, 0][i], stops: W.stages.map((q) => ({ u: q.u + 0.59, wait: 1, at: q.id, load: q.id === 'west' })).sort((a, b) => a.u - b.u) })),
       // the wood: what stands there, what hangs there, and what walks between
       ...W.stages.map((q) => ({ is: 'stage', stage: q, at: [q.x, q.z], y: q.y, yaw: q.yaw, still: true, town: 'topple' })), ...W.boughs.map((q) => ({ is: 'bough', at: [q.x, q.z], y: q.y, yaw: q.yaw, still: true, town: 'topple' })),
-      ...W.boughs.map((q, i) => ({ is: 'dawdle', bough: q, heap: q.heap, spot: [-9, 21, 6][i], has: [0, 1, 1][i], t: i * 40 })), ...logRoad('skid', 17, 17, [['topple', true], ['east 1', true], ['yard', false]], 5, 3.2), ...logRoad('drag', 4, 14, [['west 1', true], ['west 2', true], ['west', false]], 2, 2.6),
+      ...W.boughs.map((q, i) => ({ is: 'dawdle', bough: q, heap: q.heap, spot: [-9, 21, 6][i], has: [0, 1, 1][i], t: i * 40 })), ...logRoad('skid', 17, 17, [['topple', true], ['east 1', true], ['yard', false]], 5, 3.2), ...logRoad('drag', 4, 14, [['west 1', true], ['west 2', true], ['west', false]], 1, 3.3),
       ...many('gannet', sound, 3, { line: 'sound', speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', west, 1, { line: 'west', speed: 32, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', east, 2, { line: 'east', speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', coast, 2, { line: 'coast', speed: 36, boat: true, brake: 2.4, minds: 'legs' }),
       ...many('skimmer', hops, 3, { line: 'hops', speed: 17, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', north, 3, { speed: 22, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', south, 4, { speed: 21, boat: true, dry: true, brake: 3, minds: 'legs' }),
       ...many('hauler', { path: haul, stops: [{ u: haul.ends[0], wait: 1, tip: true }, { u: haul.ends[1], wait: 1 }].sort((a, b) => a.u - b.u) }, 4, { speed: 9, road: 1.6, lie: [2.4, 4.6], minds: 'road' }),

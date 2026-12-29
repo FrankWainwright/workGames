@@ -3,7 +3,7 @@
 // cable, the truck drives, bends at both pivots and stops at a tree, and in the towns nothing stands on a road, in the water or
 // in anybody's way: walkers, trucks, giants and flying boats.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about half a minute)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, towns, boats
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, towns, wood, chain, boats
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -14,7 +14,7 @@ const { fork } = require('child_process');
 const AT = path.resolve(__dirname, '../../games/hobnail');
 const load = (name) => vm.runInThisContext(fs.readFileSync(path.join(AT, `${name}.js`), 'utf8'), { filename: `${name}.js` });
 globalThis.window = globalThis;
-['joints', 'models', 'places', 'land-data', 'land', 'rope', 'life', 'towns', 'solid', 'walk', 'drive'].forEach(load);
+['joints', 'models', 'places', 'land-data', 'land', 'rope', 'chain', 'work', 'life', 'towns', 'solid', 'walk', 'drive', 'models/bough'].forEach(load);
 const H = globalThis.Hobnail;
 const { hypot, max, min, abs } = Math;
 let IDS = [];
@@ -212,13 +212,15 @@ const PARTS = {
       low = min(low, p.y - H.Land.at(p.x, p.z));
       for (const t of trees) trunk = min(trunk, hypot(t[0] - p.x, t[2] - p.z) - 0.034 * 175 * t[3]);
     }
-    assert(low > 46, `the cable is ${low.toFixed(1)} m over the ground somewhere; the ladder needs 44`);
+    assert(low > 46, `the cable is ${low.toFixed(1)} m over the ground somewhere; the ladder of a tram hangs 40 m down`);
     assert(trunk > 9, `a trunk is ${trunk.toFixed(1)} m from the cable; the tram is 6.6 m to each side`);
     const life = H.makeLife(globalThis.HobnailModels, H.WHO().filter((w) => w.is === 'ropewalk'));
     let off = 0;
     const [a] = life.all;
+    let gap = 1e9;
     for (let i = 0; i < 1150 * 4; i++) {
       life.step(1 / 4);
+      for (const x of life.all) for (const y of life.all) if (x !== y) gap = min(gap, (((x.u - y.u) % R.L) + R.L) % R.L);
       for (const [bone, z] of [['fore car', 19.2], ['aft car', -19.2]]) {
         const p = a.world([0, 0, z], bone);
         const q = R.at(a.u + z);
@@ -226,8 +228,7 @@ const PARTS = {
       }
     }
     assert(off < 0.7, `a car hangs ${off.toFixed(2)} m beside the cable`);
-    const [x, y] = life.all;
-    assert(abs(((y.u - x.u) % R.L) - 2380) < 1, 'the two trams keep apart');
+    assert(gap > 55, `two trams are ${gap.toFixed(0)} m apart; each is 52 m long`);
     say(`rope: ${(R.L / 1000).toFixed(1)} km of cable, ${low.toFixed(0)} m up at least, trunks ${trunk.toFixed(0)} m off, cars within ${off.toFixed(2)} m of it`);
   },
 
@@ -270,7 +271,7 @@ const PARTS = {
   async world() {
     IDS.forEach((id) => load(`models/${id}`));
     const life = H.makeLife(globalThis.HobnailModels);
-    const big = life.all.filter((a) => a.tall > 100);
+    const big = life.all.filter((a) => a.tall > 100 && a.id !== 'bough');
     let close = 1e9;
     let pair = '';
     const t0 = process.hrtime.bigint();
@@ -316,7 +317,7 @@ const PARTS = {
     let nearest = 1e9;
     for (const b of boxes) {
       for (const [x, z] of over(b)) {
-        if (b.is !== 'pier') {
+        if (b.is !== 'pier' && b.is !== 'stage') { // a stage stands on legs that go into the slope
           must(L.plain(x, z) > 2, `${name(b)} stands in the water`);
           must(abs(L.plain(x, z) - b.y) < 1.1, `${name(b)}: its ground is ${(L.plain(x, z) - b.y).toFixed(1)} m off`);
           const w = abs(L.road(x, z)) - (b.town === 'rimside' || b.town === 'cut' ? 10 : 7.5);
@@ -372,13 +373,131 @@ const PARTS = {
     say(`towns: ${boxes.length} pieces and ${streets.all.length} small things on their own ground, ${nearest.toFixed(1)} m from a road at least; ${folk.all.length} people, ${quay} of them out to the piers, ${ms.toFixed(2)} ms a step`);
   },
 
+  // the work in the wood: no hand slides on its bough, no arm or leg is too short, cranes reach their logs, nobody treads on
+  // anything, and no log is lost or made on the way from the tree to the saw
+  async wood() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const wrong = new Map();
+    const must = (ok, text) => { if (!ok) wrong.set(text, (wrong.get(text) || 0) + 1); };
+    const life = H.makeLife(globalThis.HobnailModels);
+    const streets = H.makeStreets(life);
+    const C = life.chain;
+    const who = life.all.filter((a) => /^(dawdle|longhorn|bough|stage|ropewalk)$/.test(a.id));
+    const heaps = ['west 1', 'west 2', 'east 1', 'west', 'topple'].map((id) => C.stores[id]);
+    const boxes = H.townPlan('topple').boxes.concat(H.townPlan('rootfast').boxes);
+    const trees = H.Land.scatter('trees');
+    // every log there is, wherever it is; a machine that is letting one go or taking one counts it already
+    const logs = () => heaps.reduce((n, s) => n + s.n, 0) + who.reduce((n, a) => n + (a.has || 0) + (a.laid || 0) + (a.id === 'stage' ? a.rig.get('log') : 0) + (a.id === 'longhorn' ? a.rig.get('held') : 0), 0) + C.loose.reduce((n, l) => n + l.size, 0);
+    const was = new Map();
+    const feats = { cut: 0, lifted: 0, sent: 0 };
+    let slide = 0;
+    let stray = 0;
+    let bark = 0;
+    const T0 = logs();
+    let out = 0;
+    let yard = 0;
+    for (let i = 0; i < 900 * 10; i++) {
+      const cuts = who.filter((a) => a.id === 'bough').map((a) => a.cut);
+      life.t += 0.1;
+      life.mind();
+      life.events.length = 0;
+      for (const a of who) a.step(0.1, life.events);
+      const before = C.stores.yard.n;
+      C.step(0.1);
+      yard += max(0, before - C.stores.yard.n);
+      who.filter((a) => a.id === 'bough').forEach((a, k) => { if (a.cut < cuts[k]) feats.cut++; });
+      for (const a of who) {
+        const w = was.get(a) || {};
+        if (a.id === 'dawdle') {
+          must(a.short < 0.02, `${a.key}: an arm is ${a.short.toFixed(2)} m too short`);
+          a.hands.forEach((h, k) => {
+            if (h.up) return;
+            if (w.hands && !w.hands[k].up) slide = max(slide, far(h.at, w.hands[k].at));
+            // the palm is on the bark, not beside it and not in the wood
+            const l = a.rig.legs[k];
+            const p = a.world(l.ankle, `${l.name} foot`);
+            const B = a.bough;
+            const z = (p[0] - B.x) * Math.sin(B.yaw) + (p[2] - B.z) * Math.cos(B.yaw);
+            const x = (p[0] - B.x) * Math.cos(B.yaw) - (p[2] - B.z) * Math.sin(B.yaw);
+            const [bx, by, r] = B.on(z);
+            bark = max(bark, abs(hypot(x - bx, p[1] - B.y - by) - r - 1.75));
+          });
+          was.set(a, { hands: a.hands });
+        }
+        if (a.id === 'longhorn') {
+          must(a.short < 0.06, `${a.key}: a leg is ${a.short.toFixed(2)} m too short`);
+          for (const f of a.feet) {
+            if (f.up) continue;
+            for (const b of boxes) must(hypot(b.x - f.x, b.z - f.z) > 120 || !H.inBox(b, f.x, f.z, 1), `${a.key} treads on the ${b.is} in ${b.town || 'the wood'}`);
+          }
+          if (i % 10 === 0) for (const t of trees) must(abs(t[0] - a.x) > 20 || hypot(t[0] - a.x, t[2] - a.z) > 14 + 6 * t[3], `${a.key} walks into a tree at ${t[0].toFixed(0)}, ${t[2].toFixed(0)}`);
+          if (i % 10 === 0) for (const o of streets.all) for (const [x, z, r] of o.C) for (const f of a.feet) must(f.up || hypot(f.x - x, f.z - z) > r + 1, `${a.key} treads on the ${o.is} in ${o.town}`);
+          for (const b of who) if (b !== a && b.id === 'longhorn') must(hypot(b.x - a.x, b.z - a.z) > 24, `${a.key} and ${b.key} walk into each other`);
+          // the log in its grab is where the crane holds it
+          if (a.rig.get('held') && !w.held) feats.lifted++;
+          was.set(a, { held: a.rig.get('held'), has: a.has });
+        }
+        if (a.id === 'stage') { if (a.rig.get('log') && !w.log) feats.sent++; was.set(a, { log: a.rig.get('log') }); }
+      }
+      // a log that changes hands is in two or in none of them for a moment at most
+      const off = abs(logs() + (C.brought || 0) - (T0 + feats.cut));
+      out = off > 2 ? out + 0.1 : 0;
+      stray = max(stray, out);
+    }
+    const S = C.stores;
+    assert(!wrong.size, `\n${[...wrong].slice(0, 25).map(([t, n]) => `  ${t} (${n} times)`).join('\n')}`);
+    assert(slide < 0.002, `a hand slid ${slide.toFixed(3)} m on its bough`);
+    assert(bark < 0.6, `a palm is ${bark.toFixed(2)} m off the bark`);
+    assert(feats.cut >= 9 && feats.lifted >= 24 && feats.sent >= 12, `in 15 minutes ${feats.cut} logs were cut, ${feats.lifted} lifted and ${feats.sent} sent over a stage`);
+    say(`wood: ${feats.cut} limbs cut in 15 minutes, ${feats.lifted} logs lifted, ${feats.sent} over the stages, ${yard} into the saw; no hand slides (palms within ${bark.toFixed(2)} m of the bark) and nobody treads on anything; ${S.yard.n} logs in the yard`);
+  },
+
+  // who needs what: nothing is lost, every place gets what it needs, and when one of them stops, those after it run dry
+  async chain() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const day = (stop) => {
+      const life = H.makeLife(globalThis.HobnailModels);
+      const C = life.chain;
+      const N = C.nodes;
+      const crew = life.all.filter((a) => a.hold || (a.path && a.tall > 45) || /^(dawdle|longhorn|bough|stage|ropewalk|hauler)$/.test(a.id));
+      const first = N.sleeper.made;
+      const late = {}; // the giants walk too, because boats wait for their legs
+      for (let i = 0; i < 1500 * 5; i++) {
+        life.t += 0.2;
+        life.mind();
+        life.events.length = 0;
+        for (const a of crew) a.step(0.2, life.events);
+        if (stop) stop(C);
+        C.step(0.2);
+        for (const s of Object.values(C.stores)) for (const q of s.slots) assert(q.is >= 0 && q.is <= 3);
+        if (i === 900 * 5) for (const id in N) late[id] = N[id].made;
+      }
+      for (const b of C.boats) for (const g in b.n) assert(b.n[g] >= 0 && b.way[g] >= 0 && b.held[g] >= 0, `${b.a.key} has ${b.n[g]} ${g}`);
+      return { C, N, crew, built: N.sleeper.made - first, late, moved: Object.fromEntries(Object.values(C.bases).map((b) => [b.id, b.moved])) };
+    };
+    const a = day();
+    for (const id of ['saw', 'foundry', 'sleeper', 'digger', 'city']) assert(a.N[id].made - a.late[id] >= 2, `${id} worked ${a.N[id].made - a.late[id]} times in the last ten of 25 minutes`);
+    for (const id in a.moved) assert(a.moved[id] > 20, `the lifters of ${id} moved ${a.moved[id]} things`);
+    // what is saved comes back
+    const kept = JSON.parse(JSON.stringify(a.C.save()));
+    const again = H.makeLife(globalThis.HobnailModels, undefined, kept).chain;
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(again.save())), kept, 'the stocks are as they were');
+    assert(a.C.report().every((r) => r.length === 3 && r[1].every((q) => q[1] >= 0 && q[1] <= q[2])), 'the page Work says how full everything is');
+    for (const w of a.crew) assert(!(w.hold || /^(dawdle|longhorn|ropewalk|hauler)$/.test(w.id)) || a.C.tells(w).length > 5, `${w.key} says nothing about its work`);
+    // no logs, no boards; no boards, no Sleeper
+    const b = day((C) => { for (const s of C.stores.yard.slots) if (s.is === 1) s.is = 0; });
+    assert(b.N.saw.made <= 2, `the saw cut ${b.N.saw.made} logs out of an empty yard`);
+    assert(b.built < a.built * 0.75, `without logs the Sleeper still got ${b.built} rounds of ${a.built}`);
+    say(`chain: in 25 minutes the saw cut ${a.N.saw.made} logs, the foundry ran ${a.N.foundry.made} times, the Sleeper got ${a.built} rounds (${b.built} without logs), and lifters moved ${Object.values(a.moved).reduce((x, y) => x + y)} things`);
+  },
+
   // flying boats, trucks and giants, with the towns in the way
   async boats() {
     IDS.forEach((id) => load(`models/${id}`));
     const wrong = new Map(); // everything that is wrong, not only the first of it
     const must = (ok, text) => { if (!ok) wrong.set(text, (wrong.get(text) || 0) + 1); };
     const life = H.makeLife(globalThis.HobnailModels);
-    const boxes = H.TOWNS().flatMap((id) => H.townPlan(id).boxes.map((b) => ({ ...b, town: id, tall: globalThis.HobnailModels[b.is].tall })));
+    const boxes = H.TOWNS().flatMap((id) => H.townPlan(id).boxes.map((b) => ({ ...b, town: id, tall: b.bare ? 6 : globalThis.HobnailModels[b.is].tall })));
     const seen = new Map();
     for (let i = 0; i < 1500 * 4; i++) {
       life.step(1 / 4);
@@ -402,7 +521,7 @@ const PARTS = {
     for (const [a, s] of seen) {
       if (!a.boat && !a.road) continue;
       must(a.u - s.from > 1500, `${a.key} got ${(a.u - s.from).toFixed(0)} m in 25 minutes`);
-      must(s.most < 60, `${a.key} stood still for ${s.most.toFixed(0)} s`);
+      must(s.most < (a.id === 'longhorn' ? 200 : 130), `${a.key} stood still for ${s.most.toFixed(0)} s`);
       if (a.boat) { must(s.stops >= 1, `${a.key} never came down`); must(s.low > -3 && s.low < 1.5, `${a.key} came down to ${s.low.toFixed(1)} m`); stops += s.stops; }
     }
     const air = min(...[...seen.values()].map((s) => s.air));

@@ -75,7 +75,7 @@
   /** What the lines carry: good, from which town to which, and how many at most. */
   const FREIGHT = {
     west: [['boards', 'rootfast', 'coldharbour', 8]], east: [['boards', 'rootfast', 'bellows', 14]], coast: [['boards', 'bellows', 'clinker', 10], ['pigs', 'clinker', 'bellows', 10]],
-    sound: [['ore', 'rimside', 'clinker', 10], ['pigs', 'clinker', 'rimside', 8]], hops: [['boards', 'coldharbour', 'cut', 2], ['pigs', 'rimside', 'cut', 2]],
+    sound: [['ore', 'rimside', 'clinker', 10], ['pigs', 'clinker', 'rimside', 4]], hops: [['boards', 'coldharbour', 'cut', 2], ['pigs', 'rimside', 'cut', 2]],
   };
   /** A boat, while it is down in one of its towns. */
   class Boat {
@@ -96,8 +96,9 @@
     get things() { return [this.thing, ...Object.values(this.packs)]; }
     /** Up, over and down. to: where its hooks go, which may move. */
     *fly(to) {
-      const a = [...this.p], b = to(), l = hypot(b[0] - a[0], b[2] - a[2]), T = 2.4 + l / FAST + abs(b[1] - a[1]) / 14, up = min(38, 4 + l * 0.2), yaw = l > 3 ? Math.atan2(b[0] - a[0], b[2] - a[2]) : this.yaw; let t = 0;
-      while (t < T) { t = min(T, t + this.dt); const k = t / T, s = soft((k - 0.1) / 0.8), q = to(), h = up * soft(k / 0.26) * soft((1 - k) / 0.26); this.p[0] = a[0] + (q[0] - a[0]) * s; this.p[2] = a[2] + (q[2] - a[2]) * s; this.p[1] = a[1] + (q[1] - a[1]) * soft((k - 0.12) / 0.76) + h; const e = Math.atan2(sin(yaw - this.yaw), cos(yaw - this.yaw)); if (k < 0.8) this.yaw += e * min(1, this.dt * 1.6); yield; }
+      const a = [...this.p], b = to(), l = hypot(b[0] - a[0], b[2] - a[2]), T = 2.4 + l / FAST + abs(b[1] - a[1]) / 14, up = min(38, 4 + l * 0.2), yaw = l > 3 ? Math.atan2(b[0] - a[0], b[2] - a[2]) : this.yaw, lane = l > 24 ? (this.i - (this.base.lifters - 1) / 2) * 7.5 : 0; let t = 0; // each has a lane of its own on the way, and a height
+     
+      while (t < T) { t = min(T, t + this.dt); const k = t / T, s = soft((k - 0.1) / 0.8), q = to(), e2 = soft(k / 0.26) * soft((1 - k) / 0.26), h = (up + (l > 24 ? (this.i % 3) * 3.5 : 0)) * e2; this.p[0] = a[0] + (q[0] - a[0]) * s + cos(yaw) * lane * e2; this.p[2] = a[2] + (q[2] - a[2]) * s - sin(yaw) * lane * e2; this.p[1] = a[1] + (q[1] - a[1]) * soft((k - 0.12) / 0.76) + h; const e = Math.atan2(sin(yaw - this.yaw), cos(yaw - this.yaw)); if (k < 0.8) this.yaw += e * min(1, this.dt * 1.6); yield; }
     }
     *work() {
       while (true) {
@@ -135,7 +136,7 @@
     const saw = find('logs', 'rootfast'), melt = find('works', 'clinker'), giant = find('sleeper'), digger = find('graveyard'), city = find('moot', 'bellows');
     // where a works takes things in and gives them out, in its own metres
     chain.nodes.saw = new Works({ id: 'saw', eats: { log: 1 }, gives: { boards: 4 }, T: 30, who: saw, at: [-24, 9, 0], outAt: [40, 5.5, 0] }); chain.nodes.foundry = new Works({ id: 'foundry', eats: { ore: 2 }, gives: { pigs: 3 }, T: 40, who: melt, at: [-20, 24, 0], outAt: [26, 6, 14] });
-    chain.nodes.sleeper = new Works({ id: 'sleeper', eats: { pigs: 2, boards: 1 }, T: 75, keep: 3, who: giant, at: [0, 120, 0] }); chain.nodes.digger = new Works({ id: 'digger', eats: { boards: 1, pigs: 1 }, T: 110, keep: 2, who: digger, at: [0, 60, -20] }); chain.nodes.city = new Works({ id: 'city', eats: { boards: 2, pigs: 1 }, T: 75, keep: 2, who: city, at: [0, 22, 0] });
+    chain.nodes.sleeper = new Works({ id: 'sleeper', eats: { pigs: 2, boards: 1 }, T: 75, keep: 3, who: giant, at: [0, 120, 0] }); chain.nodes.digger = new Works({ id: 'digger', eats: { boards: 1, pigs: 1 }, T: 110, keep: 2, who: digger, at: [0, 60, -20] }); chain.nodes.city = new Works({ id: 'city', eats: { boards: 2, pigs: 1 }, T: 110, keep: 2, who: city, at: [0, 22, 0] });
     for (const a of life.all) if (a.line && FREIGHT[a.line]) { const b = new Boat(a); a.hold = b; chain.boats.push(b); for (const s of a.stops) { const q = a.path.at(s.u); let n = null, d = 1e9; for (const id of [...P.towns.map((t) => t.id), 'cut']) { const t = middle(id), l = hypot(t.x - q.x, t.z - q.z) - t.r; if (l < d) { d = l; n = id; } } s.town = n; } }
     for (const id in BASES) chain.bases[id] = new Base(id, BASES[id], chain);
     const loose = Array.from({ length: 10 }, (_, i) => ({ is: 'log', x: 0, y: -900, z: 0, yaw: 0, size: 0, dye: 0, gone: 0, going: 0, seed: i + 1 })); chain.loose = loose;
