@@ -381,34 +381,34 @@
             float k = (1.0 - air(w) * 0.8) * (1.0 - deck(w).x) * min(1.0, aAt.w * 9.0 / far) * smoothstep(1.0, 6.0, L / aAt.w), a = clamp(uApart / (far * 9.0), 0.0, 1.0); k *= max(a * a, 0.03); if (aTint.y < 0.45 && aTint.x > 0.6) k *= uBlink; vTint = vec4(aTint.rgb * k, k); vec4 v = viewMatrix * vec4(w, 1.0); v.xy += position.xy * r; gl_Position = projectionMatrix * v; }`,
           `precision highp float; layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt; in vec4 vTint; void main() { float r = length(vAt), k = max(0.0, 1.0 - r); k = k * k * k * 0.75 + smoothstep(0.26, 0.12, r) * 0.9; oCol = vec4(vTint.rgb * k, 0.0); oInk = vec4(0.0); }`,
           { ...uniforms, uApart: u((geometry.solid.boundingSphere.radius * 1.6) / Math.sqrt(L.n)) }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
-        h.frustumCulled = false; h.renderOrder = 7; h.userData = { main: h.material }; group.add(h);
+        { const b = geometry.solid.boundingSphere; q.boundingSphere = new THREE.Sphere(b.center.clone(), b.radius * 1.08 + 5); } h.renderOrder = 7; h.userData = { main: h.material }; group.add(h);
       }
-      if (rig.model.smokes && rig.model.smokes.length) group.add(this.smoke(rig.model.smokes.map((q) => [q[0], q[1], q[2], q[4] || 0.32, rig.index[q[3]]]), uniforms, n));
+      if (rig.model.smokes && rig.model.smokes.length) group.add(this.smoke(rig.model.smokes.map((q) => [q[0], q[1], q[2], q[4] || 0.32, rig.index[q[3]]]), uniforms, n, geometry.solid.boundingSphere));
       group.userData = { uniforms, rig, wear: () => { bones.set(rig.m); belts.forEach((b, i) => { uniforms.uTurn.value[i].y = rig.get(b.bone) || 0; }); }, tall };
       group.userData.wear();
       return group;
     }
     /** Smoke from chimneys: rows of [x, y, z, how wide, bone]. Every puff's place is worked out from the time, so it costs nothing to keep. */
-    smoke(rows, uniforms, bones) {
-      const N = 13, q = new THREE.InstancedBufferGeometry(), at = [], how = []; rows.forEach((r, k) => { const n = r[3] > 1 ? N * 2 : N; for (let i = 0; i < n; i++) { at.push(r[0], r[1], r[2], r[3]); how.push(i / n, (k * 0.377 + i * 0.618) % 1, r[4]); } });
+    smoke(rows, uniforms, bones, ball) {
+      const N = 26, q = new THREE.InstancedBufferGeometry(), at = [], how = []; rows.forEach((r, k) => { const n = r[3] > 1 ? N * 2 : N; for (let i = 0; i < n; i++) { at.push(r[0], r[1], r[2], r[3]); how.push(i / n, (k * 0.377 + i * 0.618) % 1, r[4]); } });
       q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.instanceCount = at.length / 4; q.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); q.setAttribute('aHow', new THREE.InstancedBufferAttribute(new Float32Array(how), 3));
       const m = this.raw(`${LIB} in vec3 position; in vec4 aAt; in vec3 aHow; uniform mat4 uBones[${bones}], modelMatrix, viewMatrix, projectionMatrix; out vec2 vAt; out vec3 vPos; out vec2 vHow;
-        void main() { float r = aAt.w, life = 9.0 + r * 11.0, k = fract(uTime / life + aHow.x), w = r * (0.8 + 7.0 * k), high = r * 46.0 * (1.0 - (1.0 - k) * (1.0 - k)) * (0.75 + 0.25 * aHow.y); vec3 p = (modelMatrix * uBones[int(aHow.z + 0.5)] * vec4(aAt.xyz, 1.0)).xyz;
-          p += vec3(0.86, 0.0, 0.5) * r * 40.0 * k * k + vec3(sin(k * 9.0 + aHow.y * 6.3), 0.0, cos(k * 7.0 + aHow.y * 6.3)) * r * 2.0 * k; p.y += high; vPos = p; vAt = position.xy; vHow = vec2(smoothstep(0.0, 0.05, k) * pow(max(1.0 - k, 0.0), 1.3) * smoothstep(0.35, 1.0, w / (length(uEye - p) * uPix * 2.2)), aHow.y * 40.0);
+        void main() { float r = aAt.w, life = 9.0 + r * 11.0, k = fract(uTime / life + aHow.x), w = r * (1.5 + 6.5 * k), high = r * 38.0 * k * (1.35 - 0.35 * k) * (0.92 + 0.08 * aHow.y); vec3 p = (modelMatrix * uBones[int(aHow.z + 0.5)] * vec4(aAt.xyz, 1.0)).xyz;
+          p += vec3(0.86, 0.0, 0.5) * r * 40.0 * k * k + vec3(sin(k * 9.0 + aHow.y * 6.3), 0.0, cos(k * 7.0 + aHow.y * 6.3)) * r * 2.0 * k; p.y += high; vPos = p; vAt = position.xy; vHow = vec2(smoothstep(0.0, 0.05, k) * pow(max(1.0 - k, 0.0), 1.5) * smoothstep(0.35, 1.0, w / (length(uEye - p) * uPix * 2.2)), aHow.y * 40.0);
           vec4 v = viewMatrix * vec4(p, 1.0); v.xy += position.xy * w; gl_Position = projectionMatrix * v; if (vHow.x < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
         `${LIB} layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt, vHow; in vec3 vPos;
         void main() { float s = vHow.y, n = noise(vec3(vAt * 1.7 + s, s)) * 0.6 + noise(vec3(vAt * 4.0 + s, 3.0 + s)) * 0.3, r = length(vAt), k = smoothstep(1.0, 0.45, r + n * 0.75 - 0.25); k = smoothstep(0.1, 0.5, k) * vHow.x * 0.8; float up = smoothstep(-0.35, 0.3, vAt.y + (n - 0.45) * 0.9);
           vec3 c = mix(uHaze * 0.42, uHaze * 0.8 + 0.1, up), d = vPos - uEye; c = mix(c, airColour(normalize(d)), air(vPos)); oCol = vec4(c * k, k); oInk = vec4(0.0); }`, uniforms, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-      const h = new THREE.Mesh(q, m); h.frustumCulled = false; h.renderOrder = 6; h.userData = { main: m }; return h;
+      const most = Math.max(...rows.map((r) => r[3])), h = new THREE.Mesh(q, m); q.boundingSphere = new THREE.Sphere(ball.center.clone().add(V3(20 * most, 23 * most, 12 * most)), ball.radius + 34 * most); h.renderOrder = 6; h.userData = { main: m }; return h;
     }
     /** Many of one figure that walks, in one go. model: made by walker() in folk.py: its bones are named, and its step says how it goes.
      *  put(i, x, y, z, yaw, size, gone, going, dye) for each, then show(how many). gone: metres walked, going: 0 stands, 1 walks. */
     crowd(geometry, model, most) {
-      const g = new THREE.InstancedBufferGeometry(), S = model.step, A = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); for (const k of ['position', 'aNor', 'aCol', 'aMore', 'aUv']) g.setAttribute(k, geometry.solid.getAttribute(k)); g.setIndex(geometry.solid.index); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAt', A); g.setAttribute('aHow', B); g.instanceCount = 0;
+      const g = new THREE.InstancedBufferGeometry(), S = model.step || { leg: 1, swing: 1, knee: 0, arm: 0, hold: 0 }, A = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); for (const k of ['position', 'aNor', 'aCol', 'aMore', 'aUv']) g.setAttribute(k, geometry.solid.getAttribute(k)); g.setIndex(geometry.solid.index); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAt', A); g.setAttribute('aHow', B); g.instanceCount = 0;
       // what each bone is: 1 head, 2 arm, 3 forearm, 4 thigh, 5 shin; plus or minus for left and right. And what it hangs on
       const bones = model.bones.map((b) => { const m = model.move[b], k = ['head', 'arm', 'fore', 'thigh', 'shin'].findIndex((q) => b.startsWith(q)) + 1; return new THREE.Vector4(...(m ? m.at : [0, 0, 0]), k * (b.endsWith('R') ? -1 : 1)); }), up = model.bones.map((b) => (model.move[b] ? Math.max(0, model.bones.indexOf(model.move[b].up)) : 0)); while (bones.length < 12) { bones.push(new THREE.Vector4()); up.push(0); }
-      const rad = Math.PI / 180, uniforms = { ...this.u, uTall: { value: new THREE.Vector2(model.tall, model.tall * 6) }, uDust: { value: new THREE.Vector4(0, 0, 0, 0) }, uDirt: { value: new THREE.Vector4(...hex('#7a4a2c'), 0.4) }, uPlain: { value: 0 }, uJoint: { value: bones }, uUp: { value: up }, uStep: { value: new THREE.Vector4(S.leg, S.swing * rad, S.knee * rad, S.arm * rad) }, uHold: { value: S.hold * rad } };
-      const vert = `${LIB} in vec3 position; in vec4 aNor, aCol, aMore, aAt, aHow; in vec2 aUv; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform vec4 uJoint[12], uStep; uniform float uUp[12], uHold;
+      const rad = Math.PI / 180, uniforms = { ...this.u, uTall: { value: new THREE.Vector2(model.tall, model.tall * 6) }, uDust: { value: new THREE.Vector4(0, 0, 0, 0) }, uDirt: { value: new THREE.Vector4(...hex('#7a4a2c'), 0.4) }, uPlain: { value: 0 }, uJoint: { value: bones }, uUp: { value: up }, uStep: { value: new THREE.Vector4(S.leg, S.swing * rad, S.knee * rad, S.arm * rad) }, uHold: { value: S.hold * rad }, uDye: { value: ['#873f35', '#b48b3c', '#46706e', '#454f5c', '#667552', '#c4bba6', '#3c5170', '#a45b48', '#7d4a33'].map((c) => new THREE.Vector3(...hex(c))) } }; // worn paint, as on the machines
+      const vert = `${LIB} in vec3 position; in vec4 aNor, aCol, aMore, aAt, aHow; in vec2 aUv; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform vec4 uJoint[12], uStep; uniform float uUp[12], uHold; uniform vec3 uDye[9];
         out vec3 vPos, vObj, vNor, vOn; out vec4 vCol; out vec2 vUv; out float vBend; flat out ivec4 vMore;
         float swing(float kind, float ph, float go) { float s = kind < 0.0 ? -1.0 : 1.0, k = abs(kind), a = sin(ph) * s, b = cos(ph) * s;
           if (k > 4.5) return (max(b, 0.0) * uStep.z + 0.06) * go; if (k > 3.5) return -a * uStep.y * go; if (k > 2.5) return min(uHold * 0.35 - 0.32 * go, 0.0); if (k > 1.5) return a * uStep.w * go + uHold; return 0.0; }
@@ -416,14 +416,15 @@
         void main() { vMore = ivec4(aMore + 0.5); int b = vMore.z; float go = fract(aHow.z) * 1.0101, dye = floor(aHow.z) / 64.0, seed = aHow.w, ph = aHow.y / (4.0 * uStep.x * sin(uStep.y)) * 6.2831853 + seed * 6.28; vec3 p = position, n = aNor.xyz; vec4 J = uJoint[b];
           if (abs(J.w) > 1.5) { turn(p, n, J.xyz, swing(J.w, ph, go)); int u = int(uUp[b] + 0.5); if (u > 0) turn(p, n, uJoint[u].xyz, swing(uJoint[u].w, ph, go)); }
           else if (abs(J.w) > 0.5) { float a = (sin(uTime * 0.6 + seed * 40.0) * 0.5 + sin(uTime * 0.23 + seed * 17.0) * 0.5) * mix(0.8, 0.25, go), c = cos(a), s = sin(a); p -= J.xyz; p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); p += J.xyz; n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s); }
-          float roll = sin(ph) * 0.055 * go, sway = sin(ph) * uStep.y * go; p.y += -uStep.x * (1.0 - cos(sway)) + (1.0 - go) * sin(uTime * 1.6 + seed * 30.0) * 0.004 * p.y; p.xy += vec2(-p.y, p.x) * roll; n.xy += vec2(-n.y, n.x) * roll;
+          float roll = sin(ph) * 0.055 * go, sway = sin(ph) * uStep.y * go; p.y += -uStep.x * (1.0 - cos(sway)) + (1.0 - go) * sin(uTime * 1.6 + seed * 30.0) * 0.004 * p.y * step(0.01, uStep.z); p.xy += vec2(-p.y, p.x) * roll; n.xy += vec2(-n.y, n.x) * roll;
           float c = cos(aAt.w), s = sin(aAt.w); vec3 w = vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s) * aHow.x + aAt.xyz; vNor = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
           vPos = w; vObj = position; vOn = aNor.xyz; vCol = aCol; vUv = aUv; vBend = aNor.w;
           float hi = max(aCol.r, max(aCol.g, aCol.b)), lo = min(aCol.r, min(aCol.g, aCol.b)); // the coloured parts of a suit, in another colour
-          if (vMore.x != LIGHT && hi - lo > 0.13 && dye > 0.02) { vec3 q = 0.5 + 0.5 * cos(6.2831853 * (dye * 1.7 + vec3(0.0, 0.36, 0.67))); vCol.rgb = mix(aCol.rgb, mix(vec3(dot(q, vec3(0.33))), q, 0.55) * (hi * 0.92 + 0.06), 0.85); }
+          if (vMore.x != LIGHT && hi - lo > 0.13 && dye > 0.02) { vec3 q = uDye[int(dye * 63.0 + 0.5) % 9]; vCol.rgb = mix(aCol.rgb, q * (0.45 + hi), 0.88); }
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`;
       const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, main); mesh.frustumCulled = false; mesh.userData = { main, depth, tall: model.tall, always: true, casts: 7 };
-      const group = new THREE.Group(); group.add(mesh); group.put = (i, x, y, z, yaw, size, gone, going, dye, seed) => { A.setXYZW(i, x, y, z, yaw); B.setXYZW(i, size, gone, Math.floor(dye * 63) + Math.min(0.99, going * 0.99), seed); }; group.show = (n) => { g.instanceCount = n; mesh.visible = n > 0; if (n) { A.needsUpdate = B.needsUpdate = true; } };
+      mesh.onBeforeRender = (r, s, cam) => { g.instanceCount = cam.far < FAR ? near : shown; }; let near = 0, shown = 0; // the near half of the picture draws the near ones only: put() them first
+      const group = new THREE.Group(); group.add(mesh); group.put = (i, x, y, z, yaw, size, gone, going, dye, seed) => { A.setXYZW(i, x, y, z, yaw); B.setXYZW(i, size, gone, Math.floor(dye * 63) + Math.min(0.99, going * 0.99), seed); }; group.show = (n, close = n) => { shown = g.instanceCount = n; near = close; mesh.visible = n > 0; if (n) { A.needsUpdate = B.needsUpdate = true; } };
       return group;
     }
     /** A beam in the fog, 1 m long and 1 m wide at its end until it is scaled; it points along +z. */
@@ -433,7 +434,7 @@
         void main() { // thicker where the line of sight goes through more of it
           vec3 o = normalize(mat3(modelMatrix) * vec3(vAt.xy, 0.0)), d = normalize(uEye - vPos); float k = abs(dot(o, d)); k = smoothstep(0.0, 0.75, k); k *= k * uStrong * mix(1.0, 0.1, smoothstep(0.0, 1.0, vAt.z)) * (0.72 + 0.5 * noise(vPos * 0.03 + vec3(uTime * 0.3, 0.0, 0.0))) * (1.0 - air(vPos) * 0.8);
           k = min(k, 0.9); oCol = vec4(uTint * k, k * 0.55); oInk = vec4(0.0); }`, { uTint: { value: hex(colour) }, uStrong: { value: 0.5 } }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.userData = { main: m }; return mesh;
+      const mesh = new THREE.Mesh(g, m); g.boundingSphere = new THREE.Sphere(V3(0, 0, 0.5), 0.75); mesh.renderOrder = 8; mesh.userData = { main: m }; return mesh;
     }
     /** Lamps with nothing to them but their halo: rows of [x, y, z, size]. */
     halos(rows, colour = '#ffd9a0') {
@@ -521,5 +522,5 @@
   }
   H.makeLook = (canvas) => new Look(canvas);
   H.shaders = { LIB, SHADOW, LAMP, OUT, PEN, DEPTH };
-  H.AIRS = AIRS;
+  H.AIRS = AIRS; H.SPLIT = SPLIT * 1.02;
 })();

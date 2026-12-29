@@ -17,7 +17,7 @@ WorkGames.registerGame('hobnail', {
     const DEBUG = /[?&]debug\b/.test(location.search), H = (globalThis.Hobnail = globalThis.Hobnail || {}); H.debug = DEBUG;
     const { sin, cos, tan, atan2, asin, hypot, exp, min, max, abs, round, floor, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = (a) => atan2(sin(a), cos(a)), calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const own = (...names) => names.reduce((p, n) => p.then(() => kit.script(`${at}${n}.js`)), Promise.resolve());
-    const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'plumbline', 'ropewalk', 'sleeper', 'gannet', 'skimmer', 'hauler', 'tick', 'mudlark', 'skillet', 'fiddler', 'burrow'], BUILT = ['terracea', 'terraceb', 'moot', 'market', 'depot', 'works', 'windmill', 'beacon', 'pier', 'logs'], WALK = ['porter', 'longjohn', 'folk1', 'folk2', 'folk3', 'folk4', 'folk5'], ALL = [...MACHINES, ...BUILT, ...WALK], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
+    const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'plumbline', 'ropewalk', 'sleeper', 'gannet', 'skimmer', 'hauler', 'tick', 'mudlark', 'skillet', 'fiddler', 'burrow'], BUILT = ['terracea', 'terraceb', 'moot', 'market', 'depot', 'works', 'windmill', 'beacon', 'pier', 'logs'], WALK = ['porter', 'longjohn', 'folk1', 'folk2', 'folk3', 'folk4', 'folk5'], THINGS = ['crates', 'kegs', 'cargo', 'reel', 'pipes', 'bench', 'barrow', 'garden', 'kiosk', 'tank', 'fence', 'pad'], ALL = [...MACHINES, ...BUILT, ...WALK, ...THINGS], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
     const prefs = { suit: 'visor', sound: 'on', graphics: 'auto', shake: 'on', hints: true, cam: 1, ...storage.get('prefs', {}) }; if (!SUITS[prefs.suit]) prefs.suit = 'visor'; const save = () => storage.set('prefs', prefs);
 
     // ================================================================ the page, and loading
@@ -38,13 +38,13 @@ WorkGames.registerGame('hobnail', {
     const life = H.makeLife(window.HobnailModels), S = H.makeSolids(), GEO = {}, bodies = new Map(), un = {};
     const COVER = { snow: ['#b9c0c6', 0.4], sea: ['#b9c0c6', 0.3], canyon: ['#a98a68', 0.4], forest: ['#5d6b46', 0.35], heath: ['#77704a', 0.25], cinder: ['#4a4444', 0.4], pit: ['#6e4a68', 0.25] }, near = (x, z) => { const w = Land.mix(x, z); return KINDS[w.indexOf(max(...w))]; };
     for (const id of ALL) { un[id] = await H.unpack(HobnailModels[id]); GEO[id] = await H.geometry(HobnailModels[id], un[id]); await tick(); if (signal.aborted) { look.dispose(); return null; } }
-    for (const a of life.all) { S.add(a, un[a.id].r, un[a.id].T); const g = look.made(GEO[a.id], a.rig, { tall: a.tall, cover: a.tall > 8 ? COVER[near(a.x, a.z)] : null }); g.matrixAutoUpdate = false; world.add(g); bodies.set(a, g); }
-    G.GEO = GEO; await tick('Showing people the way'); const folk = H.makeFolk(), crowd = H.makeCrowd(look, folk, GEO, HobnailModels); world.add(crowd.all); await tick('Waking one dwarf');
+    for (const a of life.all) { S.add(a, un[a.id].r, un[a.id].T); const g = look.made(GEO[a.id], a.rig, { tall: a.tall, cover: a.tall > 8 && (!a.town || near(a.x, a.z) < 2) ? COVER[near(a.x, a.z)] : null }); g.matrixAutoUpdate = false; world.add(g); bodies.set(a, g); }
+    G.GEO = GEO; await tick('Showing people the way'); const streets = H.makeStreets(life), folk = H.makeFolk(streets), crowd = H.makeCrowd(look, folk, streets, GEO, HobnailModels), solid = (x, z, y, r) => country.solid(x, z, y, r) || streets.solid(x, z, y, r); world.add(crowd.all); await tick('Waking one dwarf');
     const fx = H.makeFx(look); world.add(fx.all); for (const a of life.all) fx.wear(a);
     const suits = {}; async function suit(id) { if (!suits[id]) { const d = H.dwarfOf(DWARVES[id]), b = look.made(await H.body(DWARVES[id]), d, { skin: true, tall: 1.4 }); b.visible = false; world.add(b); suits[id] = { d, b }; } for (const k in suits) suits[k].b.visible = false; G.dwarf = suits[id]; prefs.suit = id; }
     await suit(prefs.suit); if (signal.aborted) { look.dispose(); return null; }
     G.suit = suit;
-    const burrow = life.find('burrow'), dw = H.makeWalker(S, { solid: country.solid }), truck = H.makeDriver(burrow, { S, solid: country.solid }), sound = H.makeSound(); Object.assign(G, { life, folk, crowd, S, dw, truck, bodies, country, ground, fx, sound });
+    const burrow = life.find('burrow'), dw = H.makeWalker(S, { solid }), truck = H.makeDriver(burrow, { S, solid }), sound = H.makeSound(); Object.assign(G, { life, folk, crowd, streets, S, dw, truck, bodies, country, ground, fx, sound });
     signal.addEventListener('abort', () => { sound.stop(); look.dispose(); });
 
     // lamps that light what is round them: a few of every machine's, spread out

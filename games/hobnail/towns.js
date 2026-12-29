@@ -2,7 +2,8 @@
 //
 //   Hobnail.townPlan(id)      { things: [{ is, x, z, y, yaw }], boxes, pads, spots } of one town, in metres of the world
 //   Hobnail.townThings()      everything that stands in all of them, for life.js
-//   Hobnail.makeFolk(life)    those who walk: folk.all (id, x, y, z, yaw, gone, going), folk.step(dt, eye, others)
+//   Hobnail.makeStreets(life) the small things in the streets: streets.all (is, x, y, z, yaw, dye), streets.solid(x, z, y, r)
+//   Hobnail.makeFolk(streets) those who walk: folk.all (id, x, y, z, yaw, gone, going), folk.step(dt, eye, others)
 //
 // A plan is a list of [piece, x, z, turn in degrees], from the middle of the town, x to the east and z to the south; at 0 a piece
 // looks south. BOX says how much ground each piece takes, with what stands in front of it, and where people stop at it. Nothing may
@@ -30,18 +31,18 @@
   /** On a ring round the middle, looking in: f degrees, 0 is north, 90 east. */
   const on = (is, f, r, out = 0) => [is, sin(f * RAD) * r, -cos(f * RAD) * r, out - f];
   const PLANS = {
-    rimside: { people: 26, porters: 5, seed: 11, at: [[B, -66, -47, 0], [A, 2, -45, 0], [B, 71, -57, 0], [A, -84, 50, -152], [M, -10, 52, 180], [S, 42, 24, 0], [D, 122, 22, 0], [L, 196, 34, 90]] },
-    coldharbour: { people: 20, porters: 4, seed: 23, at: [[A, -32, -76, 90], [B, 21, -76, -90], [B, 47, 62, -70], [A, -8, 74, 110], [D, -80, 12, 90], [D, 78, -20, 0], [L, 128, 118, 135]] },
-    thaw: { people: 18, porters: 3, seed: 37, at: [[S, 0, 2, 0], [A, 0, -52, 0], [B, 58, 4, -90], [A, 6, 60, 180], [D, -84, -34, 60], [L, -128, 84, -120]] },
-    clinker: { people: 22, porters: 6, seed: 41, at: [[W, 72, -66, 0], [W, -10, -108, 0], [A, -22, 88, 90], [B, 48, 92, -90], [B, -76, -42, 0], [M, 66, 14, -90], [D, -98, 46, 90], [L, -206, 22, -90]] },
-    ledge: { people: 18, porters: 5, seed: 53, at: [[W, -26, -78, 0], [A, 54, 0, -150], [B, -34, 64, -138], [D, 62, 78, 30], [S, -4, -36, 0]] },
-    rootfast: { people: 20, porters: 5, seed: 67, at: [[A, 64, -40, 0], [B, 52, 36, 180], [T, -64, 74, 0], [D, -84, -8, 0], [S, 2, 34, 0], [L, 196, 36, 90]] },
+    rimside: { people: 44, porters: 7, seed: 11, at: [[B, -66, -47, 0], [A, 2, -45, 0], [B, 71, -57, 0], [A, -84, 50, -152], [M, -10, 52, 180], [S, 42, 24, 0], [D, 122, 22, 0], [L, 196, 34, 90]] },
+    coldharbour: { people: 32, porters: 5, seed: 23, at: [[A, -32, -76, 90], [B, 21, -76, -90], [B, 47, 62, -70], [A, -8, 74, 110], [D, -80, 12, 90], [D, 78, -20, 0], [L, 128, 118, 135]] },
+    thaw: { people: 28, porters: 4, seed: 37, at: [[S, 0, 2, 0], [A, 0, -52, 0], [B, 58, 4, -90], [A, 6, 60, 180], [D, -84, -34, 60], [L, -128, 84, -120]] },
+    clinker: { people: 36, porters: 8, seed: 41, at: [[W, 72, -66, 0], [W, -10, -108, 0], [A, -22, 88, 90], [B, 48, 92, -90], [B, -76, -42, 0], [M, 66, 14, -90], [D, -98, 46, 90], [L, -206, 22, -90]] },
+    ledge: { people: 28, porters: 6, seed: 53, at: [[W, -26, -78, 0], [A, 54, 0, -150], [B, -34, 64, -138], [D, 62, 78, 30], [S, -4, -36, 0]] },
+    rootfast: { people: 32, porters: 7, seed: 67, at: [[A, 64, -40, 0], [B, 52, 36, 180], [T, -64, 74, 0], [D, -84, -8, 0], [S, 2, 34, 0], [L, 196, 36, 90]] },
     bellows: {
-      people: 70, porters: 12, seed: 71, piers: [0, 62], at: [
+      people: 150, porters: 22, seed: 71, piers: [0, 62], at: [
         [M, -6, 42, 180], [S, 50, 8, 0], [S, -46, 12, 0],
         on(A, 0, 91), on(B, 72, 90), on(A, 122, 90), on(B, 172, 92), on(A, 224, 90),
         ...[-13.5, 13.5, 60, 87, 114, 141, 168, 195, 222, 249, 275].map((f, i) => on(i % 2 ? A : B, f, 153)), ...[13, 31.5, 56, 75, 94].map((f, i) => on(i % 2 ? B : A, f, 214)),
-        on(W, -22, 266), on(W, 1, 268), on(D, 112, 246), on(D, 131, 250), on(D, 153, 246), on(T, -98, 262),
+        ...[176, 194, 212, 230, 246].map((f, i) => on(i % 2 ? A : B, f, 214)), ...[208, 222, 236].map((f, i) => on(i % 2 ? B : A, f, 284)), on(W, -22, 266), on(W, 1, 268), on(D, 112, 246), on(D, 131, 250), on(D, 153, 246), on(T, -98, 262),
         on(E, 64, 330, 60), on(E, 88, 332, 60), on(E, 118, 332, 60), on(E, 176, 334, 60), on(E, 204, 334, 60),
       ],
     },
@@ -75,16 +76,63 @@
   const ids = () => Object.keys(PLANS), all = () => ids().map(townPlan);
   const townThings = () => [...all().flatMap((p) => p.things.map((t) => ({ ...t, town: p.id }))), ...MOOR.map(([x, z], i) => ({ is: 'windmill', x, z, y: H.Land.at(x, z) - 1.2, yaw: 0.9 + sin(i * 5.1) * 0.12, town: 'moor' }))];
 
+  // ------------------------------------------------------------------ the small things in the streets
+  /** What each is to walk into: circles along its length [half the length, how thick], how high; and dyed or not. */
+  const SMALL = { crates: [0.35, 0.8, 1.5], kegs: [0, 0.85, 1.4], cargo: [1.7, 1.35, 3.2, true], reel: [0, 1.1, 2.1, true], pipes: [2.1, 1.05, 1.5], bench: [0.75, 0.42, 1], barrow: [0.2, 0.75, 1.2, true], garden: [1, 0.6, 2.3], kiosk: [0.35, 1.05, 3, true], tank: [0, 1.75, 5.4, true], fence: [0.8, 0.25, 1.2] };
+  const LONG_Z = { cargo: 1, pipes: 1, barrow: 1 }; // the others are long from side to side
+  /** Round every kind of piece: [what, x, z, turn], as the plans are written, in the piece's own metres; a list picks one of several. */
+  const FRONT = ['bench', 'garden', 'kegs', 'bench', 'crates', 'garden', 'kiosk', 'barrow'], YARD = ['cargo', 'reel', 'crates', 'pipes', 'tank', 'cargo', 'kegs', 'barrow'];
+  const ROUND = {
+    terracea: [...[-29.5, -17.5, -11.5, 11.5, 17.5, 29.5].map((x) => [FRONT, x, 7.8, 0]), ...[-27, -15, -3, 9, 21].map((x) => [YARD, x, -20.6, 90])],
+    moot: [['garden', -12, 25.4, 0], ['garden', 12.6, 25.4, 0], ['bench', -17, 26.4, 0], ['bench', 17.6, 26.4, 0], ['fence', -21, 10, 90], ['kiosk', 22.5, 4, 90], ['bench', -21.6, -6, -90], ['garden', 21.4, -10, 90], ['tank', 0, -23, 0]],
+    market: [...[24, 68, 112, 156, 204, 246, 292, 336].map((a, i) => [i % 2 ? 'garden' : 'bench', sin(a * RAD) * 17.8, cos(a * RAD) * 17.8, a + 180])],
+    depot: [['cargo', -24.5, -14, 0], ['cargo', -24.5, -6.5, 0], ['cargo', -27.6, -10, 0], ['pipes', 24, -15, 0], ['pipes', 24, -7, 0], ['reel', 23.6, 2, 90], ['reel', 23.8, 5.4, 70], ['barrow', -11, 26, 30], ['barrow', 9.5, 26.6, -40], ['crates', -16, 25.6, 0], ['kegs', 15.6, 25.4, 0], ['fence', 21.5, 20, 90], ['fence', -22, 20, 90], ['cargo', 12, -27, 90], ['cargo', -12, -27.4, 90]],
+    works: [['pipes', -30, 24, 90], ['reel', -21, 23.6, 0], ['tank', 35, 12, 0], ['tank', 35.4, 5, 0], ['barrow', 1, 24, 40], ['barrow', 11, 23.8, -20], ['barrow', 18, 24.6, 170], ['cargo', 35.5, -8, 0], ['crates', -34, -19, 0], ['fence', -8, 22.6, 0], ['kegs', 29.4, 23.8, 0]],
+    windmill: [['kegs', 4.6, 12, 0], ['reel', -10, 12.4, 20], ['crates', 14, 12.6, 0]],
+    beacon: [['bench', -5.4, 13.6, 0], ['crates', 6.2, 13, 0], ['kegs', 13, 4, 0]],
+    logs: [['reel', 47.6, 6, 90], ['barrow', 47.4, -11, 0], ['pipes', 4, 24, 90], ['crates', 13, 23.6, 0], ['tank', -32, 25, 0], ['cargo', -39.6, 6, 0]],
+    pier: [['crates', 11, -5, 0], ['kegs', -10.6, -4.6, 0], ['cargo', 18.4, -9, 0], ['cargo', 21.5, -9, 0], ['reel', -14.6, -6, 90], ['fence', 6.4, -2.6, 0], ['fence', -6.4, -2.6, 0]],
+  };
+  ROUND.terraceb = ROUND.terracea;
+  /** What fills an open square, in groups with room to walk between them. */
+  const GROUPS = [
+    [['garden', 0, 0, 0], ['bench', 0, 1.9, 0], ['bench', 0, -1.9, 180]], [['kiosk', 0, 0, 0], ['bench', 3.8, 1.2, -40], ['kegs', -3.1, -0.6, 0], ['bench', -3.6, 2.6, 60]],
+    [['garden', 0, 2.2, 0], ['garden', 0, -2.2, 0], ['bench', 3.6, 0, 90]], [['cargo', 0, 0, 0], ['cargo', 3.1, 0.6, 0], ['crates', -3.3, 1.6, 0], ['barrow', 6, 2.4, 40]],
+    [['reel', 0, 0, 0], ['reel', 0.4, 3.4, 20], ['pipes', 4, 1, 0], ['fence', -2.4, 2, 90]], [['kiosk', 0, 0, 180], ['kiosk', 3.9, 0.3, 180], ['bench', 1.9, -4.4, 180], ['garden', -3.8, 0, 90]], [['tank', 0, 0, 0], ['kegs', 3.1, 1, 0], ['barrow', -3, 1.4, 20]],
+  ];
+  function makeStreets(life) {
+    const all = [], cells = new Map(), key = (x, z) => floor(x / 16) * 4096 + floor(z / 16), L = H.Land, home = H.PLACES.home.truck, near = [];
+    // what moves about on the squares needs its way free, and boats need theirs down
+    for (const a of life ? life.all : []) { if (a.town || a.road || !a.path) continue; if (a.boat) { if (a.model.boat.dry) for (const s of a.stops) { const q = a.path.at(s.u); near.push([q.x, q.z, 15]); } } else if (a.tall < 60) for (let u = 0; u < a.path.L; u += 5) { const q = a.path.at(u); near.push([q.x, q.z, a.model.box[1][0] + 3]); } }
+    const circles = (o) => { const [l, r] = SMALL[o.is], n = l ? 3 : 1, z = LONG_Z[o.is]; return Array.from({ length: n }, (_, i) => { const k = n > 1 ? (i - 1) * l : 0; return z ? [o.x + sin(o.yaw) * k, o.z + cos(o.yaw) * k, r] : [o.x + cos(o.yaw) * k, o.z - sin(o.yaw) * k, r]; }); };
+    for (const p of ids().map(townPlan)) {
+      const rnd = dice(p.seed * 7 + 5); p.small = [];
+      const put = (is, x, z, yaw) => {
+        const o = { is, x, z, y: L.plain(x, z), yaw, dye: 0, town: p.id, seed: all.length + 1 }, C = circles(o), wide = p.id === 'cut' || p.id === 'rimside' ? 10 : 7.5;
+        for (const [a, b, r] of C) { if (L.plain(a, b) < 2.4 || abs(L.plain(a, b) - o.y) > 0.35 || abs(L.road(a, b)) < wide + r || hypot(a - home[0], b - home[1]) < 16 + r || p.boxes.some((q) => inBox(q, a, b, r)) || p.spots.some((q) => hypot(q[0] - a, q[1] - b) < r + 1.5) || near.some((q) => hypot(q[0] - a, q[1] - b) < q[2] + r)) return; }
+        for (const q of p.small) if (C.some(([a, b, r]) => q.C.some((e) => hypot(e[0] - a, e[1] - b) < r + e[2] + (is === 'cargo' && q.is === 'cargo' ? 0.1 : 0.9)))) return;
+        if (SMALL[is][3]) o.dye = rnd() < 0.3 ? 0 : 0.08 + rnd() * 0.9; o.C = C; p.small.push(o); all.push(o); for (const [a, b, r] of C) for (const k of new Set([key(a - r - 1, b - r - 1), key(a + r + 1, b - r - 1), key(a - r - 1, b + r + 1), key(a + r + 1, b + r + 1)])) { if (!cells.has(k)) cells.set(k, []); cells.get(k).push([a, b, r, o.y + SMALL[is][2]]); }
+      };
+      for (const b of p.boxes) { let k = floor(rnd() * 8); for (const [is, x, z, a] of ROUND[b.is] || []) { const what = Array.isArray(is) ? is[k++ % is.length] : is; if (rnd() < 0.12) continue; const f = (rnd() - 0.5) * (what === 'crates' || what === 'barrow' ? 0.9 : 0.1); put(what, b.x + x * b.c + z * b.s, b.z - x * b.s + z * b.c, atan2(b.s, b.c) + a * RAD + f); } }
+      // and the open ground between: a group every 25 m or so
+      { const t = p.town, G = 25, n = ceil(t.r / G); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const x = t.x + (i + (rnd() - 0.5) * 0.6) * G, z = t.z + (j + (rnd() - 0.5) * 0.6) * G, a = rnd() * 6.28, work = p.boxes.some((q) => /depot|works|logs/.test(q.is) && hypot(q.x - x, q.z - z) < 75), g = work ? [3, 4, 6][floor(rnd() * 3)] : [0, 1, 2, 5, 0, 1, 3][floor(rnd() * 7)], go = rnd() < 0.72; if (!go || hypot(x - t.x, z - t.z) > t.r - 12 || p.boxes.some((q) => inBox(q, x, z, 7))) continue; for (const [is, u, v, b] of GROUPS[g]) put(is, x + u * cos(a) + v * sin(a), z - u * sin(a) + v * cos(a), a + b * RAD); } }
+    }
+    if (life) for (const a of life.all) if (a.boat && a.model.boat.dry) for (const s of a.stops) { const q = a.path.at(s.u); if (!all.some((o) => o.is === 'pad' && hypot(o.x - q.x, o.z - q.z) < 9)) all.push({ is: 'pad', x: q.x, z: q.z, y: L.plain(q.x, q.z), yaw: q.yaw, dye: 0, seed: all.length + 1, C: [] }); }
+    return { all, solid(x, z, y, r) { const Q = cells.get(key(x, z)); if (!Q) return null; for (const [a, b, q, top] of Q) { const dx = x - a, dz = z - b, d = hypot(dx, dz); if (d < q + r && y < top - 0.05 && y > top - 8) return [dx / (d || 1), dz / (d || 1), q + r - d]; } return null; } };
+  }
+
   // ------------------------------------------------------------------ who walks
   const CELL = 2, KIND = ['folk1', 'folk2', 'folk3', 'folk4', 'folk5'];
   /** The ground of a town in squares of 2 m: 0 closed, 1 free, more where one would rather not go. */
   function floorOf(p) {
     const L = H.Land, t = p.town, far = p.decks.length ? max(...p.decks.map((q) => hypot(q.x - t.x, q.z - t.z))) + 104 : t.r + 20, n = ceil(far / CELL) * 2, x0 = t.x - (n * CELL) / 2, z0 = t.z - (n * CELL) / 2, G = new Uint8Array(n * n), home = H.PLACES.home.truck, mine = p.id === 'cut' ? H.PLACES.mine : null;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const high = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) high[j * n + i] = L.plain(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL);
+    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
       const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL; if (hypot(x - t.x, z - t.z) > far) continue; const deck = p.decks.some((q) => onDeck(q, x, z)); if (deck) { G[j * n + i] = 1; continue; }
-      const h = L.plain(x, z); if (h < 2.2 || p.boxes.some((q) => inBox(q, x, z, 0.9)) || (mine && hypot(x - t.x, z - t.z) > t.r) || (hypot(x - home[0], z - home[1]) < 13)) continue;
-      if (abs(L.plain(x + 2, z) - L.plain(x - 2, z)) + abs(L.plain(x, z + 2) - L.plain(x, z - 2)) > 1.6) continue; const r = abs(L.road(x, z)); G[j * n + i] = r < (p.id === 'rimside' || mine ? 10 : 6) ? 5 : 1;
+      const c = j * n + i, h = high[c]; if (h < 2.2 || p.boxes.some((q) => inBox(q, x, z, 0.9)) || (mine && hypot(x - t.x, z - t.z) > t.r) || (hypot(x - home[0], z - home[1]) < 13)) continue;
+      if (abs(high[c + 1] - high[c - 1]) + abs(high[c + n] - high[c - n]) > 1.6) continue; const r = abs(L.road(x, z)); G[j * n + i] = r < (p.id === 'rimside' || mine ? 10 : 6) ? 5 : 1;
     }
+    for (const o of p.small || []) for (const [a, b, r] of o.C) { const m = r + 0.9; for (let j = floor((b - m - z0) / CELL); j <= (b + m - z0) / CELL; j++) for (let i = floor((a - m - x0) / CELL); i <= (a + m - x0) / CELL; i++) if (i >= 0 && j >= 0 && i < n && j < n && hypot(x0 + (i + 0.5) * CELL - a, z0 + (j + 0.5) * CELL - b) < m) G[j * n + i] = 0; }
     return { n, x0, z0, G, cell: (x, z) => { const i = floor((x - x0) / CELL), j = floor((z - z0) / CELL); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }, spot: (c) => [x0 + ((c % n) + 0.5) * CELL, z0 + (floor(c / n) + 0.5) * CELL] };
   }
   const NEXT = [[1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 3], [1, -1, 3], [-1, 1, 3], [-1, -1, 3]];
@@ -120,7 +168,8 @@
       if (go || near) { const p = this.way.at(this.u); this.x = p.x; this.z = p.z; const want = go ? p.yaw : this.look ?? this.yaw, e = atan2(sin(want - this.yaw), cos(want - this.yaw)); this.yaw += e * min(1, dt * 6); if (go) this.look = undefined; if (near) this.y = this.floor(p.x, p.z); }
     }
   }
-  function makeFolk() {
+  function makeFolk(streets) {
+    if (!streets) makeStreets(null);
     const all = [], add = (o) => { all.push(new Walker({ seed: all.length + 1, ...o })); };
     for (const p of ids().map(townPlan)) {
       const F = floorOf(p), rnd = dice(p.seed), spots = p.spots.map((s) => [open(F, s[0], s[1]), s]).filter((s) => s[0] >= 0), D = new Map(), field = (i) => { if (!D.has(i)) D.set(i, reach(F, spots[i][0])); return D.get(i); }, quay = spots.map((s, i) => i).filter((i) => p.decks.some((q) => onDeck(q, spots[i][1][0], spots[i][1][1]))), goals = Array.from({ length: min(spots.length, 12) }, (_, k) => floor(((k + 0.5) / min(spots.length, 12)) * spots.length)).concat(quay.slice(0, 4));
@@ -138,5 +187,5 @@
     /** eye: only who is within 900 m of it is worked out in full. others: [{ x, z }] stands in the way, { x, z, fast, wide } drives. */
     return { all, step(dt, eye, others = []) { for (const w of all) { const d = hypot(w.x - eye[0], w.z - eye[2]); w.far = d; w.step(dt, others, d < 420); } } };
   }
-  Object.assign(H, { townPlan, townThings, makeFolk, inBox, onDeck, TOWNS: ids, MOOR });
+  Object.assign(H, { townPlan, townThings, makeStreets, makeFolk, inBox, onDeck, TOWNS: ids, MOOR });
 })();
