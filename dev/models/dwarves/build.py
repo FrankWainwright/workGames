@@ -4,6 +4,7 @@
 #   /tmp/blender/bin/python dev/models/dwarves/build.py                 all five, about two minutes
 #   /tmp/blender/bin/python dev/models/dwarves/build.py marker          one
 #   /tmp/blender/bin/python dev/models/dwarves/build.py marker --look out.png [--rough]     and a picture of it
+#   /tmp/blender/bin/python dev/models/dwarves/build.py marker --light     the same dwarf for a crowd (marker_light.js)
 import base64
 import gzip
 import importlib
@@ -116,8 +117,8 @@ def _seen(job):
     return res
 
 
-def shade(meshes, rays=44, far=0.32):
-    """How much sky each corner sees, from the shapes round it and the floor."""
+def shade(meshes, rays=44, far=0.32, floor=0.0):
+    """How much sky each corner sees, from the shapes round it and the floor (None: it hangs in the air)."""
     import bpy  # noqa: F401  (mathutils can only be found once bpy has been loaded)
     from mathutils.bvhtree import BVHTree
 
@@ -126,8 +127,9 @@ def shade(meshes, rays=44, far=0.32):
     o = np.cumsum([0] + [len(m['P']) for m in solid])
     T = np.concatenate([m['T'] + o[i] for i, m in enumerate(solid)])
     k = len(P)
-    P = np.concatenate([P, [[-3, 0, -3], [3, 0, -3], [3, 0, 3], [-3, 0, 3]]])
-    T = np.concatenate([T, [[k, k + 2, k + 1], [k, k + 3, k + 2]]])
+    if floor is not None:
+        P = np.concatenate([P, [[-3, floor, -3], [3, floor, -3], [3, floor, 3], [-3, floor, 3]]])
+        T = np.concatenate([T, [[k, k + 2, k + 1], [k, k + 3, k + 2]]])
     dirs = []
     for i in range(rays):
         u = (i + 0.5) / rays
@@ -293,6 +295,11 @@ def main(name, argv):
     if '--only' in argv:
         want = argv[argv.index('--only') + 1].split(',')
         parts = [p for p in parts if any(w in p.name for w in want)]
+    if '--light' in argv:  # for a crowd: the shapes keep their lines but not their corners
+        for p in parts:
+            if not isinstance(p, Strips):
+                p.tris = max(70, int(p.tris * (0.24 if p.name in ('face skin', 'beard', 'moustache', 'helmet', 'gloves', 'eyes', 'hides') else 0.13)))
+        name += '_light'
     PARTS.extend(parts)
     with multiprocessing.get_context('fork').Pool(min(4, os.cpu_count() or 1)) as pool:
         meshes = pool.map(_one, [(i, rough) for i in range(len(parts))], 1)

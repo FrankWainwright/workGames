@@ -80,13 +80,14 @@
       }
       ${DRAWN}
       vec4 surface(vec3 n, vec3 v) {
+        vec4 ink_ = texture2D(uAtlas, vUv); // before any branch, or Direct3D will not have it
         vec3 c = vCol.rgb; float g = streak(0.0, 1.0);
         if (IS(GLASS)) {
           float a = vObj.x * 0.75 + vObj.y * 0.66 + (noise(vObj * 26.0) - 0.5) * 0.012, w = abs(fract(a * 8.0) - 0.5);
           float k = smoothstep(0.1, 0.075, w) * step(0.42, noise(vec3(floor(a * 8.0 + 0.5), vObj.y * 9.0, 1.0))) * smoothstep(0.24, 0.3, noise(vObj * vec3(7.0, 7.0, 5.0)));
           k *= n.z > -2.0 ? 1.0 : 0.0; return vec4(vec3(0.42, 0.85, 0.98), 1.0) * k * 0.72;
         }
-        if (IS(DECAL) || IS(DECAL2)) { vec4 t = texture2D(uAtlas, vUv); if (t.a < 0.5) discard; c = t.rgb / max(t.a, 0.01); }
+        if (IS(DECAL) || IS(DECAL2)) { vec4 t = ink_; if (t.a < 0.5) discard; c = t.rgb / max(t.a, 0.01); }
         float s = shadow(vPos, n, 0.012), l = dot(n, uL) * 0.9 + 0.1; if (IS(SKIN) || IS(HAIR) || IS(LINING)) s = max(s, 0.62); float t = min(l, s * 1.5 - 0.32) + (vAo - 0.75) * 0.7 + (fbm(vObj * 17.0) - 0.5) * 0.4 + (g - 0.5) * 0.16;
         float one = smoothstep(0.17, 0.12, t), two = smoothstep(-0.26, -0.31, t), pale = smoothstep(0.55, 0.9, min(c.r, min(c.g, c.b)));
         vec3 dim = mix(c * vec3(0.72, 0.67, 0.74), vec3(0.715, 0.72, 0.745), pale), deep = mix(c * vec3(0.5, 0.44, 0.56), vec3(0.52, 0.525, 0.56), pale);
@@ -139,10 +140,12 @@
       }
       ${DRAWN}
       vec4 surface(vec3 n, vec3 v) {
+        vec4 ink_ = texture2D(uAtlas, vUv); // before any branch, or Direct3D will not have it
+        vec4 key_ = texture2D(uAtlas, vec2(fract(vUv.x), vUv.y));
         vec3 c = vCol.rgb; float g = streak(0.0, 0.8), g2 = streak(1.1, 1.3), rimv = 1.0 - max(dot(n, v), 0.0);
         if (IS(GLASS)) { float a = vObj.x * 0.5 - vObj.y * 0.8 + vObj.z * 0.3, w = abs(fract(a * 6.0) - 0.5), k = smoothstep(0.07, 0.05, w) * step(0.5, noise(vec3(floor(a * 6.0 + 0.5), 1.0, vObj.x * 5.0))); return vec4(1.0, 0.84, 0.92, 1.0) * k * 0.5; }
-        if (IS(KEY)) { vec4 t = texture2D(uAtlas, vec2(fract(vUv.x), vUv.y)); c = t.rgb; }
-        if (IS(DECAL)) { vec4 t = texture2D(uAtlas, vUv); if (t.a < 0.5) discard; return vec4(vec3(1.0, 0.97, 0.94) - (1.0 - smoothstep(0.1, 0.3, dot(n, uL))) * vec3(0.12, 0.25, 0.2), 1.0); }
+        if (IS(KEY)) { c = key_.rgb; }
+        if (IS(DECAL)) { vec4 t = ink_; if (t.a < 0.5) discard; return vec4(vec3(1.0, 0.97, 0.94) - (1.0 - smoothstep(0.1, 0.3, dot(n, uL))) * vec3(0.12, 0.25, 0.2), 1.0); }
         float s = shadow(vPos, n, 0.012), l = dot(n, uL) * 0.75 + 0.25;
         float t = min(l, s * 1.35 - 0.15) + (vAo - 0.8) * 0.9 + (g - 0.5) * 0.34 + (fbm(vObj * 9.0) - 0.5) * 0.22;
         // every step down changes the colour before it changes the light: yellow, orange, red, violet
@@ -212,6 +215,7 @@
       ${LIT}
       /*figure*/
       vec4 surface(vec3 n, vec3 v) {
+        vec4 ink_ = texture2D(uAtlas, vUv); // before any branch, or Direct3D will not have it
         vec3 c = lin(vCol.rgb); float ao = vAo * vAo, s = shadow(vPos, n, 0.006), rough = 0.6, metal = 0.0, dust = 0.0, px = fwidth(vObj.y) + fwidth(vObj.x);
         float f1 = fbm(vObj * 11.0), f2 = fbm(vObj * 48.0), f3 = noise(vObj * 190.0); vec3 glow = vec3(0.0);
         bool inside = IS(SKIN) || IS(HAIR) || IS(HAIRMASS) || IS(EYE) || IS(LINING) || (vObj.y > 1.1 && length(vObj.xz) < 0.23 && (IS(LEATHER) || IS(METAL)));
@@ -234,7 +238,7 @@
         } else if (IS(METAL)) { metal = 1.0; rough = 0.34 + f2 * 0.3; c = c * 0.62 + 0.03; n = bump(n, f2 * 0.0008); c *= 0.75 + 0.45 * f1; }
         else if (IS(RUBBER)) { rough = 0.62 + f2 * 0.2; n = bump(n, f3 * 0.0006 * smoothstep(0.004, 0.001, px) + f2 * 0.0012); c *= 0.8 + 0.4 * f1; }
         else if (IS(LEATHER)) { rough = 0.62; n = bump(n, f2 * 0.0022); c *= 0.6 + 0.8 * f2; }
-        else if (IS(DECAL) || IS(DECAL2)) { vec4 t = texture2D(uAtlas, vUv); if (t.a < 0.5 || f2 > 0.62) discard; c = lin(t.rgb / max(t.a, 0.01)) * (0.7 + 0.5 * f1); rough = 0.5; }
+        else if (IS(DECAL) || IS(DECAL2)) { vec4 t = ink_; if (t.a < 0.5 || f2 > 0.62) discard; c = lin(t.rgb / max(t.a, 0.01)) * (0.7 + 0.5 * f1); rough = 0.5; }
         else if (IS(LIGHT)) { float on = 0.5 + 0.5 * step(0.12, fract(uTime * 0.55 + vPart * 0.31)); glow = c * (vPart < 30.0 ? on : 1.0) * (0.7 + 1.5 * pow(max(dot(n, v), 0.0), 2.0)) * 1.5; rough = 0.15; c *= 0.3; }
         if (inside) {
           // two small lamps under the rim of the visor
@@ -293,10 +297,10 @@
       }
       vec3 back(vec3 ro, vec3 rd, vec2 uv) {
         // the card stands behind him, on a white shelf
-        vec3 w = vec3(0.62, 0.6, 0.55) * (1.0 - 0.25 * length(uv - 0.5)); float t = (-0.62 - ro.z) / rd.z; vec3 p = ro + rd * t;
+        vec3 w = vec3(0.62, 0.6, 0.55) * (1.0 - 0.25 * length(uv - 0.5)); float t = (-0.62 - ro.z) / rd.z; vec3 p = ro + rd * t; vec2 q = vec2(p.x / 1.9 + 0.5, p.y / 2.2), qx = dFdx(q), qy = dFdy(q);
         if (t > 0.0 && p.y > 0.0) {
-          vec2 q = vec2(p.x / 1.9 + 0.5, p.y / 2.2); float k = min(min(q.x, 1.0 - q.x), min(q.y * 1.16, (1.0 - q.y) * 1.16));
-          if (k > 0.0) { vec4 a = texture2D(uCard, q); if (a.a > 0.5) { w = lin(a.rgb / a.a) * (0.5 + 0.55 * shadow(p, vec3(0, 0, 1), 0.05)) * mix(0.86, 1.0, smoothstep(0.0, 0.004, k)); w += 0.035 * smoothstep(0.3, 0.8, fbm(vec3(q * 3.0, 1.0))); } }
+          float k = min(min(q.x, 1.0 - q.x), min(q.y * 1.16, (1.0 - q.y) * 1.16));
+          if (k > 0.0) { vec4 a = textureGrad(uCard, q, qx, qy); if (a.a > 0.5) { w = lin(a.rgb / a.a) * (0.5 + 0.55 * shadow(p, vec3(0, 0, 1), 0.05)) * mix(0.86, 1.0, smoothstep(0.0, 0.004, k)); w += 0.035 * smoothstep(0.3, 0.8, fbm(vec3(q * 3.0, 1.0))); } }
           else w *= 0.86 + 0.14 * smoothstep(0.0, 0.05, -k);
         }
         t = -ro.y / rd.y;
@@ -308,9 +312,10 @@
       ${LIT}
       /*figure*/
       vec4 surface(vec3 n, vec3 v) {
+        vec4 ink_ = texture2D(uAtlas, vUv); // before any branch, or Direct3D will not have it
         vec3 c = lin(vCol.rgb); float ao = vAo, s = shadow(vPos, n, 0.02), rough = 0.2, metal = 0.0; vec3 glow = vec3(0.0);
         if (IS(GLASS)) { vec3 r = reflect(-v, n); float k = 0.06 + 0.9 * pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 4.0); vec3 o = env(r, 0.02) * k * 1.3 + SUN * s * shine(n, v, uL, vec3(0.05), 0.1); return vec4(o + vec3(0.01, 0.05, 0.07), 0.1); }
-        if (IS(DECAL) || IS(DECAL2)) { vec4 t = texture2D(uAtlas, vUv); if (t.a < 0.5) discard; c = lin(t.rgb / max(t.a, 0.01)); rough = 0.35; }
+        if (IS(DECAL) || IS(DECAL2)) { vec4 t = ink_; if (t.a < 0.5) discard; c = lin(t.rgb / max(t.a, 0.01)); rough = 0.35; }
         if (IS(RUBBER)) rough = 0.42; if (IS(CLOTH)) rough = 0.3; if (IS(FUR) || IS(HAIR) || IS(HAIRMASS) || IS(LEATHER)) rough = 0.36;
         if (IS(METAL)) { metal = 0.75; rough = 0.2; c = c * 0.7 + 0.12; }
         if (IS(EYE)) { float a = acos(clamp(dot(normalize(vOn), normalize(vec3(0.0, -0.04, 1.0))), -1.0, 1.0)); c = mix(vec3(0.85), vec3(0.03, 0.05, 0.12), smoothstep(0.46, 0.42, a)); }
@@ -363,8 +368,9 @@
       ${LIT}
       /*figure*/
       vec4 surface(vec3 n, vec3 v) {
+        vec4 ink_ = texture2D(uAtlas, vUv); // before any branch, or Direct3D will not have it
         vec3 c = lin(vCol.rgb); float ao = vAo * vAo, s = shadow(vPos, n, 0.02), rough = 0.45, metal = 1.0, f1 = fbm(vObj * 13.0), f2 = fbm(vObj * 55.0); vec3 glow = vec3(0.0);
-        if (IS(KNOT)) { vec4 t = texture2D(uAtlas, vUv); if (t.a < 0.45) discard; c = vec3(0.5, 0.27, 0.1); rough = 0.34; }
+        if (IS(KNOT)) { vec4 t = ink_; if (t.a < 0.45) discard; c = vec3(0.5, 0.27, 0.1); rough = 0.34; }
         else if (IS(METAL)) {
           bool gold = c.r > c.b * 2.0; float e = rim(), wide = max(vEdge.x, max(vEdge.y, vEdge.z));
           float worn = smoothstep(0.001 + max(f2 - 0.38, 0.0) * 0.013, 0.0004, e) * smoothstep(0.02, 0.05, wide) * smoothstep(0.4, 0.55, f1 + f2 * 0.3); n = bump(n, f2 * 0.0011 + f1 * 0.0012);

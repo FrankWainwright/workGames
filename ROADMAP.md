@@ -675,10 +675,16 @@ Asked for as something inspired by Super Hexagon: fast, all reaction, flat, with
 A game about dwarves in space suits, after two drawings the owner sent: DW7 (front view, white paper, horned helmet, power hammer) and DWVII (magenta cave, cab helmet, axe-gun on hoses, pick on the back). What kind of game it is has not been decided.
 
 - [x] Five looks for the dwarf, as base models to turn, walk and swing: `dev/mockups/dwarf-looks.html` (double-click it). Marker, Magenta deep, Hard vacuum, Blister pack and Forge iron. All five share one skeleton of 18 bones, so a movement made for one works for all. The models come from `dev/models/dwarves/` (needs Blender's Python module; how to run it is at the top of `build.py`).
-- [ ] The owner picks a look, or a mix. Suggested: the Marker dwarf in the Magenta deep caves. Tried, and the white suit stands out well.
+- [x] The look: the Marker dwarf in the Magenta deep caves (the owner's choice). What dwarves made is shaded like the drawing on paper, what grew in the rock like the cave, and everything gets the same brush line.
+- [x] The kit: 48 pieces for that look and a cave to put them in, `dev/mockups/dwarf-kit.html` (double-click it). Tools, the hall, machines and the cave, 211,000 triangles in all, most pieces between 1,000 and 6,000. Lids, doors, ramps, wheels and dishes move. Click a piece in the camp or its card to turn it, open it and stand the dwarf beside it.
+  - A piece is a function in `dev/models/dwarves/kit_<group>.py`, made of the shapes in `solid.py`; `kit_build.py hut cart` rebuilds only those. `dev/mockups/dwarf-kit/world.js` draws any number of them in one scene (how to use it is at its top), `camp.js` says what stands where, `atlas.js` paints the runes, stickers and screens.
+- [x] A lighter Marker dwarf for a crew: `dwarf-looks/models/marker_light.js`, 39,000 triangles instead of 135,000 (`build.py marker --light`).
 - [ ] Find out who drew the two pictures. If it was not the owner, the suit needs a design of its own before it goes in a game, and so do the names DW7 and DWVII.
 - [ ] Decide what the game is and where the camera stands. That sets how much detail the dwarf can have.
-- [ ] A lighter model of the chosen look. These have 76,000 to 143,000 triangles each, which is fine for one dwarf up close and far too many for a crew.
+- [ ] Keep it away from Deep Rock Galactic, which is also about space dwarves mining in caves. The kit leaves out what that game is known for (four classes, swarms of bugs, a drill pod, a robot mule). The idea of the game has to do the same.
+- [ ] Put the tools in the dwarf's hand. For now the hammer is part of his model and the other tools stand on their own.
+- [ ] Somebody or something to be afraid of. Nothing alive has been made yet, because it depends on what the game is.
+- [ ] Measure the camp on a PC with a graphics chip: about 320,000 triangles, drawn three times a frame.
 
 ## New games
 
