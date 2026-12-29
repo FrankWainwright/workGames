@@ -33,7 +33,7 @@ def catalogue():
     for f in sorted(os.listdir(HERE)):
         if re.fullmatch(r'machines_\w+\.py', f):
             for fn in __import__(f[:-3]).ALL:
-                out[fn.__name__.strip('_')] = fn
+                out[getattr(fn, 'id', fn.__name__.strip('_'))] = fn
     return out
 
 

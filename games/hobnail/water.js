@@ -21,7 +21,7 @@
     vec2 cells(vec2 p) { vec2 i = floor(p), f = fract(p), o = vec2(9.0); for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { vec2 g = vec2(float(a), float(b)); float h1 = hash(vec3(i + g, 1.0)), h2 = hash(vec3(i + g, 7.0)); float d = length(g + vec2(h1, h2) - f); if (d < o.x) o = vec2(d, o.x); else o.y = min(o.y, d); } return o; }
     void main() {
       vec3 p = vPos; if (length(p.xz - uHole.xy) < uHole.z) discard;
-      vec4 bed = textureLod(uBed, p.xz / ${H.PLACES.SIZE}.0 + 0.5, 0.0); float deep = bed.r * 32.0 - 4.0, cold = bed.g, L = length(uEye - p), px = L * uPix, near = 1.0 - smoothstep(0.02, 0.25, px), mid = 1.0 - smoothstep(0.4, 5.0, px);
+      vec4 bed = textureLod(uBed, p.xz / ${H.PLACES.SIZE}.0 + 0.5, 0.0); float deep = bed.r * 32.0 - 4.0, cold = smoothstep(0.38, 0.9, bed.g), L = length(uEye - p), px = L * uPix, near = 1.0 - smoothstep(0.02, 0.25, px), mid = 1.0 - smoothstep(0.4, 5.0, px);
       vec2 q = p.xz + vec2(noise(vec3(p.xz * 0.02, uTime * 0.05)), noise(vec3(p.xz * 0.02 + 30.0, uTime * 0.05))) * 14.0;
       // small waves: long across the wind
       vec2 wind = vec2(q.x * 0.86 + q.y * 0.5, -q.x * 0.5 + q.y * 0.86); float rip = noise(vec3(wind * vec2(0.55, 0.16) + uTime * 0.5, uTime * 0.35)), big = noise(vec3(wind * vec2(0.075, 0.018) + uTime * 0.09, uTime * 0.06)), wide = noise(vec3(p.xz * 0.0021, uTime * 0.012));
@@ -30,7 +30,7 @@
       // the sky lies on it where one looks along it, in flat patches and not in a smooth ramp
       float look_ = pow(clamp(1.0 + dot(d, n), 0.0, 1.0), 3.0), patch_ = smoothstep(0.44, 0.52, big + look_ * 0.32 - 0.12); vec3 sky_ = mix(uMid, uHaze, 0.55); c = mix(c, sky_, clamp(look_ * 0.55 + patch_ * look_ * 0.5, 0.0, 0.82));
       // ink on the crests
-      float line = smoothstep(0.035 + px * 0.012, 0.0, abs(big - 0.56)) * mid * (1.0 - smoothstep(0.55, 0.8, look_)) * step(0.4, noise(vec3(wind * vec2(0.02, 0.05), 4.0))), fine = smoothstep(0.05, 0.0, abs(rip - 0.62)) * near; c = mix(c, vec3(0.055, 0.10, 0.14), line * 0.55 + fine * 0.28);
+      float line = smoothstep(0.011 + px * 0.014, 0.004, abs(big - 0.56)) * mid * (1.0 - smoothstep(0.55, 0.8, look_)) * step(0.4, noise(vec3(wind * vec2(0.02, 0.05), 4.0))), fine = smoothstep(0.04, 0.01, abs(rip - 0.62)) * near; c = mix(c, vec3(0.055, 0.10, 0.14), line * 0.55 + fine * 0.28);
       float crest = smoothstep(0.69, 0.74, big + (rip - 0.5) * 0.12) * mid; c = mix(c, vec3(0.62, 0.70, 0.71), crest * 0.5);
       // foam: along the shore, and a second line that comes in with the swell
       float edge = deep + vWave.x * 1.6 + (noise(vec3(p.xz * 0.21, uTime * 0.25)) - 0.5) * 1.5, foam = smoothstep(0.75, 0.45, edge), in_ = fract(deep * 0.33 + uTime * 0.07 + noise(vec3(p.xz * 0.03, 2.0)) * 0.6), roll_ = smoothstep(0.1, 0.03, abs(in_ - 0.5)) * smoothstep(3.4, 1.2, deep) * step(0.42, noise(vec3(p.xz * 0.09, 5.0))); float white = max(foam, roll_ * 0.8) * (1.0 - smoothstep(3.0, 14.0, px)); c = mix(c, vec3(0.80, 0.84, 0.84), white * 0.85);
