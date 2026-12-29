@@ -702,6 +702,7 @@ A game about dwarves in space suits, after two drawings the owner sent: DW7 (fro
 - [ ] Hobnail: the inside of the truck, as a home.
 - [ ] Hobnail: a few ladders end where he cannot get off (Cloudwader's shins, Millstone's wheel, some on the Lamplighter). A jump or the line gun gets him off.
 - [ ] Hobnail: weather that comes and goes.
+- [ ] Hock and Hoof freezes the page for about 6 seconds while it opens on a PC without a graphics chip, and for 1 to 2.5 seconds more after it is left. When a game is opened right after it, `t-skins.cjs` (5 seconds of patience) sometimes fails (3 of about 10 runs). Load it in smaller steps and stop when the player leaves, rather than giving the test more time.
 - [ ] Launch Lab sometimes fails to start on a slow PC ("Cannot destructure property 'clamp'"): `game.js` loads `pixels.js`, `atlas.js` and `art.js` at once, and nothing makes the browser run them in that order. Either load them one after the other there, or give the tag in `kit.script` `async = false`, which settles it for every game.
 - [ ] Keep it away from Deep Rock Galactic, which is also about space dwarves mining in caves. The kit leaves out what that game is known for (four classes, swarms of bugs, a drill pod, a robot mule). The idea of the game has to do the same.
 - [ ] Put the tools in the dwarf's hand. For now the hammer is part of his model and the other tools stand on their own.
