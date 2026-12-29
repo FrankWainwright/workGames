@@ -1,0 +1,322 @@
+# The Burrow: a camper that can go anywhere, and a forge on two wheels behind it. Truck, workshop and home.
+# It bends in two places: where the drawbar meets the truck, and where it meets the trailer. Parked, the trailer swings
+# round to the right and the two of them make a yard.
+import math
+
+import numpy as np
+
+import organs
+from castings import Forge, LineString, Point, Polygon, V, X, Y, Z, about, brick, cast, curve, ellipsoid, front, groove, limb, line, lofted, mirrored, place, plan, pockets, prism, rect, ribs, rounded, side, sink, span, tube, turn, union, unit
+
+
+def shut(pts):
+    return curve([(*p, 1) for p in pts])
+
+
+def boxy(profile, sections, both=3.0):
+    """A hull with flat faces: its side view and its front view, cut out of one another. sections: right half of the front view, from the floor up."""
+    f = shut(mirrored(sections))
+    return place(prism(profile, -both, both), side()) ^ place(prism(f, -9, 9), front())
+
+
+def running_gear(t, n, z, r, wide, x, bone='base', steer=False, pivot=0.75, body=2.0, colour='signal'):
+    """A pair of wheels, each on an arm of its own with a spring and a damper."""
+    for sx, s in ((1, 'left'), (-1, 'right')):
+        piv = V(0.55 * sx, r + 0.22, z + pivot)
+        a = t.hinge(f'{n} arm {s}', piv, X, -12, 12, bone)
+        ax = V((x - 0.36) * sx, r, z)
+        e = V((x - 0.5) * sx, r, z)
+        Lk = float(np.linalg.norm(e - piv))
+        t.put(cast(limb(Lk, 0.16, 0.22, [(0.1, 0.14), (0.5, 0.2), (0.9, 0.19)], [(0.1, 0.14), (0.5, 0.03), (0.9, 0.18)]), 0.1, ((0, 0.5), (0.04, 1))), span(piv, e, Y), 'dark iron', a, 'wheel arms', 'metal')
+        t.piston(bone, V(0.6 * sx, body, z + 0.08), a, V((x - 0.52) * sx, r + 0.12, z), 0.08, 'dark iron', eyes=False, sides=10)
+        for k in range(6):
+            t.metal('springs', colour, a, True).hoop(V((x - 0.53) * sx, r + 0.22 + k * 0.08, z), Y, 0.125, 0.02, 12, 5)
+        up = t.hinge(f'{n} steer {s}', ax, Y, -34, 34, a) if steer else a
+        w = t.spin(f'{n} wheel {s}', V(x * sx, r, z), X, 1, up)
+        t.metal('axles', 'dark iron', up).bar(V((x - 0.56) * sx, r, z), V((x - 0.1) * sx, r, z), 0.13, 0.01, 12)
+        t.wheel(w, (x * sx, r, z), r, wide, 'cream', 15, side=sx)
+
+
+def arch(t, z, r, x, wide, bone='base', colour='dark bottle', lip='signal', back=1.0, ahead=1.0):
+    """A square-shouldered mudguard with a coloured lip."""
+    a, h = r + 0.2, 2 * r + 0.2
+    pts = [(z - a * 1.12 * back, r * 0.95), (z - a * 0.98, h * 0.86), (z - a * 0.58, h), (z + a * 0.58, h), (z + a * 0.98, h * 0.86), (z + a * 1.12 * ahead, r * 0.95)]
+    k = 0.1
+    inner = [(z + (p[0] - z) * 0.91, p[1] - k * (1 if 0 < i < 5 else 0)) for i, p in enumerate(pts)]
+    p = shut(pts + inner[::-1])
+    for sx in (1, -1):
+        t.put(cast(p, wide / 2, ((0, 0.92), (0.02, 1))), side((x * sx, 0, 0)), colour, bone, 'mudguards')
+        t.put(cast(p.buffer(0.012, join_style='mitre'), 0.035), side(((x + wide / 2 - 0.02) * sx, 0, 0)), lip, bone, 'mudguard lips')
+        t.metal('flaps', 'dark iron', bone).cube((x * sx, r * 0.95 - 0.16, z - a * 1.1 * back), (wide * 0.44, 0.2, 0.014))
+
+
+def pane_in(t, p, frame, bone='base', trim='dark iron', wide=0.06, bars=0):
+    """A window in a wall: a frame that stands proud, a sheet of glass, and perhaps bars."""
+    M, a = frame
+    t.put(prism(p.buffer(wide, join_style='mitre').difference(p.buffer(-0.01)), -0.03, 0.045), frame, trim, bone, 'window frames', 'metal')
+    c = np.array(p.exterior.coords)[:-1]
+    t.tray('house glass', 'glass', '#ffffff', bone)._flat([([M @ V(x, y, 0.005) + a for x, y in c], M[:, 2])])
+    x0, y0, x1, y1 = p.bounds
+    for i in range(bars):
+        x = x0 + (i + 1) / (bars + 1) * (x1 - x0)
+        t.metal('window bars', trim, bone).bar(M @ V(x, y0, 0.01) + a, M @ V(x, y1, 0.01) + a, 0.018, 0.002, 6)
+
+
+def burrow():
+    t = Forge('burrow', 'Burrow', 4.2, kind='truck', about='A camper that goes anywhere, with a forge on two wheels behind it. Home')
+    G, D, L, K, O = 'bottle', 'dark bottle', 'cream', 'dark iron', 'signal'
+    # ------------------------------------------------------------ the chassis
+    rail = curve([(-3.0, 1.55, 1), (-2.2, 1.6), (-0.9, 1.22), (0.7, 1.22), (1.7, 1.55), (2.9, 1.5), (3.75, 1.2, 1), (3.75, 0.92, 1), (2.9, 1.18), (1.8, 1.22), (0.7, 0.9), (-0.9, 0.9), (-2.1, 1.26), (-3.0, 1.22, 1)])
+    for x in (0.48, -0.48):
+        t.put(cast(rail, 0.09, ((0, 0.6), (0.04, 1))), side((x, 0, 0)), K, name='rails', mat='metal')
+    for z, y in ((-2.85, 1.38), (-0.6, 1.06), (0.6, 1.06), (3.6, 1.05)):
+        t.metal('crossbars', 'iron').bar((-0.48, y, z), (0.48, y, z), 0.07, 0.01, 8)
+    t.metal('crossbars', 'iron').bar((0, 1.05, -1.9), (0, 1.05, 2.6), 0.07, 0.01, 8)
+    t.metal('gearboxes', 'iron').block((0, 1.05, 0.3), (0.28, 0.24, 0.5), 0.06)
+    r = 0.93
+    running_gear(t, 'front', 2.62, r, 0.58, 1.2, steer=True, pivot=-0.8, body=1.95)
+    running_gear(t, 'back', -1.72, r, 0.58, 1.2, pivot=0.8, body=2.05)
+    arch(t, 2.62, r, 1.2, 0.64)
+    arch(t, -1.72, r, 1.2, 0.64)
+    for sx in (1, -1):  # between the wheels: lockers on one side, a tank on the other, and a step all along
+        t.put(cast(shut([(-0.46, 0.78), (1.28, 0.78), (1.38, 0.95), (1.38, 1.5), (-0.52, 1.5), (-0.52, 0.95)]), 0.36, ((0, 0.8), (0.06, 1))), side((1.02 * sx, 0, 0)), D if sx > 0 else 'iron', name='lockers', mat='paint' if sx > 0 else 'metal')
+        t.metal('side steps', K).cube((1.4 * sx, 0.72, 0.43), (0.16, 0.03, 0.9))
+        t.hazard((1.565 * sx, 0.72, 0.43), 1.7, 0.09, turn(0, 90 * sx, 0))
+    for z in (0.12, 0.72):
+        t.metal('locker latches', 'pale steel', fine=True).cube((1.39, 1.22, z), (0.02, 0.035, 0.07))
+    # ------------------------------------------------------------ the cab: a wedge with a chin
+    prof = shut([(1.1, 1.62), (1.95, 1.72), (3.35, 1.72), (3.5, 1.3), (3.95, 1.3), (4.12, 1.62), (3.98, 2.3), (3.62, 2.5), (1.1, 2.56)])
+    nose = boxy(prof, [(0, 1.0), (1.12, 1.0), (1.38, 1.5), (1.42, 2.2), (1.3, 2.7), (0, 2.7)]) ^ place(prism(shut(mirrored([(0, 4.2), (0.95, 4.16), (1.32, 3.72), (1.45, 2.9), (1.45, 1.0), (0, 1.0)])), 0, 5), plan())
+    nose = nose - union([place(prism(shut([(0.62 * s - 0.012, 4.4), (0.62 * s + 0.012, 4.4), (0.8 * s + 0.012, 3.4), (0.8 * s - 0.012, 3.4)]), 2.36, 3), plan()) for s in (1, -1)])
+    t.put(nose, front(), G, name='cab', crease=20)
+    c0 = [(0.86, 2.46, 3.66), (1.3, 2.52, 2.95), (1.33, 2.54, 1.2), (0.74, 3.42, 3.2), (1.12, 3.42, 2.6), (1.14, 3.42, 1.2)]
+    t.canopy([p for q in c0 for p in (q, (-q[0], q[1], q[2]))], 'base', K, 0.05, lambda n, m: n[2] < -0.8 or abs(n[1]) > 0.8, G, bars=[((1.315, 2.53, 2.2), (1.13, 3.42, 2.05)), ((-1.315, 2.53, 2.2), (-1.13, 3.42, 2.05)), ((0, 2.48, 3.67), (0, 3.42, 3.21))])
+    # chin, grille and lamps sit back in a dark mask
+    mask = shut(mirrored([(0, 2.18), (0.98, 2.12), (1.04, 1.74), (0.78, 1.52), (0, 1.52)]))
+    t.put(cast(mask, 0.05), (turn(-11.6, 0, 0), V(0, 0.07, 3.68)), 'coal', name='masks', mat='metal')
+    for i in range(5):
+        t.metal('grille bars', 'iron').cube((0, 1.68 + i * 0.095, 4.12 - i * 0.02), (0.44, 0.022, 0.03))
+    for sx in (1, -1):
+        t.lamp((0.74 * sx, 1.9, 4.1), V(0.06 * sx, 0, 1), 0.19, 'glow')
+        t.light('indicators', O, 'base', False).cube((1.24 * sx, 1.98, 3.86), (0.09, 0.07, 0.1), about(Y, 42 * sx))
+    # a bull bar one can climb, with a winch behind it
+    b = t.metal('bull bars', K)
+    for sx in (1, -1):
+        b.pipe([(0.62 * sx, 1.22, 3.95), (0.66 * sx, 1.24, 4.42), (0.64 * sx, 1.75, 4.52), (0.6 * sx, 2.3, 4.42), (0.56 * sx, 2.56, 4.05)], 0.05, 8, curve=False)
+        b.pipe([(0.64 * sx, 1.5, 4.47), (1.2 * sx, 1.5, 4.25), (1.44 * sx, 1.5, 3.75)], 0.045, 8, curve=False)
+        b.bar((1.2 * sx, 1.5, 4.25), (1.2 * sx, 1.9, 4.18), 0.035, 0.004, 7)
+    for y, z in ((1.24, 4.42), (1.75, 4.52), (2.3, 4.42)):
+        b.bar((-0.65, y, z), (0.65, y, z), 0.045, 0.005, 8)
+    w = t.spin('winch', (0, 1.38, 4.2), X, 1)
+    t.metal('winch', 'brass', w).bar((-0.3, 1.38, 4.2), (0.3, 1.38, 4.2), 0.12, 0.01, 12)
+    t.metal('skid plates', 'pale steel').slab([[3.3, 0.98], [3.95, 1.24], [3.93, 1.32], [3.3, 1.06]], -0.6, 0.6, 'x', 0.0)
+    t.chair((0.56, 2.0, 2.02), 0.76, 'base', 'rust')
+    t.chair((-0.56, 2.0, 2.02), 0.76, 'base', 'rust')
+    ax = unit(V(0, 0.72, -0.7))
+    sw = t.spin('steering wheel', (0.56, 2.68, 2.72), ax, 1)
+    t.metal('steering wheel', K, sw).hoop((0.56, 2.68, 2.72), ax, 0.23, 0.022, 20, 8).bar((0.35, 2.68, 2.72), (0.77, 2.68, 2.72), 0.016, 0.002, 6)
+    for sd, n in ((1, 'left'), (-1, 'right')):
+        d = t.hinge('cab door ' + n, (1.42 * sd, 1.9, 2.86), Y, -72 if sd > 0 else 0, 0 if sd > 0 else 72, lid=True)
+        p = shut([(1.62, 1.86), (2.8, 1.98), (2.78, 2.4), (1.62, 2.42)])
+        t.put(cast(p, 0.035, ((0, 0.4), (0.03, 1))), (side()[0] @ np.eye(3), V(1.415 * sd, 0, 0)), D, d, 'cab doors')
+        t.grab((1.45 * sd, 2.3, 1.7), (1.45 * sd, 2.3, 1.94), (0.06 * sd, 0, 0), 0.016, d, K)
+        t.metal('mirrors', K).pipe([(1.36 * sd, 2.56, 3.0), (1.74 * sd, 2.62, 3.2), (1.74 * sd, 3.2, 3.15)], 0.022, 6, curve=False)
+        t.metal('mirrors', K).block((1.75 * sd, 2.94, 3.13), (0.12, 0.22, 0.045), 0.03)
+    # ------------------------------------------------------------ the camper: slab sides, broken shoulders, a loft over the cab
+    fl = 1.72
+    prof = shut([(-3.0, 1.98), (-2.75, 1.62), (1.02, 1.62), (1.06, 3.36), (2.75, 3.42), (3.3, 3.62), (3.34, 3.86), (2.35, 4.34), (-2.75, 4.42), (-3.3, 3.55), (-3.3, 2.55)])
+    sec = [(0, 1.5), (1.2, 1.5), (1.44, 1.86), (1.5, 3.3), (1.5, 3.42), (1.08, 4.5), (0, 4.5)]
+    nosec = place(prism(shut(mirrored([(0, 3.4), (0.92, 3.4), (1.55, 2.55), (1.55, -3.4), (0, -3.4)])), 0, 6), plan())
+    solid = boxy(prof, sec) ^ nosec
+    w_ = 0.07
+    prof_in = prof.buffer(-w_, join_style='mitre')
+    hollow = boxy(prof_in, [(0, 1.5 + w_), (1.2 - w_ * 0.6, 1.5 + w_), (1.44 - w_, 1.86), (1.5 - w_, 3.3), (1.5 - w_, 3.42), (1.08 - w_, 4.5 - w_), (0, 4.5 - w_)]) ^ place(prism(shut(mirrored([(0, 3.33), (0.88, 3.33), (1.5, 2.5), (1.5, -3.4), (0, -3.4)])), 0, 6), plan())
+    walls = solid - hollow
+    tilt = math.degrees(math.atan2(0.06, 1.44))
+    wall = lambda sx, z, y: (about(Y, 90 * sx) @ about(X, -tilt), V((1.44 + (y - 1.86) / 1.44 * 0.06) * sx, y, z))
+    slope = math.degrees(math.atan2(0.42, 1.08))
+    shoulder = lambda sx, z, k: (about(Y, 90 * sx) @ about(X, -slope), V((1.5 - 0.42 * k) * sx, 3.42 + 1.08 * k, z))
+    long_ = shut([(-0.62, -0.3), (0.72, -0.3), (0.52, 0.32), (-0.62, 0.32)])
+    small = shut([(-0.4, -0.26), (0.4, -0.26), (0.4, 0.26), (-0.28, 0.26)])
+    doorp = shut([(-0.44, -0.98), (0.44, -0.98), (0.44, 0.62), (0.3, 0.78), (-0.44, 0.78)])
+    sky = shut([(-0.7, -0.24), (0.7, -0.24), (0.58, 0.24), (-0.58, 0.24)])
+    spots = [(long_, wall(1, -0.55, 2.9)), (small, wall(1, -2.35, 2.9)), (small, wall(-1, -2.35, 2.9)), (sky, shoulder(1, 1.35, 0.4)), (sky, shoulder(-1, 1.35, 0.4))]
+    fd = wall(-1, 0.42, 2.72)
+    pop = shut([(-0.82, -2.3), (0.82, -2.3), (0.82, 0.95), (-0.82, 0.95)])
+    walls = walls - union([place(prism(p, -0.5, 0.5), f) for p, f in spots] + [place(prism(doorp, -0.5, 0.5), fd), place(prism(pop.buffer(-0.03), 4.0, 5), plan())])
+    # the coat: green, a cream belt that climbs towards the cab, an orange line under it
+    belt = prism(shut([(-4, 2.42), (-0.2, 2.42), (0.55, 3.14), (4, 3.14), (4, 3.4), (0.42, 3.4), (-0.32, 2.7), (-4, 2.7)]), -3, 3)
+    line_ = prism(shut([(-4, 2.33), (-0.16, 2.33), (0.6, 3.05), (4, 3.05), (4, 3.14), (0.55, 3.14), (-0.2, 2.42), (-4, 2.42)]), -3, 3)
+    belt, line_ = place(belt, side()), place(line_, side())
+    outside = solid - boxy(prof.buffer(-0.02, join_style='mitre'), [(0, 1.52), (1.19, 1.52), (1.42, 1.86), (1.48, 3.3), (1.48, 3.42), (1.06, 4.48), (0, 4.48)])
+    t.put((walls ^ belt), front(), L, name='belt', crease=20)
+    t.put((walls ^ line_), front(), O, name='line', crease=20)
+    rest = walls - belt - line_
+    for zc in (-1.62, 0.98):  # sheets meet here
+        rest = rest - (place(prism(rect(-3, 0, 3, 6), zc - 0.012, zc + 0.012), front()) ^ outside)
+    t.put(rest, front(), G, name='camper', crease=20)
+    for p, f in spots:
+        pane_in(t, p, f, bars=1 if p is long_ else 0)
+    M, a = fd
+    d = t.hinge('house door', M @ V(-0.44, 0, 0) + a, Y, 0, 115, lid=True)
+    lite = shut([(-0.24, 0.1), (0.24, 0.1), (0.24, 0.48), (0.14, 0.58), (-0.24, 0.58)])
+    t.put(prism(doorp.buffer(-0.015, join_style='mitre').difference(lite), -0.05, 0.03), fd, O, d, 'house doors', crease=20)
+    pane_in(t, lite, (M, a + M @ V(0, 0, 0.02)), d, 'cream', 0.035)
+    t.metal('handles', 'pale steel', d, True).bar(M @ V(0.33, -0.25, 0.08) + a, M @ V(0.33, 0.0, 0.08) + a, 0.02, 0.004, 6)
+    st = t.slide('steps', (-1.2, 1.4, 0.42), -X, 0, 0.62)
+    for i in range(3):
+        t.metal('house steps', 'iron', st).cube((-0.86 - i * 0.24 + 0.1, 1.5 - i * 0.36, 0.42), (0.14, 0.025, 0.4))
+    for z in (0.04, 0.8):
+        t.metal('house steps', 'iron', st).bar((-0.72, 1.52, z), (-1.3, 0.72, z), 0.03, 0.004, 6)
+    # ------------------------------------------------------------ the roof that lifts: hinged at the back, canvas at the sides
+    hp = V(0, 4.44, -2.28)
+    pt = t.hinge('pop-top', hp, X, -17, 0, lid=True)
+    t.put(cast(pop.buffer(0.08, join_style='mitre'), 0.1, ((0, 0.35), (0.1, 1)), low=0.02), plan((0, 4.45, 0)), L, pt, 'pop-tops', crease=20)
+    t.put(cast(shut([(-0.62, -1.9), (0.62, -1.9), (0.62, -0.35), (-0.62, -0.35)]), 0.03), plan((0, 4.57, 0)), 'cobalt', pt, 'solar panels', 'metal')
+    for x in (-0.31, 0, 0.31):
+        t.metal('panel lines', 'pale steel', pt, True).cube((x, 4.602, -1.12), (0.008, 0.002, 0.77))
+    for i in range(4):
+        t.metal('panel lines', 'pale steel', pt, True).cube((0, 4.602, -1.9 + i * 0.5), (0.62, 0.002, 0.008))
+    for sx in (1, -1):
+        t.put(cast(shut([(-2.25, 4.42), (0.92, 4.42), (0.9, 3.5), (-0.9, 4.02)]), 0.014), side((0.78 * sx, 0, 0)), 'dark cream', pt, 'canvas', 'cloth')
+        t.put(cast(shut([(-0.35, 4.3), (0.6, 4.3), (0.6, 3.86), (0.2, 3.94), (-0.35, 4.08)]), 0.018), side((0.78 * sx, 0, 0)), 'slate blue', pt, 'canvas windows', 'cloth')
+    t.put(cast(shut([(-0.78, 4.42), (0.78, 4.42), (0.78, 3.5), (-0.78, 3.5)]), 0.014), front((0, 0, 0.9)), 'dark cream', pt, 'canvas', 'cloth')
+    # the loft: lamps under its brow, a rack on top of it
+    for x in (-0.72, -0.27, 0.27, 0.72):
+        t.lamp((x, 3.72 - 0.0, 3.36 - max(0, abs(x) - 0.5) * 0.2), V(x * 0.15, -0.1, 1), 0.15 if abs(x) < 0.5 else 0.12, 'glow')
+    rk = t.metal('racks', K)
+    for sx in (1, -1):
+        rk.pipe([(1.0 * sx, 4.38, 1.1), (1.02 * sx, 4.62, 1.1), (0.94 * sx, 4.62, 2.5), (0.92 * sx, 4.28, 2.5)], 0.028, 7, curve=False)
+        rk.bar((0.98 * sx, 4.36, 1.8), (0.98 * sx, 4.62, 1.8), 0.022, 0.003, 6)
+    rk.bar((-0.94, 4.62, 2.5), (0.94, 4.62, 2.5), 0.028, 0.004, 7)
+    q = t.paint('crates', 'timber')
+    q.block((-0.5, 4.6, 1.6), (0.36, 0.2, 0.42), 0.03, turn(0, 5, 0)).block((0.36, 4.56, 1.42), (0.3, 0.16, 0.28), 0.03, turn(0, -9, 0))
+    for z in (1.38, 1.82):
+        t.metal('straps', K, fine=True).cube((-0.5, 4.605, z), (0.37, 0.205, 0.025), turn(0, 5, 0))
+    t.tray('bed rolls', 'cloth', 'rust').bar((-0.55, 4.52, 2.2), (0.6, 4.5, 2.26), 0.17, 0.04, 14)
+    for i, k in enumerate(('hull red', 'mustard')):
+        t.paint('jerrycans', k).block((0.52 + i * 0.24, 4.62, 1.88), (0.1, 0.22, 0.14), 0.035)
+    # snorkel, whip, ladder and spare wheel
+    t.metal('snorkels', K).pipe([(1.34, 2.2, 1.14), (1.52, 2.5, 1.12), (1.56, 3.4, 1.12), (1.42, 4.3, 1.1), (1.42, 4.62, 1.2)], 0.075, 10)
+    t.metal('snorkel caps', O).bar((1.42, 4.6, 1.14), (1.42, 4.66, 1.42), 0.1, 0.02, 12)
+    t.metal('whips', 'iron', fine=True).pipe([(-1.3, 2.5, 3.1), (-1.36, 4.4, 2.9), (-1.5, 6.1, 2.2)], 0.014, 5)
+    back = V(-0.55, 2.9, -3.42)
+    t.tray('spare wheel', 'rubber', K).lathe([[0.36, -0.14], [0.72, -0.2], [0.8, -0.12], [0.8, 0.12], [0.72, 0.2], [0.36, 0.14]], back, Z, 24, hint=Y)
+    t.paint('spare rims', L).lathe([[0, 0.02], [0.32, 0.05], [0.38, 0.1], [0.38, -0.1], [0, -0.1]], back, -Z, 18, hint=Y)
+    t.ladder((0.75, 1.95, -3.38), (0.75, 4.3, -3.02), (0, 0, -1), 0.46, 'base', K, 0.34)
+    for sx in (1, -1):
+        t.light('tail lamps', 'signal', 'base', False).cube((1.24 * sx, 2.28, -3.18), (0.07, 0.2, 0.03), turn(-15, 0, 0))
+    # an awning along the right, over the door
+    aw = t.hinge('awning', (-1.53, 3.42, -0.25), Z, -84, 0)
+    t.tray('awnings', 'cloth', O, aw).cube((-1.57, 2.98, -1.62), (0.014, 0.42, 0.62), turn(0, 0, -2))
+    for i in range(3):
+        t.tray('awnings', 'cloth', L, aw).cube((-1.57, 2.98, -2.02 + i * 0.4), (0.018, 0.425, 0.1), turn(0, 0, -2))
+    # ------------------------------------------------------------ inside: bunk, bench, table, stove
+    t.metal('house floor', 'timber').cube((0, fl, -0.9), (1.3, 0.02, 1.95))
+    t.metal('bunk', 'timber').cube((0, fl + 0.42, -2.5), (1.32, 0.05, 0.5)).cube((0, fl + 0.22, -2.02), (1.32, 0.2, 0.03))
+    t.tray('mattress', 'cloth', 'cream').block((0, fl + 0.55, -2.5), (1.26, 0.09, 0.47), 0.06)
+    t.tray('blanket', 'cloth', 'rust').block((0.25, fl + 0.6, -2.5), (0.9, 0.08, 0.49), 0.05)
+    t.tray('pillow', 'cloth', 'white').block((-0.98, fl + 0.7, -2.5), (0.17, 0.07, 0.3), 0.06)
+    t.metal('table', 'timber').cube((0.98, fl + 0.62, -0.5), (0.38, 0.03, 0.42)).cube((1.0, fl + 0.3, -0.5), (0.05, 0.3, 0.05))
+    t.tray('benches', 'cloth', 'bottle').block((1.05, fl + 0.36, -1.32), (0.32, 0.08, 0.3), 0.05).block((1.05, fl + 0.36, 0.32), (0.32, 0.08, 0.3), 0.05)
+    t.metal('bench boxes', 'timber').cube((1.05, fl + 0.15, -1.32), (0.3, 0.14, 0.28)).cube((1.05, fl + 0.15, 0.32), (0.3, 0.14, 0.28))
+    t.metal('mugs', 'brass').bar((0.9, fl + 0.65, -0.35), (0.9, fl + 0.78, -0.35), 0.05, 0.006, 10).bar((1.02, fl + 0.65, -0.68), (1.02, fl + 0.78, -0.68), 0.05, 0.006, 10)
+    t.metal('kitchen', 'timber').cube((-1.0, fl + 0.4, -1.1), (0.36, 0.4, 0.62))
+    t.metal('stove', K).cube((-0.98, fl + 0.82, -0.85), (0.3, 0.03, 0.26)).bar((-1.08, fl + 0.85, -0.85), (-1.08, fl + 0.88, -0.85), 0.1, 0.01, 12)
+    t.metal('kettles', 'copper').lathe([[0, 0], [0.12, 0], [0.13, 0.1], [0.06, 0.18], [0, 0.2]], (-1.05, fl + 0.88, -0.85), Y, 12)
+    t.metal('shelf', 'timber').cube((-1.24, fl + 1.4, -1.35), (0.13, 0.02, 0.5))
+    for i, k in enumerate(('rust', 'cobalt', 'brass', 'mint')):
+        t.paint('jars', k).bar((-1.22, fl + 1.42, -1.72 + i * 0.25), (-1.22, fl + 1.6, -1.72 + i * 0.25), 0.07, 0.01, 10)
+    t.tray('loft bed', 'cloth', 'cream').block((0, 3.62, 2.0), (1.0, 0.08, 0.85), 0.06)
+    t.light('room lamp', 'glow', 'base', False).ball((0.9, 4.0, -0.6), 0.09, 12, 8)
+    # ------------------------------------------------------------ pivot one: the hitch. Pivot two: the turntable of the trailer
+    h1, h2 = V(0, 1.12, -3.35), V(0, 1.12, -5.25)
+    t.metal('hitches', 'iron').block((0, 1.2, -3.12), (0.24, 0.16, 0.24), 0.04).bar((0, 0.98, -3.35), (0, 1.36, -3.35), 0.08, 0.01, 12)
+    b1 = t.hinge('hitch', h1, Y, -75, 75)
+    t.metal('hitch eyes', K, b1).hoop(h1, Y, 0.16, 0.06, 18, 8)
+    for sx in (1, -1):
+        t.metal('drawbars', 'dark iron', b1).bar(h1 + V(0.05 * sx, 0, -0.16), h2 + V(0.42 * sx, 0, 0.1), 0.075, 0.01, 8)
+    t.metal('drawbars', 'iron', b1).bar(h2 + V(-0.5, 0, 0.1), h2 + V(0.5, 0, 0.1), 0.075, 0.01, 8).lathe([[0, -0.1], [0.4, -0.1], [0.46, -0.04], [0.46, 0.06], [0.4, 0.1], [0, 0.1]], h2, Y, 22)
+    t.hose([h1 + V(0.2, 0.4, 0.3), h1 + V(0.3, 0.25, -0.3), h1 + V(0.2, 0.3, -1.0), h2 + V(0.16, 0.32, 0.4)], 0.035, b1, 'hull red')
+    t.paint('drawbar boxes', D, b1).block(h1 + V(0, 0.22, -1.1), (0.24, 0.16, 0.26), 0.04)
+    tr = t.hinge('trailer', h2, Y, -80, 80, b1)
+    tz = -6.55
+    t.metal('trailer rails', K, tr).slab([[-7.9, 1.22], [-4.95, 1.22], [-4.95, 1.42], [-7.9, 1.42]], 0.36, 0.52, 'x', 0.02, both=True)
+    t.metal('turntables', 'iron', tr).lathe([[0, 0.1], [0.44, 0.1], [0.44, 0.2], [0, 0.2]], h2, Y, 22)
+    running_gear(t, 'trailer', tz - 0.05, r, 0.58, 1.2, tr, pivot=0.8, body=1.98)
+    arch(t, tz - 0.05, r, 1.2, 0.64, tr)
+    prof2 = shut([(-8.2, 2.0), (-7.95, 1.62), (-5.0, 1.62), (-4.78, 1.95), (-4.78, 3.0), (-5.2, 3.72), (-7.75, 3.72), (-8.32, 2.95)])
+    sec2 = [(0, 1.5), (1.2, 1.5), (1.44, 1.86), (1.48, 2.85), (1.1, 3.72), (0, 3.72)]
+    s2 = boxy(prof2, sec2)
+    in2 = boxy(prof2.buffer(-0.07, join_style='mitre'), [(0, 1.5), (1.14, 1.57), (1.37, 1.86), (1.41, 2.85), (1.04, 3.64), (0, 3.64)])
+    w2 = s2 - in2
+    # the right side opens: the lower half folds down as a counter, the upper half up as a roof
+    gap = place(prism(rect(-7.75, 1.98, -5.3, 3.3), -3, 0), side())
+    lid_ = place(prism(rect(-7.75, 2.72, -5.3, 3.3), -3, 0), side())
+    cnt = place(prism(rect(-7.75, 1.98, -5.3, 2.7), -3, 0), side())
+    belt2 = place(prism(shut([(-9, 2.42), (-4, 2.42), (-4, 2.7), (-9, 2.7)]), -3, 3), side())
+    lin2 = place(prism(shut([(-9, 2.33), (-4, 2.33), (-4, 2.42), (-9, 2.42)]), -3, 3), side())
+    up_ = t.hinge('forge roof', (-1.32, 3.32, tz), Z, -88, 0, tr, lid=True)
+    dn_ = t.hinge('counter', (-1.45, 1.96, tz), Z, 0, 92, tr, lid=True)
+    for piece, bone in (((w2 - gap), tr), ((w2 ^ lid_), up_), ((w2 ^ cnt), dn_)):
+        t.put(piece ^ belt2, front(), L, bone, 'trailer belts', crease=20) if (piece ^ belt2).num_tri() else None
+        t.put(piece ^ lin2, front(), O, bone, 'trailer lines', crease=20) if (piece ^ lin2).num_tri() else None
+        t.put(piece - belt2 - lin2, front(), G, bone, 'trailers', crease=20)
+    for sx in (1, -1):
+        for z in (-7.75, -5.3):
+            t.metal('trailer ribs', K, tr).cube((1.5 * sx, 2.4, z + (0.05 if z < -6 else -0.05) * 0), (0.02, 0.5, 0.035))
+    # the forge: a hearth with a hood, an anvil on a slide, tools on the wall
+    t.metal('forge floor', 'timber', tr).cube((0, 1.7, tz), (1.3, 0.02, 1.5))
+    s = t.metal('hearths', K, tr)
+    s.slab([[-7.7, 1.7], [-6.75, 1.7], [-6.75, 2.35], [-7.7, 2.35]], 0.1, 1.2, 'x', 0.05)
+    t.light('coals', 'ember', tr, False).cube((0.6, 2.36, -7.22), (0.42, 0.05, 0.34))
+    t.metal('hoods', 'copper', tr).lathe([[0.62, 2.95], [0.6, 3.0], [0.16, 3.5], [0.16, 4.35], [0, 4.35]], (0.62, 0, -7.22), Y, 4 * 4)
+    t.metal('chimney hats', 'copper', tr).lathe([[0, 0.26], [0.28, 0.1], [0.26, 0.07], [0, 0.12]], (0.62, 4.36, -7.22), Y, 12)
+    an = curve([(-0.5, 0.42), (-0.3, 0.52, 1), (0.34, 0.52, 1), (0.36, 0.4, 1), (0.12, 0.3), (0.1, 0.14), (0.24, 0.0, 1), (-0.24, 0.0, 1), (-0.1, 0.14), (-0.12, 0.32)])
+    t.put(cast(an, 0.11, ((0, 0.8), (0.03, 1))), side((-0.35, 1.98, -6.0)), 'iron', tr, 'anvils', 'metal')
+    t.metal('anvil blocks', 'timber', tr).bar((-0.35, 1.7, -6.02), (-0.35, 1.98, -6.02), 0.26, 0.02, 14)
+    for i, z in enumerate((-6.4, -6.12, -5.84, -5.56)):
+        t.metal('hung tools', 'timber', tr, True).bar((1.3, 2.35, z), (1.28, 2.95, z), 0.022, 0.003, 6)
+        t.metal('hung tools', 'iron', tr, True).block((1.28, 2.98, z), (0.05, 0.06, 0.1 if i % 2 else 0.07), 0.01)
+    t.light('forge lamp', 'glow', tr, False).ball((-0.2, 3.5, -6.0), 0.09, 12, 8)
+    for z, s_ in ((-5.12, 'front'), (-8.0, 'back')):
+        for sx, n in ((1, 'left'), (-1, 'right')):
+            j = t.slide(f'jack {s_} {n}', (0.95 * sx, 1.3, z), -Y, 0, 0.78, tr)
+            t.metal('jack barrels', O, tr).bar((0.95 * sx, 0.95, z), (0.95 * sx, 1.62, z), 0.1, 0.02, 12)
+            t.metal('jacks', 'pale steel', j).bar((0.95 * sx, 0.85, z), (0.95 * sx, 1.5, z), 0.065, 0.004, 10)
+            t.metal('jack feet', K, j).lathe([[0, 0.78], [0.2, 0.78], [0.2, 0.83], [0.07, 0.92], [0, 0.92]], (0.95 * sx, 0, z), Y, 12)
+    for sx in (1, -1):
+        t.light('tail lamps', 'signal', tr, False).cube((1.2 * sx, 2.18, -8.2), (0.07, 0.16, 0.03), turn(-12, 0, 0))
+    t.number((0.0, 2.95, -8.33), 0.62, '7', turn(0, 180, 0) @ turn(8, 0, 0), bone=tr)
+    # ------------------------------------------------------------ a crane on the roof, curled up like a sleeping tail
+    base = V(-0.55, 3.8, -5.72)
+    y = t.spin('crane yaw', base, Y, 0, tr)
+    t.metal('crane post', K, y).lathe([[0.32, -0.12], [0.34, 0.04], [0.22, 0.12], [0.17, 0.4], [0, 0.4]], base, Y, 16)
+    p1, p2, p3, p4 = base + V(0, 0.42, 0), base + V(0, 1.3, -1.1), base + V(0, 1.5, 0.3), base + V(0, 0.75, 1.0)
+    a1 = t.hinge('crane arm', p1, X, -8, 62, y)
+    a2 = t.hinge('crane elbow', p2, X, -20, 95, a1)
+    a3 = t.hinge('crane wrist', p3, X, -40, 70, a2)
+    organs.arm(t, a1, p1, p2, V(0, 0.6, -0.8), 0.17, 0.16, [(0.1, 0.18), (0.45, 0.3), (0.9, 0.17)], [(0.1, 0.15), (0.5, 0.02), (0.9, 0.14)], (0.12, 0.14, 0.11), O, K, (0.12, 0.88), 0.05, (0.25, 0.75, 3), 0.035, name='crane')
+    organs.arm(t, a2, p2, p3, V(0, 1, -0.3), 0.15, 0.13, [(0.1, 0.16), (0.4, 0.25), (0.9, 0.13)], [(0.1, 0.13), (0.5, 0.0), (0.9, 0.11)], (0.11, 0.12, 0.09), O, K, (0.1, 0.88), 0.05, (0.25, 0.75, 3), 0.03, name='crane')
+    organs.arm(t, a3, p3, p4, V(0, 0.6, 0.8), 0.13, 0.1, [(0.1, 0.13), (0.45, 0.17), (0.9, 0.1)], [(0.1, 0.12), (0.5, 0.03), (0.9, 0.09)], (0.09, 0.1, 0.07), O, K, (0.1, 0.86), 0.04, name='crane')
+    t.hub(p2, X, 0.16, 0.16, a2, L, K, 5)
+    t.hub(p3, X, 0.13, 0.14, a3, L, K, 5)
+    t.piston(y, base + V(0, 0.2, -0.36), a1, (p1 + p2) / 2 + V(0, -0.1, -0.12), 0.055, near=p1)
+    t.hose([p1 + V(0.14, 0.2, -0.1), p1 + V(0.2, 0.75, -0.75), p2 + V(0.16, 0.28, 0.05), p2 + V(0.12, 0.32, 0.5)], 0.028, a1)
+    w = t.spin('hook turn', p4, unit(p4 - p3), 0, a3)
+    u = unit(p4 - p3)
+    t.metal('hook heads', K, w).bar(p4 - u * 0.02, p4 + u * 0.18, 0.1, 0.015, 10)
+    for i, a in enumerate((90, -90)):
+        o = unit(about(u, a) @ unit(np.cross(X, u)))
+        j = t.hinge(f'hook {i + 1}', p4 + u * 0.16 + o * 0.07, unit(np.cross(u, o)), -10, 45, w)
+        organs.pincer(t, j, p4 + u * 0.16 + o * 0.07, u + o * 0.4, o, 0.42, 0.06, 'iron', teeth=3)
+    t.seat('driver', (0.56, 2.02, 2.0))
+    t.seat('house', (-0.1, fl + 0.03, -0.9))
+    t.seat('forge', (-0.4, 1.73, -6.6), tr)
+    t.info['rooms'] = [[[-1.3, fl, -2.9], [1.3, 4.3, 1.0]]]
+    t.info['stance'] = {'hitch': 9, 'trailer': 13, 'front steer left': -14, 'front steer right': -14}
+    t.info['parked'] = {'hitch': 52, 'trailer': 40, 'pop-top': -15, 'house door': 100, 'steps': 0.55, 'forge roof': -80, 'counter': 88, 'awning': -78, 'jack front left': 0.72, 'jack front right': 0.72, 'jack back left': 0.72, 'jack back right': 0.72, 'crane arm': 18, 'crane elbow': 26}
+    return t
+
+
+ALL = [burrow]
