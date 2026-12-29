@@ -1,4 +1,4 @@
-// Hobnail: who needs what, and who brings it. No page code, so it also runs in Node (after places.js, land.js and wood.js).
+// Hobnail: who needs what, and who brings it. No page code, so it also runs in Node (after rope.js; making a chain also needs work.js).
 //
 //   const chain = Hobnail.makeChain(life, saved);   life.js makes one; saved: what chain.save() gave
 //   chain.step(dt)               stores fill and empty, lifters fly, works work
