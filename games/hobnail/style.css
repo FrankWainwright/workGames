@@ -40,6 +40,19 @@
 .hb-hint { position: absolute; left: 50%; bottom: 66px; max-width: 90%; transform: translateX(-50%); font-size: 1.25rem; font-weight: 700; text-align: center; opacity: 0; transition: opacity 0.25s; }
 .hb-hint.is-on { opacity: 1; }
 
+/* what to do next, the mark on the way there, and what the crane could do from here */
+.hb-goal { position: absolute; left: 22px; top: 18px; max-width: 34%; border-left: 4px solid var(--hb-hot); padding-left: 12px; }
+.hb-goal b { display: block; font: 400 clamp(22px, 3.3vh, 32px) / 1 var(--hb-big); }
+.hb-goal span { display: block; margin-top: 3px; font-size: 1.05rem; font-weight: 600; line-height: 1.2; }
+.hb-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.hb-pin i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; background: var(--hb-hot); clip-path: polygon(0 0, 100% 0, 50% 100%); filter: none; }
+.hb-pin span { position: absolute; left: 0; top: -32px; transform: translateX(-50%); font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hb-acts { position: absolute; left: 50%; bottom: 20px; width: max-content; max-width: 56%; transform: translateX(-50%); font-size: 1.2rem; font-weight: 700; line-height: 1.55; text-align: center; }
+.hb-acts p { margin: 0; }
+.hb-acts p.is-off { color: var(--hb-dim); }
+.hb-acts kbd { display: inline-block; min-width: 1.5em; margin-right: 9px; padding: 0 7px; background: var(--hb-hot); color: var(--hb-ink); font: inherit; line-height: 1.3; text-shadow: none; }
+.hb-acts:not(:empty) ~ .hb-hint { bottom: 118px; }
+
 /* ---------- panels ---------- */
 .hb .kit-overlay { display: flex; justify-content: flex-start; align-items: stretch; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .hb .kit-panel { display: flex; flex-direction: column; justify-content: flex-end; width: min(480px, 100%); max-width: none; max-height: none; margin: 0; padding: clamp(20px, 4vw, 48px); overflow: auto; border: 0; border-radius: 0; background: rgba(23, 26, 32, 0.9); color: var(--hb-bone); text-align: left; box-shadow: none; backdrop-filter: none; }
@@ -86,6 +99,15 @@
 .hb-stock > i > i { display: block; height: 100%; background: var(--hb-bone); }
 .hb-stock.is-low b { color: var(--hb-hot); }
 .hb-stock.is-low > i > i { background: var(--hb-hot); }
+
+.hb .kit-panel:has(.hb-both) { width: min(1040px, 100%); justify-content: flex-start; }
+.hb-both { width: 100%; text-align: left; }
+.hb-both h2 { margin: 30px 0 0; font: 400 2.6rem / 1 var(--hb-big); }
+.hb-both > p { margin: 4px 0 16px; color: var(--hb-dim); font-size: 1.1rem; }
+.hb-jobs .hb-row { background: none; }
+.hb-jobs .hb-row.is-on { background: rgba(255, 255, 255, 0.05); }
+.hb-jobs .hb-row.is-done { opacity: 0.62; }
+.hb-jobs .btn[disabled] { background: none; color: var(--hb-hot); opacity: 1; cursor: default; }
 
 /* ---------- the yard ---------- */
 .hb-yard { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; width: min(360px, 46%); padding: 20px; background: rgba(23, 26, 32, 0.94); color: var(--hb-bone); }

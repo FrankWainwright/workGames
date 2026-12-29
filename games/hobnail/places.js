@@ -86,9 +86,25 @@
       { id: 'bellows boards', town: 'bellows', good: 'boards', x: 246, z: -291, turn: 135, cap: 18, first: 7 },
       { id: 'bellows pigs', town: 'bellows', good: 'pigs', x: 264, z: -312, turn: 135, cap: 24, first: 10 },
     ],
+    /** Where a part for the Sleeper is built, from the middle of each town: a slip, with room for boards and iron in front of it and for a
+     *  truck beside that (its left side). turn in degrees; eats: what the town lacks for it. haul.js has the parts. In the order in which
+     *  they are offered: near ones first. */
+    slips: [
+      { town: 'rimside', part: 'bearing', x: 84, z: 40, turn: 30, eats: { boards: 1, pigs: 3 } },
+      { town: 'coldharbour', part: 'drum', x: 30, z: 142, turn: 30, eats: { pigs: 6 } },
+      { town: 'thaw', part: 'lens', x: -34, z: 70, turn: 180, eats: { boards: 1, pigs: 3 } },
+      { town: 'rootfast', part: 'ram', x: 124, z: -16, turn: 270, eats: { pigs: 6 } },
+      { town: 'ledge', part: 'rib', x: 22, z: -26, turn: 300, eats: { boards: 2 } },
+      { town: 'bellows', part: 'pump', x: 228, z: -268, turn: 330, eats: { boards: 1, pigs: 3 } },
+      { town: 'clinker', part: 'gyro', x: -120, z: -30, turn: 240, eats: { boards: 1, pigs: 5 } },
+    ],
+    /** Where the parts are handed over: on the landing at the Sleeper's left boot, in his own metres; yaw: how they lie there. */
+    landing: { at: [79, 3.22, 201.5], yaw: Math.PI / 2 },
     wood: { stages: [{ id: 'east', near: [-2957, 2362], flip: true }, { id: 'west', near: [-4405, 2415] }], boughs: [{ x: -4235, z: 2440, yaw: 0, drop: 30, heap: 'west 1' }, { x: -4125, z: 2440, yaw: 0, drop: 30, heap: 'west 2' }, { x: -2700, z: 2243, yaw: Math.PI, drop: 30, heap: 'east 1' }],
       heaps: [{ id: 'west 1', bough: 0, turn: 90, cap: 15, first: 5 }, { id: 'west 2', bough: 1, turn: 90, cap: 15, first: 4 }, { id: 'east 1', bough: 2, turn: 90, cap: 15, first: 5 }, { id: 'west', at: [-4327, 2396], turn: -3, cap: 21, first: 9 }, { id: 'topple', town: 'topple', at: [-2894.5, 2366], turn: 0, cap: 21, first: 12 }, { id: 'yard', town: 'rootfast', at: [-2276, 1802], turn: 52, cap: 21, first: 9 }] },
   };
   H.PLACES.town = (id) => H.PLACES.towns.find((t) => t.id === id);
   H.PLACES.oval = oval;
+  // what is brought to a slip lies in front of it, in heaps of its own that chain.js looks after like all the others
+  for (const s of H.PLACES.slips) { const a = (s.turn * Math.PI) / 180, c = Math.cos(a), k = Math.sin(a); for (const [good, z] of [['boards', -4.1], ['pigs', 4.1]]) if (s.eats[good]) H.PLACES.stores.push({ id: `${s.town} slip ${good}`, slip: true, town: s.town, good, x: s.x + 3.3 * c + z * k, z: s.z - 3.3 * k + z * c, turn: s.turn, cap: s.eats[good], first: 0, across: 1, along: good === 'pigs' ? 3 : 1 }); }
 })();

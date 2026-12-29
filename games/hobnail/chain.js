@@ -27,15 +27,15 @@
   };
   const count = (n, good) => `${n || 'no'} ${n === 1 ? GOODS[good].one : GOODS[good].many}`;
   /** Where things lie in a stack, in its own metres (long side along z), and how much ground it takes. */
-  function packOf(good, cap) {
-    const g = GOODS[good], P = []; for (let r = 0; P.length < cap && r < 9; r++) { const n = g.across - (g.peak ? r : 0), m = max(1, g.along - (g.peak && g.along > 1 ? r : 0)); if (n < 1) break; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) if (P.length < cap) P.push([(i - (n - 1) / 2) * g.w, r * g.h, (j - (m - 1) / 2) * g.l]); }
+  function packOf(good, cap, over) {
+    const g = { ...GOODS[good], ...over }, P = []; for (let r = 0; P.length < cap && r < 9; r++) { const n = g.across - (g.peak ? r : 0), m = max(1, g.along - (g.peak && g.along > 1 ? r : 0)); if (n < 1) break; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) if (P.length < cap) P.push([(i - (n - 1) / 2) * g.w, r * g.h, (j - (m - 1) / 2) * g.l]); }
     return { at: P, half: [(g.across * g.w) / 2, (g.along * g.l) / 2] };
   }
 
   /** A heap of one kind of thing. Every place in it is empty (0), full (1), full but somebody comes for it (2), or empty and promised (3). */
   class Store {
     constructor(o) {
-      Object.assign(this, o); const p = packOf(this.good, this.cap), c = cos(this.yaw), s = sin(this.yaw), L = H.Land; this.half = p.half; this.y ??= L.plain(this.x, this.z);
+      Object.assign(this, o); const p = packOf(this.good, this.cap, this.across ? { across: this.across, along: this.along } : null), c = cos(this.yaw), s = sin(this.yaw), L = H.Land; this.half = p.half; this.y ??= L.plain(this.x, this.z);
       this.slots = p.at.map(([x, y, z], i) => ({ x: this.x + x * c + z * s, y: this.y + y, z: this.z - x * s + z * c, yaw: this.yaw + (this.good === 'ore' ? i * 1.3 : (i * 0.618) % 1 < 0.5 && this.good !== 'log' ? PI : 0), is: 0 })); this.cap = this.slots.length;
       this.things = this.slots.map((p_, i) => ({ is: this.good, x: p_.x, y: p_.y, z: p_.z, yaw: p_.yaw, size: 0, dye: 0, gone: 0, going: 0, seed: i + 1 })); this.set(this.first || 0);
     }
@@ -103,11 +103,11 @@
     *work() {
       while (true) {
         const j = this.base.next(this); if (!j) { if (hypot(this.p[0] - this.home[0], this.p[2] - this.home[2]) > 0.5) { this.big = 1; yield* this.fly(() => this.home); } for (let t = 0; t < 1.2; t += this.dt) yield; continue; }
-        const hook = HOOK[j.good]; this.big = j.good === 'log' ? 2.3 : 1; yield* this.fly(() => { const p = j.a.at(); return [p[0], p[1] + hook, p[2]]; }); this.packs[j.good].size = 1; this.pack = j.good; this.packYaw = j.a.yaw - this.yaw; j.a.done(); for (let t = 0; t < 0.7; t += this.dt) yield;
-        yield* this.fly(() => { const p = j.b.at(); return [p[0], p[1] + hook, p[2]]; }); this.packs[j.good].size = 0; this.pack = null; j.b.done(); this.base.moved++; for (let t = 0; t < 0.5; t += this.dt) yield;
+        const hook = j.hook || HOOK[j.good]; this.big = j.big || (j.good === 'log' ? 2.3 : 1); yield* this.fly(() => { const p = j.a.at(); return [p[0], p[1] + hook, p[2]]; }); if (j.thing) { this.own = j.thing; this.ownYaw = j.a.yaw - this.yaw; this.ownHook = hook; } else { this.packs[j.good].size = 1; this.pack = j.good; } j.a.done(); for (let t = 0; t < 0.7; t += this.dt) yield;
+        yield* this.fly(() => { const p = j.b.at(); return [p[0], p[1] + hook, p[2]]; }); if (j.thing) this.own = null; else this.packs[j.good].size = 0; this.pack = null; j.b.done(); this.base.moved++; for (let t = 0; t < 0.5; t += this.dt) yield;
       }
     }
-    step(dt) { this.dt = dt; this.life.next(); const t = this.thing; t.x = this.p[0]; t.y = this.p[1]; t.z = this.p[2]; t.yaw = this.yaw; t.size += (this.big - t.size) * min(1, dt * 2); if (this.pack) { const g = this.packs[this.pack]; g.x = this.p[0]; g.y = this.p[1] - HOOK[this.pack]; g.z = this.p[2]; g.yaw = this.yaw + (this.pack === 'log' ? 0 : 0); } }
+    step(dt) { this.dt = dt; this.life.next(); const t = this.thing; t.x = this.p[0]; t.y = this.p[1]; t.z = this.p[2]; t.yaw = this.yaw; t.size += (this.big - t.size) * min(1, dt * 2); if (this.pack) { const g = this.packs[this.pack]; g.x = this.p[0]; g.y = this.p[1] - HOOK[this.pack]; g.z = this.p[2]; g.yaw = this.yaw; } if (this.own) { const g = this.own; g.x = this.p[0]; g.y = this.p[1] - this.ownHook; g.z = this.p[2]; g.yaw = this.yaw + this.ownYaw; } }
   }
 
   /** What happens in each town: [good, from, to]. A boat is written as 'boat'. The first that can be done is done first. */
@@ -123,6 +123,7 @@
     constructor(id, o, chain) { Object.assign(this, { id, moved: 0, turn: 0 }, o); this.chain = chain; this.goods = [...new Set(o.links.map((l) => l[0]))]; const s = Object.values(chain.stores).find((q) => q.town === id && q.good !== 'log'); this.yaw = s.yaw; const c = cos(s.yaw), k = sin(s.yaw), n = this.lifters, w = s.half[0] + 4.4; this.all = Array.from({ length: n }, (_, i) => { const row = floor(i / 3), a = w + row * 6.4, b = ((i % 3) - 1) * 6.6; return new Lifter(this, i, s.x + a * c + b * k, s.z - a * k + b * c); }); }
     /** The next thing to do, or null. Boats go first, because they wait. */
     next() {
+      const one = this.chain.haul && this.chain.haul.fetch(this.id); if (one) return one; // a part for the Sleeper goes before everything else
       const N = this.chain.nodes, boats = this.chain.boats.filter((b) => b.town === this.id), put = (g, a, b) => (a && b && a.has(g) > 0 && b.takes(g) > 0 ? { good: g, a: a.from(g), b: b.to(g) } : null);
       for (const [g, a, b] of this.links) if (a === 'boat' || b === 'boat') for (const q of boats) { const j = put(g, a === 'boat' ? q : N[a], b === 'boat' ? q : N[b]); if (j) return j; }
       const R = this.links.filter((l) => l[1] !== 'boat' && l[2] !== 'boat'); for (let i = 0; i < R.length; i++) { const [g, a, b] = R[(i + this.turn) % R.length], j = put(g, N[a], N[b]); if (j) { this.turn = (this.turn + i + 1) % R.length; return j; } } return null;
@@ -159,7 +160,7 @@
     chain.tells = (a) => {
       if (a.hold) { const L = a.hold.loads.filter(([g]) => a.hold.n[g] > 0).map(([g, , to]) => `${count(a.hold.n[g], g)} for ${name(to)}`); return L.length ? `It carries ${L.join(' and ')}` : 'Its hold is empty'; }
       if (a.id === 'hauler') return a.rig.get('load') > 0.5 ? 'It carries ore to Rimside' : 'It goes back to the Cut for ore'; if (a.has !== undefined) return a.has ? `It carries ${count(a.has, 'log')}${a.bound ? ` to ${a.bound}` : ''}` : a.empty || 'It has no logs on it';
-      if (a.id === 'graveyard') return N.digger.on ? 'It digs at full speed' : 'It digs at half speed: it needs boards and iron'; if (a.id === 'sleeper') return `${(chain.built * 100).toFixed(1)}% built`; if (a === saw) return N.saw.on ? 'It is sawing a log' : 'It waits for logs'; if (a === melt) return N.foundry.on ? 'It is melting ore' : 'It waits for ore'; return '';
+      if (a.id === 'graveyard') return N.digger.on ? 'It digs at full speed' : 'It digs at half speed: it needs boards and iron'; const h = chain.haul; if (a.id === 'sleeper') return h && h.awake ? 'He is awake' : `${(chain.built * 100).toFixed(1)}% built${h ? `, and ${h.fitted} of his 7 parts are in` : ''}`; if (h && a.id === 'slip') return h.asks(a.order); if (h && a.id === 'dray') return h.does || (h.bed.length ? `It carries ${[...new Set(h.bed.map((q) => q.is))].map((is) => h.words(h.on(is), is)).join(' and ')}` : 'Its bed is empty'); if (a === saw) return N.saw.on ? 'It is sawing a log' : 'It waits for logs'; if (a === melt) return N.foundry.on ? 'It is melting ore' : 'It waits for ore'; return '';
     };
     /** [place, [[what, how many, how many fit]], a sentence] in the order in which things go. */
     chain.report = () => { const row = (id, what) => [what || GOODS[S[id].good].many, S[id].n, S[id].cap], up = (s) => s[0].toUpperCase() + s.slice(1), ok = (w, a, b) => (w.on ? a : b); return [

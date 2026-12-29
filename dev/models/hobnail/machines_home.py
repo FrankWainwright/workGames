@@ -288,6 +288,11 @@ def burrow():
     for sx in (1, -1):
         t.light('tail lamps', 'signal', tr, False).cube((1.2 * sx, 2.18, -8.2), (0.07, 0.16, 0.03), turn(-12, 0, 0))
     t.number((0.0, 2.95, -8.33), 0.62, '7', turn(0, 180, 0) @ turn(8, 0, 0), bone=tr)
+    # the hook for the Dray: a beam under the tail, a jaw and its pin (drive.js knows where: TOW)
+    t.metal('tow beams', 'dark iron', tr).cube((0, 1.2, -7.7), (0.12, 0.1, 0.5)).cube((0, 1.36, -7.6), (0.7, 0.07, 0.09))
+    for q in (0.13, -0.13):
+        t.metal('tow jaws', 'iron', tr).block((0, 1.12 + q, -8.32), (0.17, 0.035, 0.22), 0.02)
+    t.metal('tow pins', 'signal', tr).bar((0, 0.92, -8.42), (0, 1.42, -8.42), 0.05, 0.01, 8)
     # ------------------------------------------------------------ a crane on the roof, curled up like a sleeping tail
     base = V(-0.55, 3.8, -5.72)
     y = t.spin('crane yaw', base, Y, 0, tr)

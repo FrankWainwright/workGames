@@ -202,9 +202,16 @@
     plumbline(a, t) { a.roll = wave(t, 19, -0.03, 0.03); a.pitch = wave(t, 23, -0.025, 0.025); a.place(); set(a.rig, { radar: t * 0.1, hose: wave(t, 80, 6, 34), 'thruster 1': wave(t, 11, -20, 20), 'thruster 2': wave(t, 13, -20, 20), 'thruster 3': wave(t, 12, -20, 20) }); },
     millstone() {},
     gannet(a, t) { a.rig.set('crane', 40 + (a.wait > 0 ? wave(t, 21, 0, 95) : 0)); a.rig.set('crane jib', wave(t, 17, -4, 22)); },
-    sleeper(a, t) { const b = a.model.breath; set(a.rig, { [b.joint]: wave(t, b.time, -b.deg * 0.4, b.deg), 'yard crane': 60 + wave(t, 130, -40, 60), 'yard crane jib': wave(t, 61, -6, 24), 'yard crane hook': wave(t, 83, -10, 10), 'head crane': 200 + wave(t, 97, -50, 50), 'quay crane': 150 + wave(t, 71, -80, 40), 'quay crane jib': wave(t, 43, -4, 26) }); },
+    sleeper(a, t) { // what has been brought to him closes him, and once all seven parts are in he wakes: lids, head, hand
+      const b = a.model.breath, h = a.life && a.life.haul, w = h ? h.awake : 0, k = w * w * (3 - 2 * w), F = (id) => (h && h.fit[id]) || 0, glow = 0.72 + 0.28 * sin(t * 1.1); for (const id of ['bearing', 'drum', 'ram', 'rib', 'pump', 'gyro']) a.rig.set(`fit ${id}`, F(id));
+      set(a.rig, { heart: F('pump') >= 1 ? glow : 0, eye: F('lens') > 0.5 ? 1 : 0, lids: 1 - max(F('lens') > 0.5 ? (F('lens') - 0.5) * 0.7 : 0, k), turn: k * wave(t, 47, -11, 11), elbow: k * (15 + wave(t, 23, -5, 6)) });
+      set(a.rig, { [b.joint]: wave(t, b.time, -b.deg * 0.4, b.deg) - k * 7.5, 'yard crane': 60 + wave(t, 130, -40, 60), 'yard crane jib': wave(t, 61, -6, 24), 'yard crane hook': wave(t, 83, -10, 10), 'head crane': 200 + wave(t, 97, -50, 50), 'quay crane': 150 + wave(t, 71, -80, 40), 'quay crane jib': wave(t, 43, -4, 26) }); },
     depot(a, t) { set(a.rig, { gantry: shuttle(t, 64, -8, 22, 0.1), trolley: shuttle(t, 43, -6, 9, 0.12), hook: wave(t, 32, -3.2, 3.2) }); },
     pier(a, t) { set(a.rig, { crane: wave(t, 58, -20, 120), 'crane jib': wave(t, 37, -4, 24), 'crane hook': wave(t, 29, -4, 5) }); },
+    slip(a, t, dt) { // the bridge runs along the part while it is being made, and waits at the ends
+      const o = a.order || { state: 0, t: 0 }, to = o.state === 1 ? -3.4 + (6.8 * o.t) / 45 : o.state === 2 || o.state === 3 ? 4.3 : -4.3, was = a.bridge ?? to; a.bridge = was + clamp(to - was, -dt * 1.4, dt * 1.4); const on = o.state === 1 ? 1 : 0; a.on = (a.on || 0) + clamp(on - (a.on || 0), -dt, dt); a.made = (a.made || 0) + dt * a.on;
+      set(a.rig, { bridge: a.bridge, head: wave(a.made, 2.6, -0.95, 0.95) * a.on, nozzle: wave(a.made, 1.7, -0.25, 0.2) * a.on - 0.5 * (1 - a.on), 'fan turn': (t * (0.3 + a.on)) % 1 });
+    },
     logs(a, t, dt) { const w = a.town === 'rootfast' && a.life && a.life.chain ? a.life.chain.nodes.saw : null, on = !w || w.on ? 1 : 0; a.on = (a.on ?? on) + clamp(on - (a.on ?? on), -dt * 0.4, dt * 0.4); a.sawn = (a.sawn || 0) + dt * a.on; set(a.rig, { saw: wave(a.sawn, 90, -14, 32), blade: 1.8 + (wave(a.sawn, 45, 1.8, -5.5) - 1.8) * a.on, 'blade turn': (a.sawn * 1.3) % 1 }); }, // it stands still when there is nothing to saw
     mudlark(a, t) { set(a.rig, { slew: wave(t, 23, 0, 0.09), boom: wave(t, 11, -8, 24), stick: wave(t, 13, -20, 20), beak: wave(t, 7, -20, 30) }); },
     skillet(a, t) { const o = a.o || 0; set(a.rig, { 'pan tilt': wave(t, 7, -12, 14, o), 'pan roll': wave(t, 9, -9, 9, o), neck: wave(t, 5, -30, 30, o), eye: wave(t, 3.7, -34, 34, o), proboscis: max(0, sin(t * 0.7 + o * 9)) * 0.4, bit: t * 2 }); },
@@ -255,16 +262,18 @@
       ...[[M.x + 60, M.z + 250, 34, 22, 1], [M.x - 240, M.z - 60, 26, 40, -1], [M.x + 40, M.z - 262, 40, 20, 1], [420, 250, 60, 40, -1], [-1720, -640, 50, 40, 1], [2300, -4080, 60, 36, 1]].map(([x, z, a, b, w], i) => ({ is: 'mudlark', path: ring(x, z, a, b, w), u: i * 40, speed: 0.55, t: i * 1.7, gait: step4 })),
       ...[[...by('rimside', -76, 112), 22, 12, 1], [...by('rimside', 20, 138), 16, 8, -1], [...by('thaw', -62, 44), 20, 12, 1], [...by('rootfast', 92, -98), 20, 12, 1], [...by('bellows', 90, 292), 24, 16, -1], [...by('ledge', 104, 18), 14, 12, 1]].map(([x, z, a, b, w], i) => ({ is: 'skillet', path: ring(x, z, a, b, w), u: i * 14, speed: 0.42, o: (i * 0.37) % 1, t: i * 1.3, gait: step3 })),
       ...[[...by('rimside', -52, -112), 30, 14, -1], [...by('coldharbour', -62, 116), 24, 14, 1], [...by('clinker', -112, -112), 24, 14, 1], [M.x - 120, M.z + 235, 26, 18, 1], [...by('bellows', 238, -138), 20, 14, 1]].map(([x, z, a, b, w], i) => ({ is: 'fiddler', path: ring(x, z, a, b, w), u: i * 23, speed: 0.7, o: (i * 0.41) % 1, lie: [1.4, 1.5] })),
+      ...PL.slips.map((q, i) => { const t = PL.town(q.town), a = [t.x + q.x, t.z + q.z]; return { is: 'slip', town: q.town, at: a, y: H.Land.plain(...a), yaw: q.turn * RAD, still: true, t: i * 3.1 }; }),
+      { is: 'dray', at: PL.home.truck, yaw: PL.home.yaw, free: true }, // haul.js puts it behind the truck, or where it was left
       { is: 'burrow', at: PL.home.truck, yaw: PL.home.yaw, lie: [0.9, 2.2], parked: true },
     ];
   };
   H.makeLife = (models, who = WHO(), saved) => {
-    const all = [], life = { all, events: [], t: 0, step(dt) { life.t += dt; H.Land.time = life.t; life.events.length = 0; life.mind(); for (const a of all) a.step(dt, life.events); if (life.chain) life.chain.step(dt); return life.events; }, find: (id) => all.find((a) => a.id === id) };
+    const all = [], life = { all, events: [], t: 0, step(dt) { life.t += dt; H.Land.time = life.t; life.events.length = 0; life.mind(); for (const a of all) a.step(dt, life.events); if (life.chain) life.chain.step(dt); if (life.haul) life.haul.step(dt); return life.events; }, find: (id) => all.find((a) => a.id === id) };
     const legs = () => all.flatMap((a) => (a.tall > 150 && a.feet ? a.feet.map((f) => ({ x: f.x, z: f.z, r: (a.gait.foot || 5) + 12 })) : [])), MIND = { legs: () => life.legs, road: () => life.onRoad }; life.near = []; life.legs = []; const berths = new Map(); life.onRoad = []; life.mind = () => { life.legs = legs(); life.onRoad = [...all.filter((a) => a.minds && a.road).map((a) => ({ x: a.x, z: a.z, r: a.girth ? a.girth[0] : a.model.box[1][2] * 0.4, w: a.girth ? a.girth[1] : undefined, who: a })), ...life.near]; }; // near: { x, z, r } of the people on the roads, set by the game
     const n = {}; for (const w of who) { const M = models[w.is]; if (!M) continue; n[w.is] = (n[w.is] || 0) + 1; const a = new Actor(M, { do: DO[w.is] || H.WORK.DO[w.is], ...w, minds: w.minds && MIND[w.minds], berths: w.boat ? berths : null, stance: w.parked ? M.parked : w.stance }); a.rig.pose(); a.key = w.is + (n[w.is] > 1 ? ' ' + n[w.is] : ''); all.push(a); }
     // who works with whom
     for (const a of all) { a.life = life; if (a.gap) a.train = all.filter((o) => o.id === a.id && o.path === a.path); if (a.id === 'ropewalk') { for (const s of a.stops) s.of = all.find((o) => o.id === 'stage' && o.stage.id === s.at); } if (a.id === 'dawdle') a.tree = all.find((o) => o.id === 'bough' && o.x === a.bough.x && o.z === a.bough.z); if (a.id === 'hauler') a.has = a.u < Math.max(...a.stops.map((s) => (s.tip ? s.u : 0))) ? 1 : 0; }
-    if (who.length > 60) life.chain = H.makeChain(life, saved); // the whole world, and not a few machines for a test
+    if (who.length > 60) { life.chain = H.makeChain(life, saved); if (models.dray && models.slip) life.chain.haul = life.haul = H.makeHaul(life, saved && saved.haul); } // the whole world, and not a few machines for a test
     return life;
   };
   Object.assign(H, { loopOf, wayOf, ring, lane, hop, Actor, WHO });

@@ -4,6 +4,7 @@
 //   S.add(actor, rows, index);              rows and index as Hobnail.unpack() gives them; two of a kind share their tree
 //   S.near(p, r);                           once a step: which bones are within r metres of p, and where they are now
 //   S.ray(from, way, far)                   what is hit first: { t, at, n, who, bone, name } or null
+//   S.skip                                  an actor that near() leaves out, or a Set of them
 //   S.push(p, r)                            a ball at p: how it has to move to be clear of everything, or null
 //
 // Every bone has a tree of boxes round its triangles, in the place where the machine was built. A question is turned into that
@@ -97,7 +98,7 @@
       near(p, r) {
         here = []; const q = [0, 0, 0];
         for (const a of all) {
-          const c = a.actor; if (c === this.skip || hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z) > r + c.R * 1.8) continue;
+          const c = a.actor; if ((this.skip && (c === this.skip || (this.skip.has && this.skip.has(c)))) || hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z) > r + c.R * 1.8) continue;
           a.trees.forEach((t, i) => { if (!t.n) return; const m = mul(a.m[i], c.m, c.rig.bone[i]); point(m, t.mid, q); if (hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > r + t.R) return; back(m, a.inv[i]); here.push({ a, i, t, m, inv: a.inv[i], mid: [...q] }); });
         }
         return here;

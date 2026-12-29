@@ -37,7 +37,7 @@
         const pix = look.u.uPix.value || 0.0014; let shown = 0;
         for (const { g, list, tall } of lots) {
           const far = min(tall / (pix * 1.6), 1500) * most; let n = 0, close = 0;
-          for (const late of [false, true]) { for (const w of list) { if (!w.size) continue; const x = w.x - eye.x, z = w.z - eye.z, d = hypot(x, z); if (d > far || d > H.SPLIT !== late || (d > 40 && x * way.x + z * way.z < -30)) continue; g.put(n++, w.x, w.y, w.z, w.yaw, w.size, w.gone, w.going, w.dye, (w.seed * 0.618) % 1); } if (!late) close = n; }
+          for (const late of [false, true]) { for (const w of list) { if (!w.size) continue; const x = w.x - eye.x, z = w.z - eye.z, d = hypot(x, z); if (d > far || d > H.SPLIT !== late || (d > 40 && x * way.x + z * way.z < -30)) continue; g.put(n++, w.x, w.y, w.z, w.yaw, w.size, w.gone, w.going, w.dye, (w.seed * 0.618) % 1, w.pitch, w.roll, w.cut); } if (!late) close = n; }
           g.show(n, close); shown += n;
         }
         for (const f of flocks) { let b = null, d = 1e9; for (const a of life.all) if (a.id === f.id) { const l = hypot(a.x - eye.x, a.z - eye.z); if (l < d) { d = l; b = a; } } f.mesh.visible = !!b && d < 1500; if (b) f.mesh.material.uniforms.uRound.value.set(b.x, b.y + f.high, b.z, f.wide); }
