@@ -269,5 +269,6 @@
     return m;
   }
 
+  Stage.shared = { LIB, VARY, VERT, FACE, QUAD, GREY }; // the kit (dwarf-kit/world.js) draws with these too
   window.DwarfStage = Stage;
 })();
