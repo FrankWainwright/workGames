@@ -14,7 +14,7 @@
 
   H.makeCrowd = (look, folk, streets, GEO, models) => {
     const all = new THREE.Group(), kinds = new Map(), P = H.shaders; for (const o of streets.all) Object.assign(o, { id: o.is, gone: 0, going: 0, size: 1 }); for (const w of [...folk.all, ...streets.all]) { if (!kinds.has(w.id)) kinds.set(w.id, []); kinds.get(w.id).push(w); }
-    const lots = [...kinds].map(([id, list]) => { const g = look.crowd(GEO[id], models[id], list.length); all.add(g); return { g, list, tall: models[id].tall }; });
+    const lots = [...kinds].map(([id, list]) => { const g = look.crowd(GEO[id], models[id], list.length); all.add(g); return { g, list, tall: models[id].tall / (models[id].step ? 1 : 2) }; }); // things may go sooner than people
     { const rows = {}; for (const o of streets.all) for (const [is, x, y, z, r, lit] of LAMPS) if (is === o.is) { const at = [o.x + x * cos(o.yaw) + z * sin(o.yaw), o.y + y, o.z - x * sin(o.yaw) + z * cos(o.yaw)], c = GLOW[is] || '#ffcf8a'; (rows[c] = rows[c] || []).push([...at, r]); if (lit) look.lamps.push({ at: new THREE.Vector3(...at), r: is === 'bench' ? 11 : 7, colour: new THREE.Vector3(1.0, 0.74, 0.42), on: true }); } for (const [c, r] of Object.entries(rows)) all.add(look.halos(r, c)); }
     // ------------------------------------------------------------ birds: two triangles for each wing, and they never land
     const birds = (n) => {

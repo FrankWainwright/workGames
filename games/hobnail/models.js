@@ -37,7 +37,7 @@
     at = (at + 3) & ~3;
     const T0 = n < 65536 ? new Uint16Array(buf, at, m.tris * 3) : new Uint32Array(buf, at, m.tris * 3), T = new T0.constructor(T0.length);
     { // the triangles in another order: first what is always drawn, then what is small, then glass; from here on the parts say where theirs are now
-      const kind = (p) => (p[1] === 'glass' ? 2 : p[7] || p[1] === 'decal' || (m.tall > 5 && SMALL.test(p[0]) && p[1] !== 'lit' && p[1] !== 'light') ? 1 : 0); let to = 0;
+      const kind = (p) => (p[1] === 'glass' ? 2 : p[7] || p[1] === 'decal' || ((m.step ? /hub|fingers|racks|palms|lamp rings/ : m.tall > 5 ? SMALL : /^$/).test(p[0]) && p[1] !== 'lit' && p[1] !== 'light') ? 1 : 0); let to = 0;
       if (!m.sorted) { m.parts = m.parts.map((p) => [kind(p), p]).sort((a, b) => a[0] - b[0]).map(([k, p]) => { p = p.slice(); p.kind = k; p.from = p[4]; p[4] = to; to += p[5]; return p; }); m.sorted = true; }
       for (const p of m.parts) T.set(T0.subarray(p.from * 3, (p.from + p[5]) * 3), p[4] * 3);
     }

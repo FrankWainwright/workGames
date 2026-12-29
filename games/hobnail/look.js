@@ -357,7 +357,7 @@
 
     // ---------------------------------------------------------------- things
     /** rig.m has the bones; a dwarf's too. at: a THREE.Object3D that carries it (its matrixWorld is used). */
-    made(geometry, rig, { skin = false, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55 } = {}) {
+    made(geometry, rig, { skin = false, fine = 340, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55 } = {}) {
       const n = skin ? 20 : [8, 16, 32, 64, 96, 128].find((k) => k * 16 >= rig.m.length), u = (value) => ({ value }), group = new THREE.Group(), bones = new Float32Array(n * 16);
       for (let i = 0; i < n; i++) bones[i * 16] = bones[i * 16 + 5] = bones[i * 16 + 10] = bones[i * 16 + 15] = 1;
       const belts = rig.model.belts || [];
@@ -366,7 +366,7 @@
       const vert = madeVert(skin, n);
       const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry.solid, main), all = geometry.solid.index.count;
-      mesh.userData = { main, depth, tall };
+      mesh.userData = { main, depth, tall, fine };
       mesh.onBeforeRender = (r, s, cam) => { geometry.solid.setDrawRange(0, geometry.coarse && mesh.userData.far ? geometry.coarse : all); };
       group.add(mesh);
       if (geometry.glass) {
@@ -422,8 +422,8 @@
           float hi = max(aCol.r, max(aCol.g, aCol.b)), lo = min(aCol.r, min(aCol.g, aCol.b)); // the coloured parts of a suit, in another colour
           if (vMore.x != LIGHT && hi - lo > 0.13 && dye > 0.02) { vec3 q = uDye[int(dye * 63.0 + 0.5) % 9]; vCol.rgb = mix(aCol.rgb, q * (0.45 + hi), 0.88); }
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`;
-      const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, main); mesh.frustumCulled = false; mesh.userData = { main, depth, tall: model.tall, always: true, casts: 7 };
-      mesh.onBeforeRender = (r, s, cam) => { g.instanceCount = cam.far < FAR ? near : shown; }; let near = 0, shown = 0; // the near half of the picture draws the near ones only: put() them first
+      const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, main); mesh.frustumCulled = false; mesh.userData = { main, depth, tall: model.tall, always: true, casts: 3 };
+      mesh.onBeforeRender = (r, s, cam) => { const all = cam.far < FAR; g.instanceCount = all ? near : shown; g.setDrawRange(0, all || !geometry.coarse ? Infinity : geometry.coarse); }; let near = 0, shown = 0; // the near half of the picture draws the near ones only: put() them first
       const group = new THREE.Group(); group.add(mesh); group.put = (i, x, y, z, yaw, size, gone, going, dye, seed) => { A.setXYZW(i, x, y, z, yaw); B.setXYZW(i, size, gone, Math.floor(dye * 63) + Math.min(0.99, going * 0.99), seed); }; group.show = (n, close = n) => { shown = g.instanceCount = n; near = close; mesh.visible = n > 0; if (n) { A.needsUpdate = B.needsUpdate = true; } };
       return group;
     }
@@ -489,7 +489,7 @@
         const deep = Math.max(half * 2.2, 420) + (i > 1 ? 500 : 0), at = right.clone().multiplyScalar(a).addScaledVector(up, b).addScaledVector(L, c + deep);
         S.left = -half; S.right = half; S.top = half; S.bottom = -half; S.near = 0; S.far = deep * 2; S.position.copy(at); S.up.copy(up); S.lookAt(at.clone().sub(L)); S.updateMatrixWorld(true); S.updateProjectionMatrix();
         this.u.uCast.value[i].multiplyMatrices(S.projectionMatrix, S.matrixWorldInverse); this.u.uCastSize.value.setComponent(i, half);
-        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
+        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || (i > 0 && o.userData.fine < 200) || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
         t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, S);
         for (const o of list) { o.visible = o.userData.was; if (o.userData.main) o.material = o.userData.main; }
       }
@@ -508,7 +508,7 @@
       const way = C.getWorldDirection(V3());
       u.uShadeOn.value = shadows ? 1 : 0; if (shadows) this.cast(eye, way, casts);
       // the far half first, then the near half over it
-      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = o.userData.away = d > Math.min(Math.max(o.userData.tall * 22, 30), 340) * [1, 0.7, 0.45, 0.25][this.ease]; o.userData.gone = d > o.userData.tall * 900; } });
+      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = o.userData.away = d > Math.min(Math.max(o.userData.tall * 22, 30), o.userData.fine || 340) * [1, 0.7, 0.45, 0.25][this.ease]; o.userData.gone = d > o.userData.tall * 900; } });
       this.sky.uniforms.uBack.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse);
       this.fill(this.sky, this.main);
       for (const [a, b] of [[SPLIT, FAR], [NEAR, SPLIT * 1.02]]) { C.near = a; C.far = b; C.updateProjectionMatrix(); r.setRenderTarget(this.main); r.clearDepth(); r.render(this.scene, C); }
