@@ -107,11 +107,12 @@
 
   // ------------------------------------------------------------ what stands about
   function scatter(kind) {
-    let s = 0; for (const c of kind) s = (s * 31 + c.charCodeAt(0)) >>> 0;
+    let s = 0; for (const c of kind === 'stumps' ? 'trees' : kind) s = (s * 31 + c.charCodeAt(0)) >>> 0;
     const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return (s >>> 8) / 16777216; }, out = [];
     const grid = (gap, x0, z0, x1, z1, fn) => { for (let z = z0; z < z1; z += gap) for (let x = x0; x < x1; x += gap) fn(x + (rnd() - 0.5) * gap * 0.86, z + (rnd() - 0.5) * gap * 0.86, rnd(), rnd(), rnd()); };
     const put = (x, z, size, turn, which, sunk = 0) => out.push([x, at(x, z) - sunk * size, z, size, turn * PI * 2, which]);
-    if (kind === 'trees') grid(150, -6300, 200, 400, 6300, (x, z, a, b, c) => { const w = weights(x, z)[3], r = hypot(x, z); if (w < 0.55 + c * 0.35 || r < 620 || lie(x, z, 8)[1] < 0.8) return; if (fbm(x / 420 + 31, z / 420, 2) < 0.37) return; put(x, z, 0.62 + a * a * 0.62, b, floor(c * 3), 0.02); });
+    if (kind === 'trees' || kind === 'stumps') grid(150, -6300, 200, 400, 6300, (x, z, a, b, c) => { const w = weights(x, z)[3], r = hypot(x, z); if (w < 0.55 + c * 0.35 || r < 620 || lie(x, z, 8)[1] < 0.8) return; if (fbm(x / 420 + 31, z / 420, 2) < 0.37) return; const size = 0.62 + a * a * 0.62, cut = H.rope && H.rope().off(x, z) < 26 + 34 * size; if (cut === (kind === 'stumps')) put(x, z, size, b, floor(c * 3), 0.02); }); // the lane of the ropeway is cut
+    if (kind === 'trees' && H.rope) for (const m of H.rope().masts) out.push([m.x, m.y - 0.02 * m.size, m.z, m.size, m.turn, 0]);
     if (kind === 'saplings') grid(64, -6000, 200, 300, 6000, (x, z, a, b, c) => { if (weights(x, z)[3] < 0.6 || a < 0.62 || lie(x, z, 3)[1] < 0.84) return; put(x, z, 0.05 + b * 0.09, c, floor(b * 3)); });
     if (kind === 'spires') grid(420, 700, 700, 6200, 6200, (x, z, a, b, c) => { const d = road(x, z); if (weights(x, z)[2] < 0.8 || d < 230 || a < 0.35) return; put(x, z, 0.5 + b * 1.1, c, floor(b * 2), 0.06); });
     if (kind === 'bergs') grid(520, 500, -6200, 6200, -500, (x, z, a, b, c) => { if (weights(x, z)[1] < 0.9 || a < 0.5) return; if (hypot(x - 3000, z + 3000) < 700) return; put(x, z, 0.35 + b * b * 1.3, c, 0, 0.1); });

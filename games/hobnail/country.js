@@ -51,10 +51,27 @@
       return join(out);
     }
     const pole = (seed, near) => join([S.cylinder(0.05, 0.035, 3.4, { sides: near ? 6 : 3, colour: '#5a5a60' }), S.box([0.34, 0.16, 0.34], { colour: '#3c3c42' }).transform({ at: [0, 3.36, 0] }), S.box([0.5, 0.42, 0.04], { colour: '#a8632f' }).transform({ at: [0.27, 2.6, 0] }), ...(near ? [S.box([0.5, 0.1, 0.5], { colour: '#3c3c42' })] : [])]);
+    const stump = (seed, near) => { const d = R('stump' + seed), out = [S.tube([[0, -0.02, 0], [0, 0.012, 0], [0, 0.03, 0]], (t) => 0.055 - 0.02 * t, { sides: near ? 12 : 6, caps: true, colour: '#5b5148' })]; if (near) for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + d.range(-0.3, 0.3), r = d.range(0.08, 0.13); out.push(S.tube([[cos(a) * 0.035, 0.012, sin(a) * 0.035], [cos(a) * r * 0.7, 0.004, sin(a) * r * 0.7], [cos(a + 0.2) * r, -0.01, sin(a + 0.2) * r]], (t) => 0.013 * (1 - t * 0.6), { sides: 6, caps: false, colour: '#443c38' })); } return join(out).paint((x, y, z, nx, ny, nz) => (ny > 0.9 && y > 0.025 ? '#a98a5f' : y < 0 ? '#443c38' : '#5b5148')); };
+    /** The cable, the arms that hold it off the trees, and the bands round the trunks. Built round a middle, in tens of metres. */
+    function ropeway(mid, near) {
+      const rope = H.rope(), out = [], g = (p) => [(p[0] - mid[0]) / 10, (p[1] - mid[1]) / 10, (p[2] - mid[2]) / 10], way = rope.way.filter((_, i) => near || i % 2 === 0).map(g);
+      for (let i = 0; i < way.length; i += 40) out.push(S.tube([...way.slice(i, i + 41), ...(i + 40 >= way.length ? [way[0]] : [])], near ? 0.03 : 0.05, { sides: near ? 6 : 3, caps: false, colour: '#3a3c42' }));
+      for (const m of rope.masts) {
+        const at = (r, y, s = 0) => g([m.x + m.inn[0] * r - m.inn[2] * s, m.at[1] + y, m.z + m.inn[2] * r + m.inn[0] * s]), far = hypot(m.at[0] - m.x, m.at[2] - m.z), k = (m.at[1] - m.y) / (175 * m.size * 0.86), fat = 175 * m.size * (0.034 * (1 - k * 0.72)) + 0.4, dir = (a, b, w, h, colour) => { const p = [[-w, -h], [w, -h], [w, h], [-w, h]], ring = (q) => p.map(([s, y]) => at(q[0], q[1] + y, s)); out.push(S.loft([ring(a), ring(b)], { closed: true, caps: true, flat: true, colour })); };
+        // a bent arm over the cable, so that the tram goes by underneath, with a strut and a shoe
+        dir([fat * 0.4, 9.5], [far * 0.55, 9.2], 0.75, 1.1, '#8a5533'); dir([far * 0.55, 9.2], [far + 0.3, 5.6], 0.7, 0.9, '#8a5533'); dir([far + 0.1, 6.2], [far + 0.9, 3.2], 0.55, 0.7, '#8a5533'); dir([far + 0.8, 3.6], [far + 0.1, 0.2], 0.4, 0.5, '#3a3c42'); if (!near) continue;
+        dir([fat * 0.4, -3], [far * 0.52, 8.6], 0.45, 0.6, '#3a3c42');
+        for (const y of [9.5, -3]) out.push(S.tube(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * TAU; return g([m.x + cos(a) * fat, m.at[1] + y, m.z + sin(a) * fat]); }), 0.075, { sides: 6, caps: false, colour: '#3a3c42' }));
+        out.push(S.tube(Array.from({ length: 13 }, (_, i) => { const q = nearest(rope, m.at, (i - 6) * 3.4); return g([q.x, q.y + 0.12, q.z]); }), 0.052, { sides: 6, caps: true, colour: '#8c6a34' })); // the saddle the wheels roll over
+        for (const s of [1, -1]) out.push(S.tube([at(far * 0.55, 10.2), at(fat * 0.9, 24, s * 2)], 0.018, { sides: 4, caps: false, colour: '#3a3c42' }));
+      }
+      return join(out);
+    }
+    const nearest = (rope, p, on) => { let b = 0, d = 1e9; for (const v of rope.way) { const l = hypot(v[0] - p[0], v[2] - p[2]); if (l < d) { d = l; b = v[3]; } } for (let i = -8; i <= 8; i++) { const q = rope.at(b + i), l = hypot(q.x - p[0], q.z - p[2]); if (l < d) { d = l; b += i; i = -9; } } return rope.at(b + on); };
     // underfoot
     const chip = (seed) => S.rock(0.5, { seed: 'p' + seed, detail: 0, rough: 0.3, squash: 0.6 }).flat().paint((x, y, z, nx, ny) => (ny > 0.5 ? '#9a9a9c' : '#6b6b72'));
     const fern = (seed) => { const d = R('f' + seed), out = []; for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + d.range(-0.3, 0.3), l = d.range(0.6, 1), m = S.mesh(), c = WorkGames.library.colour.rgb(i % 2 ? '#64785a' : '#4c5f49').map((v) => v / 255), x = cos(a), z = sin(a), w = 0.11; const v = (r, y, s) => m.vert(x * r - z * s, y, z * r + x * s, 0, 1, 0, 0, 0, i % 2 ? '#64785a' : '#4c5f49'); const p = [v(0.04, 0, 0.02), v(0.04, 0, -0.02), v(l * 0.5, 0.42, w), v(l * 0.5, 0.42, -w), v(l, 0.26, 0)]; m.quad(p[0], p[2], p[3], p[1]); m.tri(p[2], p[4], p[3]); void c; out.push(m); } return join(out); };
-    return { tree, spire, berg, boulder, crystal, pole, chip, fern };
+    return { tree, spire, berg, boulder, crystal, pole, chip, fern, stump, ropeway };
   }
 
   const VERT = `in vec3 position; in vec3 aNor, aCol; in vec4 aAt; in vec2 aHow; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform float uSize, uSway; out vec3 vPos, vNor, vCol; flat out float vWho; flat out float vBig;
@@ -87,6 +104,8 @@
     }
     const some = (list, k) => (more >= 1 ? list : list.filter((_, i) => (i * 0.618) % 1 < more * k));
     herd(Land.scatter('trees'), { make: SH.tree, size: 175, whole: 620, sway: 0.004, solid: 0.05, tall: 0.9 });
+    herd(Land.scatter('stumps'), { make: SH.stump, size: 175, whole: 500, gone: 5000, solid: 0.045, tall: 0.03 });
+    { const m = [0, 0, 0]; for (const t of H.rope().masts) for (let i = 0; i < 3; i++) m[i] += t.at[i] / H.rope().masts.length; herd([[...m, 1, 0, 0]], { make: (_, near) => SH.ropeway(m, near), kinds: 1, size: 10, tile: 1e5, whole: 700, casts: 7 }); for (const t of H.rope().masts) look.lamps.push({ at: new THREE.Vector3(t.at[0], t.at[1] + 4, t.at[2]), r: 26, colour: new THREE.Vector3(1, 0.72, 0.42), on: true }); all.add(look.halos(H.rope().masts.map((t) => [t.at[0] + t.inn[0] * 1.1, t.at[1] + 3.2, t.at[2] + t.inn[2] * 1.1, 0.5]), '#ffb060')); }
     herd(some(Land.scatter('saplings'), 1), { make: SH.tree, size: 175, tile: 500, whole: 110, gone: 2600, sway: 0.01, casts: 7, solid: 0.03, tall: 0.9 });
     herd(Land.scatter('spires'), { make: SH.spire, kinds: 2, size: 150, tile: 1400, whole: 900, solid: 0.15, tall: 1 });
     herd(Land.scatter('bergs'), { make: SH.berg, kinds: 1, size: 60, tile: 1600, whole: 700, solid: 0.24, tall: 0.8 });

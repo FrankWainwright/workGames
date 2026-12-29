@@ -46,7 +46,7 @@
     local(p) { return point(this.inv, p); }
     step(dt, events) { if (this.free) return; this.t += dt; if (this.path) this.u += this.speed * dt; this.go(dt, events); this.rig.pose(); if (this.do) this.do(this, this.t, dt); this.rig.pose(); }
     go(dt, events) {
-      if (this.gait) this.walk(dt, events); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie) this.sit(1); this.place(); }
+      if (this.gait) this.walk(dt, events); else if (this.rope) this.hang(dt); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie) this.sit(1); this.place(); }
     }
 
     // ------------------------------------------------------------ on legs
@@ -108,6 +108,12 @@
       this.y += (y - this.y) * (dt ? 1 - Math.exp(-dt * 0.5) : 1); this.place();
       const w = (((this.u / (TAU * this.wheel)) % 1) + 1) % 1; this.rig.set('wheel', w); for (let i = 1; i <= 14; i++) this.rig.set('house ' + i, -w * 360 + sin(this.t * 0.7 + i * 1.7) * 3.5);
     }
+    // ------------------------------------------------------------ on a cable: the middle car goes along it, the other two bend after it
+    hang(dt) {
+      const p = this.path.at(this.u), e = 1 - Math.exp(-dt * 0.8); this.put(p); this.y = p.y; this.pitch = p.pitch; const next = this.path.at(this.u + 12), swing = clamp(wrap(next.yaw - p.yaw) * 0.25, -0.05, 0.05); this.roll += (swing + sin(this.t * 0.9) * 0.008 - this.roll) * (dt ? e : 1); this.place();
+      for (const [car, s] of [['fore', 1], ['aft', -1]]) { const j = this.model.move[car + ' car'].at, half = abs(j[2]), c = this.path.at(this.u + s * half * 2), q = this.local([c.x, c.y, c.z]), x = q[0], y = q[1], z = (q[2] - j[2]) * s; this.rig.set(car + ' lift', (-atan2(y, z) * s) / RAD); this.rig.set(car + ' car', (atan2(x, hypot(y, z)) * s) / RAD); }
+      for (let i = 1; i <= 12; i++) this.rig.set('wheel ' + i, (this.u / (TAU * 1.24) + i * 0.13) % 1);
+    }
     // ------------------------------------------------------------ in the air
     level(x, z) { const L = H.Land; let t = -1e9; for (let i = 0; i < 9; i++) t = max(t, L.at(x + ((i % 3) - 1) * 260, z + (floor(i / 3) - 1) * 260)); return max(0, t) + this.high; }
     fly(dt) {
@@ -151,6 +157,8 @@
     { is: 'longshanks', path: ring(100, 0, 3300, 3100, 1, 0.05), u: 13300, speed: 24, high: 170 },
     { is: 'plumbline', path: ring(3000, -1100, 420, 300, 1), u: 0, speed: 1.6, high: 128 },
     { is: 'plumbline', path: ring(-2300, 2900, 500, 420, -1), u: 0, speed: 1.8, high: 330, t: 9 },
+    { is: 'ropewalk', path: H.rope(), rope: true, u: 1500, speed: 4.2 },
+    { is: 'ropewalk', path: H.rope(), rope: true, u: 3880, speed: 4.2, t: 8 },
     { is: 'mudlark', path: ring(-260, -520, 60, 34, 1), u: 0, speed: 0.55, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
     { is: 'mudlark', path: ring(420, 420, 70, 40, -1), u: 40, speed: 0.55, t: 2, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
     { is: 'mudlark', path: ring(-70, 50, 74, 48, 1), u: 60, speed: 0.55, t: 5, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
