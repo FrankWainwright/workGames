@@ -108,8 +108,8 @@ WorkGames.registerGame('hobnail', {
     // ================================================================ menus
     const panel = kit.overlay(root); let screen = '';
     const opts = () => [
-      { id: 'suit', label: 'Dwarf', value: prefs.suit, choices: Object.entries(SUITS).map(([value, label]) => ({ value, label })), onChange: (v) => { suit(v).then(() => { G.dwarf.b.visible = mode === 'walk' || mode === 'drive' || mode === 'title'; }); save(); } },
-      { id: 'graphics', label: 'Picture', value: prefs.graphics, choices: [{ value: 'auto', label: 'Auto' }, { value: 'high', label: 'High' }, { value: 'low', label: 'Low' }], onChange: (v) => { prefs.graphics = v; scale = v === 'low' ? 0.6 : 1; save(); } },
+      { id: 'suit', label: 'Dwarf', value: prefs.suit, choices: Object.entries(SUITS).map(([value, label]) => ({ value, label })), onChange: (v) => { suit(v).then(() => { G.dwarf.b.visible = mode === 'walk' || mode === 'drive' || mode === 'title'; save(); }); } },
+      { id: 'graphics', label: 'Picture', value: prefs.graphics, choices: [{ value: 'auto', label: 'Auto' }, { value: 'high', label: 'High' }, { value: 'low', label: 'Low' }], onChange: (v) => { prefs.graphics = v; level = best = 0; save(); } },
       { id: 'sound', label: 'Sound', value: prefs.sound, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.sound = v; sound.on(v === 'on'); save(); } },
       { id: 'shake', label: 'Shaking', value: prefs.shake, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.shake = v; save(); } },
     ];
@@ -219,10 +219,12 @@ WorkGames.registerGame('hobnail', {
     }
 
     // ---------------------------------------------------------------- how sharp the picture is: as sharp as the PC keeps up with
-    let scale = prefs.graphics === 'low' ? 0.6 : 1, mean = 16, wait = 0, last = 0, ceiling = 1;
+    // How much is drawn, best first: the size of the picture, and how much is left out (look.ease). Auto goes down when frames
+    // take longer than 25 ms, and up again after a while, but not to a step that was too slow before.
+    const EASE = [[1, 0], [0.85, 0], [0.75, 1], [0.64, 1], [0.55, 2], [0.45, 2], [0.4, 3]]; let level = 0, best = 0, scale = 1, mean = 16, wait = 0, last = 0;
     function fit(now) {
-      const gap = last ? min(400, now - last) : 16; last = now; mean += (gap - mean) * 0.06; if (!soft && prefs.graphics === 'auto' && ++wait > 70) { if (mean > 25 && scale > 0.42) { ceiling = scale; scale = max(0.42, scale * 0.84); wait = 0; mean = 17; } else if (mean < 17.6 && scale < ceiling * 0.95 && wait > 900) { scale = min(1, scale * 1.08); wait = 0; } }
-      const w = root.clientWidth || 800, hh = root.clientHeight || 600, dpr = min(window.devicePixelRatio || 1, 1.5), k = soft ? min(1, 460 / hh) : scale * dpr; look.size(w * k, hh * k);
+      const gap = last ? min(400, now - last) : 16; last = now; mean += (gap - mean) * 0.06; if (!soft && prefs.graphics === 'auto' && ++wait > 70) { if (mean > 25 && level < EASE.length - 1) { level++; best = level; wait = 0; mean = 17; } else if (mean < 17.6 && wait > 900) { if (level > best) level--; else if (best > 0) best--; wait = 0; } } [scale, look.ease] = soft ? [1, 3] : EASE[prefs.graphics === 'low' ? 5 : prefs.graphics === 'high' ? 0 : level];
+      const w = root.clientWidth || 800, hh = root.clientHeight || 600, dpr = min(window.devicePixelRatio || 1, 1.5), k = soft ? min(1, 300 / hh) : scale * dpr; look.size(w * k, hh * k);
     }
     G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: t, ...o });
 
@@ -236,17 +238,17 @@ WorkGames.registerGame('hobnail', {
         // in thick air only the lamps of a machine are left
         for (const a of life.all) { bodies.get(a).matrix.fromArray(a.m); const d = away(a), b = bodies.get(a); b.visible = d < a.tall / (look.u.uPix.value * 1.2) + 60; const solid = d - a.R < G.sight * 4.6; for (const c of b.children) if (c.userData.tall) c.visible = solid; if (a.lamps) for (const l of a.lamps) { l.on = d < a.tall + 420; if (l.on) l.at.set(...a.world(l.p, l.bone)); } }
         pose(dt); const hook = mode === 'walk' && dw.hook && G.dwarf.b.visible; if (hook) { const p = dw.now(dw.hook), a = dw.p, s = dw.yaw; fx.line([a[0] - cos(s) * 0.1 + sin(s) * 0.16, a[1] + 1.45, a[2] + sin(s) * 0.1 + cos(s) * 0.16], p, dw.mode === 'line' ? 1 : 0.6); } else fx.line(null); fx.jets(dw.p, dw.yaw, mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0); sound.jet(mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0);
-        fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); country.follow(eye, mode === 'walk' ? V(...dw.p) : null);
+        fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); country.follow(eye, mode === 'walk' ? V(...dw.p) : null, [1, 0.75, 0.5, 0.25][look.ease]);
         let hum = 0; for (const a of life.all) if (a.tall > 20) { const d = max(0, away(a) - a.tall * 0.5); hum = max(hum, clamp(1 - d / (a.tall * 1.6 + 60), 0, 1)); } const high = clamp((eye.y - Land.at(eye.x, eye.z)) / 400, 0, 1); sound.air({ wind: clamp(0.25 + high * 0.6 + speed / 120, 0, 1), height: high, cave: air.cave, hum, motor: mode === 'drive' ? 0.4 + abs(truck.speed) / 30 : 0 });
         if ((horn -= step) < 0 && mode !== 'title') { horn = 45 + Math.random() * 70; const c = life.all.filter((a) => a.tall > 100 && away(a) < 4500); if (c.length) { const a = c[floor(Math.random() * c.length)]; sound.horn(away(a), clamp(260 / a.tall, 0.55, 1.4)); } }
         readouts(dt);
       }
       if (!draw) return; const f = facing(), e = eye.clone(); if (shake > 0.002) { const q = shake; e.x += sin(t * 61) * q * 0.5; e.y += sin(t * 73 + 1) * q; e.z += cos(t * 57) * q * 0.5; shake *= exp(-dt * 3.2); }
       const push = mode === 'fly' ? clamp(speed / 900, 0, 0.4) : mode === 'walk' ? clamp((abs(dw.v[1]) - 22) / 60, 0, 0.5) : 0, fov = 72 + push * 14; wide += (fov - wide) * (1 - exp(-dt * 4));
-      look.frame({ eye: e, aim: e.clone().add(f), fov: wide, time: t, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3, shadows: prefs.graphics !== 'low', reach: soft ? 0.6 : 1 }); look.hurry = false;
+      look.frame({ eye: e, aim: e.clone().add(f), fov: wide, time: t, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3, casts: soft ? 1 : look.ease > 1 ? 2 : 4 }); look.hurry = false;
     }, loop = kit.loop(signal, (dt, now) => frame(dt, now));
     loading.remove(); title(); loop.start();
-    if (DEBUG) window.__hobnail = { G, H, GO, look, life, dw, S, truck, eye, get mode() { return mode; }, get paused() { return paused; }, get screen() { return screen; }, set(o) { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('dusk' in o) { dusk = duskTo = o.dusk; } if ('t' in o) t = o.t; }, get view() { return { yaw, pitch, wide, scale, mean, sight: G.sight, stats: look.stats }; }, aim(x, y, z) { lookAt(x, y, z); }, land, toFly, drop, loop, frame, begin, machines, pause, title, yard, get yardOpen() { return yardOpen; } };
+    if (DEBUG) window.__hobnail = { G, H, GO, look, life, dw, S, truck, eye, get mode() { return mode; }, get paused() { return paused; }, get screen() { return screen; }, set(o) { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('dusk' in o) { dusk = duskTo = o.dusk; } if ('t' in o) t = o.t; }, get view() { return { yaw, pitch, wide, scale, mean, sight: G.sight, stats: look.stats }; }, aim(x, y, z) { lookAt(x, y, z); }, zoom(l) { camBack = l; }, land, toFly, drop, loop, frame, begin, machines, pause, title, yard, get yardOpen() { return yardOpen; } };
     return null;
   },
 });

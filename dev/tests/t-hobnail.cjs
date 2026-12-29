@@ -1,0 +1,252 @@
+// Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
+// truck, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
+//   node dev/tests/t-hobnail.cjs              everything, on four pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, yard, small
+// Pictures: shots/hobnail-*.png
+const assert = require('assert');
+const { run, sleep } = require('./harness.cjs');
+
+const GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const KEY = 'workgames:game:hobnail:';
+const asked = process.argv.slice(2);
+const wanted = (name) => !asked.length || asked.includes(name);
+
+const open = async (page) => {
+  await page.evaluate(() => {
+    Element.prototype.requestPointerLock = undefined; // a headless page cannot hold the mouse; the game then takes dragging
+    location.hash = '#/play/hobnail';
+  });
+  await page.waitForFunction(() => window.__hobnail && window.__hobnail.mode === 'title', null, { timeout: 60000 });
+  await page.evaluate(() => window.__hobnail.loop.stop()); // too slow without a graphics chip; the test moves the clock itself
+};
+/** So many seconds of the game's own time with these keys held; only the last two frames are drawn. */
+const go = async (page, seconds, ...keys) => {
+  for (const k of keys) await page.keyboard.down(k);
+  await page.evaluate((n) => { for (let i = 0; i < n; i++) window.__hobnail.frame(1 / 30, performance.now(), i > n - 3); }, Math.round(seconds * 30));
+  for (const k of keys) await page.keyboard.up(k);
+};
+const state = (page) =>
+  page.evaluate(() => {
+    const g = window.__hobnail;
+    const on = g.dw.on && g.dw.on.who;
+    const { yaw, pitch } = g.view;
+    return { mode: g.mode, screen: g.screen, paused: g.paused, foot: g.dw.mode, p: [...g.dw.p], high: g.dw.high, on: on ? on.id : null, eye: g.eye.toArray(), yaw, pitch, truck: { x: g.truck.a.x, z: g.truck.a.z, speed: g.truck.speed } };
+  });
+const button = (page, text) => page.locator('.kit-overlay:not([hidden]) button').filter({ hasText: text }).first().click();
+const row = (page, name, what) => page.locator('.hb-row').filter({ hasText: name }).first().locator('button').filter({ hasText: what }).click();
+const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+/** How many colours the middle of the picture has: a black or an empty one has a handful. */
+const colours = async (page) => {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [64, 40];
+    const x = c.getContext('2d');
+    x.drawImage(img, img.width * 0.1, img.height * 0.15, img.width * 0.8, img.height * 0.7, 0, 0, 64, 40);
+    const d = x.getImageData(0, 0, 64, 40).data;
+    const set = new Set();
+    for (let i = 0; i < d.length; i += 4) set.add(((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4));
+    return set.size;
+  }, png);
+};
+
+const PARTS = {
+  async foot(page, shot) {
+    await open(page);
+    await go(page, 0.3);
+    await shot('title');
+    assert.deepStrictEqual(await page.locator('.kit-overlay:not([hidden]) .kit-buttons button, .kit-overlay:not([hidden]) .btn--primary').first().textContent(), 'Start as the dwarf');
+    await button(page, 'Start as the dwarf');
+    await go(page, 1);
+    const a = await state(page);
+    assert.strictEqual(a.mode, 'walk');
+    assert(!a.paused && a.foot === 'walk', 'he stands on the ground');
+    await shot('home');
+    assert((await colours(page)) > 25, 'there is a picture');
+    // walking, looking, jumping
+    await go(page, 3, 'KeyA');
+    const b = await state(page);
+    assert(far(a.p, b.p) > 8, `he walked ${far(a.p, b.p).toFixed(1)} m in 3 s`);
+    await go(page, 0.6, 'ArrowRight');
+    assert(Math.abs((await state(page)).yaw - b.yaw) > 0.4, 'the arrows look about');
+    await go(page, 1.2, 'Space');
+    assert((await state(page)).high > 2, 'he jumps and burns');
+    await go(page, 4);
+    // under a giant, and on it
+    await page.keyboard.press('KeyM');
+    assert.strictEqual((await state(page)).screen, 'machines');
+    await sleep(200);
+    await shot('map');
+    await row(page, 'Cloudwader', 'Stand near');
+    await go(page, 4);
+    assert.strictEqual((await state(page)).foot, 'walk');
+    await shot('under');
+    assert((await colours(page)) > 20, 'there is a picture under a giant');
+    await page.keyboard.press('KeyM');
+    await row(page, 'Cloudwader', 'Get on');
+    await go(page, 1);
+    const c = await state(page);
+    assert.strictEqual(c.on, 'cloudwader');
+    assert(c.high > 700, `${c.high.toFixed(0)} m up`);
+    await go(page, 5);
+    const d = await state(page);
+    assert.strictEqual(d.on, 'cloudwader', 'he is still on it');
+    assert(far(c.p, d.p) > 10, 'and it has taken him along');
+    await shot('aboard');
+    // F: into the air, and back to the ground where he looks
+    await page.keyboard.press('KeyF');
+    await go(page, 0.5);
+    assert.strictEqual((await state(page)).mode, 'fly');
+    const e = await state(page);
+    await go(page, 2, 'KeyW', 'ShiftLeft');
+    const f = await state(page);
+    assert(far(e.eye, f.eye) > 200, `he flew ${far(e.eye, f.eye).toFixed(0)} m in 2 s`);
+    await page.evaluate(() => window.__hobnail.set({ pitch: -0.9 }));
+    await page.keyboard.press('KeyF');
+    await go(page, 3);
+    const g = await state(page);
+    assert.strictEqual(g.mode, 'walk', 'F puts him on the ground');
+    assert.strictEqual(g.foot, 'walk');
+    // the line gun
+    await page.evaluate(() => { const X = window.__hobnail; const m = X.life.find('basker'); X.GO.under(m); });
+    await go(page, 1);
+    await page.evaluate(() => { const X = window.__hobnail; const m = X.life.find('basker'); X.aim(m.x, m.y + 70, m.z); });
+    const h = await state(page);
+    await go(page, 2.5, 'KeyR');
+    const i = await state(page);
+    assert(i.p[1] > h.p[1] + 8 && ['line', 'hang', 'walk'].includes(i.foot), `the line pulls him up (${(i.p[1] - h.p[1]).toFixed(1)} m, ${i.foot})`);
+    await shot('line');
+    // Esc
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).screen, 'pause');
+    const j = await state(page);
+    await go(page, 1, 'KeyW');
+    assert.deepStrictEqual((await state(page)).p, j.p, 'nothing moves while it is paused');
+    await button(page, 'Go on');
+    await page.keyboard.press('Escape');
+    await button(page, 'Leave');
+    await page.waitForFunction(() => /^#?\/?$/.test(location.hash));
+  },
+
+  async truck(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.5);
+    await page.keyboard.press('KeyE');
+    await go(page, 2);
+    const a = await state(page);
+    assert.strictEqual(a.mode, 'drive', 'E gets him in next to the truck');
+    await go(page, 5, 'KeyW');
+    await go(page, 1.5, 'KeyW', 'KeyD');
+    const b = await state(page);
+    assert(Math.hypot(b.truck.x - a.truck.x, b.truck.z - a.truck.z) > 25, 'it drives');
+    assert(b.truck.speed > 6);
+    const bend = await page.evaluate(() => ['hitch', 'trailer'].map((j) => window.__hobnail.truck.a.rig.get(j)));
+    assert(bend.every((v) => Math.abs(v) > 0.5), `both pivots bend: ${bend.map((v) => v.toFixed(1)).join(' and ')}`);
+    await shot('truck');
+    await go(page, 4, 'Space');
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    const c = await state(page);
+    assert.strictEqual(c.mode, 'walk');
+    assert(Math.hypot(c.p[0] - c.truck.x, c.p[2] - c.truck.z) < 7, 'he gets out next to it');
+    await page.keyboard.press('KeyF');
+    await page.keyboard.press('KeyE');
+    await go(page, 0.2);
+    assert.strictEqual((await state(page)).mode, 'fly', 'E does nothing in the air');
+    // the forest tram, at dusk
+    await page.keyboard.press('KeyM');
+    await row(page, 'Ropewalk', 'Get on');
+    await page.keyboard.press('KeyN');
+    await go(page, 9);
+    assert.strictEqual((await state(page)).on, 'ropewalk');
+    await shot('tram');
+    assert((await colours(page)) > 20, 'there is a picture on the tram');
+  },
+
+  async yard(page, shot) {
+    await open(page);
+    await button(page, 'Machines');
+    await page.locator('button').filter({ hasText: 'Machine yard' }).click();
+    await go(page, 0.5);
+    assert.strictEqual((await state(page)).mode, 'yard');
+    const names = [];
+    for (let i = 0; i < 13; i++) {
+      await go(page, 0.1);
+      const name = await page.locator('.hb-yard h2').textContent();
+      const sliders = await page.locator('.hb-joint input').count();
+      assert(sliders >= 2, `${name} has ${sliders} sliders`);
+      assert(!names.includes(name), `${name} came twice`);
+      names.push(name);
+      await page.locator('.hb-yard button').filter({ hasText: 'Next' }).click();
+    }
+    assert.strictEqual(names[0], 'Burrow');
+    assert.strictEqual(await page.locator('.hb-yard h2').textContent(), 'Burrow', 'round to the first again');
+    // a slider moves its joint, to its end and no further
+    const at = () => page.evaluate(() => { const y = window.__hobnail.yardOpen; const r = y.rows[0]; return [r.b, y.rig.get(r.b), r.lo, r.hi]; });
+    await page.locator('.hb-joint input').first().focus();
+    await page.keyboard.press('End');
+    await go(page, 0.2);
+    const [bone, v, , hi] = await at();
+    assert(Math.abs(v - hi) < 0.01, `${bone} is at ${v} of ${hi}`);
+    await page.locator('.hb-yard button').filter({ hasText: 'Move by itself' }).click();
+    await go(page, 1);
+    const before = await at();
+    await go(page, 1);
+    assert.notStrictEqual((await at())[1], before[1], 'it moves by itself');
+    await page.locator('.hb-yard button').filter({ hasText: 'Reset' }).click();
+    await go(page, 2);
+    await shot('yard');
+    assert((await colours(page)) > 12);
+    // drag to turn it
+    const side = () => page.evaluate(() => { window.__hobnail.frame(1 / 30, performance.now()); return window.__hobnail.look.u.uEye.value.toArray(); });
+    const from = await side();
+    await page.mouse.move(400, 400);
+    await page.mouse.down();
+    await page.mouse.move(600, 380, { steps: 4 });
+    await page.mouse.up();
+    assert(far(from, await side()) > 2, 'dragging turns it');
+    await page.keyboard.press('Escape');
+    await go(page, 0.1);
+    assert.strictEqual((await state(page)).mode, 'title', 'Esc leads back');
+    assert(await page.locator('.hb-yard').count() === 0, 'the yard is put away');
+    // what is saved
+    await page.locator('.kit-overlay:not([hidden]) button').filter({ hasText: 'Plated' }).click();
+    await page.waitForFunction((key) => Object.keys(localStorage).some((k) => k.startsWith(key) && localStorage[k].includes('plated')), KEY);
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.G.prefs.suit), 'plated', 'the suit is still on');
+  },
+
+  // a small window: every button of every panel can be reached, and nothing sticks out at the side
+  async small(page, shot) {
+    await open(page);
+    for (const [w, h] of [[390, 760], [800, 460], [1920, 1000]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const screen of ['title', 'machines', 'yard']) {
+        await page.evaluate((s) => { const X = window.__hobnail; if (s === 'yard') X.yard(); else X[s]('title'); X.frame(1 / 30, performance.now(), false); }, screen);
+        await go(page, 0.1);
+        const bad = await page.evaluate(() => {
+          const out = [];
+          for (const b of document.querySelectorAll('.kit-overlay:not([hidden]) button, .hb-yard button')) {
+            b.scrollIntoView({ block: 'nearest' });
+            const r = b.getBoundingClientRect();
+            if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1 || r.width < 20) out.push(`${b.textContent} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+          }
+          return out;
+        });
+        assert.deepStrictEqual(bad, [], `${screen} at ${w} × ${h}`);
+        await shot(`small-${w}-${screen}`);
+        if (screen === 'yard') await page.evaluate(() => window.__hobnail.yardOpen.leave());
+      }
+    }
+  },
+};
+
+(async () => {
+  await Promise.all(Object.keys(PARTS).filter(wanted).map((name) => run('hobnail', async (page, { shot }) => { const t = Date.now(); await PARTS[name](page, shot); console.log(`[hobnail] ${name}: passed in ${((Date.now() - t) / 1000).toFixed(0)} s`); }, { args: GL, query: '?debug' })));
+})();

@@ -680,13 +680,19 @@ A game about dwarves in space suits, after two drawings the owner sent: DW7 (fro
   - A piece is a function in `dev/models/dwarves/kit_<group>.py`, made of the shapes in `solid.py`; `kit_build.py hut cart` rebuilds only those. `dev/mockups/dwarf-kit/world.js` draws any number of them in one scene (how to use it is at its top), `camp.js` says what stands where, `atlas.js` paints the runes, stickers and screens.
 - [x] A lighter Marker dwarf for a crew: `dwarf-looks/models/marker_light.js`, 39,000 triangles instead of 135,000 (`build.py marker --light`).
 - [x] Who drew the two pictures: nobody here, they were found online. So the names DW7 and DWVII and that suit stay out of the game. The dwarf has suits of his own now (visor, snow, plated, driller), all four used throughout the world. The kit pieces that borrow the old suit's horns, visor or boots have to be restyled before they go into the game.
-- [x] What the game is: Hobnail (working title, `games/hobnail/`, not in the menu yet). A tiny dwarf on a huge planet with four regions (snow, frozen sea, canyon, giant forest) and the magenta caves under it. Machines from 10 m to 1,000 m tall walk, roll and fly through it. A green campervan truck is home. The owner's pictures are there for mood, scale and style: never rebuild a machine out of one.
+- [x] What the game is: Hobnail (working title, `games/hobnail/`, in the menu as an early build). A tiny dwarf on a huge planet with four regions (snow, frozen sea, canyon, giant forest) and the magenta caves under it. Machines from 10 m to 1,000 m tall walk, roll and fly through it. A green campervan truck is home. The owner's pictures are there for mood, scale and style: never rebuild a machine out of one.
 - [x] What makes a giant feel huge, and it is not the model: the camera a metre above the ground, the machine cut off by the frame, thick air that takes the top away, muted colours, fine lines on what is far off, and doors, balconies, lit windows, trucks and dwarves to measure it by (`organs.dress` puts those on a hull).
-- [x] Machines with real joints, limits and pistons: Mudlark, Fiddler, Skillet, Burrow (the home truck), Halfmoon, Longshanks, Plumb Line, Cloudwader, Millstone, Lamplighter, Basker, Graveyard Shift. Sources in `dev/models/hobnail/`, built with `build_machines.py <name>` (needs Blender's Python module).
-- [ ] Hobnail: trees, rocks and crystals on the ground, and weather that comes and goes.
-- [ ] Hobnail: the giants move (feet planted, never sliding), then fly mode, dwarf mode, climbing and riding.
-- [ ] Hobnail: a machine yard with a slider for every joint.
-- [ ] Hobnail: measure it on a PC with a graphics chip. A view of a giant is 2 to 3 million triangles a frame with the shadows, so it needs simpler models for what is far away.
+- [x] Machines with real joints, limits and pistons: Mudlark, Fiddler, Skillet, Burrow (the home truck), Halfmoon, Longshanks, Plumb Line, Cloudwader, Millstone, Lamplighter, Basker, Graveyard Shift, Ropewalk. Sources in `dev/models/hobnail/`, built with `build_machines.py <name>` (needs Blender's Python module).
+- [x] Hobnail, the open world: 14 by 14 km with trees of 200 m, spires, bergs, rocks and crystals, day and dusk, 25 machines of 13 kinds that walk, roll, fly and hang. Feet are planted and never slide. Fly over it, drop to the ground as the dwarf, climb ladders, use the jets and the line gun, ride any machine while it walks, drive the camper, or pick a machine from the map.
+- [x] Hobnail: a machine yard with a slider for every joint (Machines, then Machine yard).
+- [x] Hobnail: Auto leaves things out by itself when the PC is too slow (`EASE` in `game.js`).
+- [ ] Hobnail: measure it on a PC with a graphics chip. One frame is 1.6 to 2.5 million triangles with the shadows at full quality, about 1 million at the lowest.
+- [ ] Hobnail: something to do. There is no goal, nothing to collect and nobody to meet yet.
+- [ ] Hobnail: make the giants controllable from inside. The joints are ready (the yard moves every one), the controls are not.
+- [ ] Hobnail: real caves. The Pit is a hole 300 m deep with an open top; there are no tunnels under the planet.
+- [ ] Hobnail: the inside of the truck, as a home.
+- [ ] Hobnail: a few ladders end where he cannot get off (Cloudwader's shins, Millstone's wheel, some on the Lamplighter). A jump or the line gun gets him off.
+- [ ] Hobnail: weather that comes and goes.
 - [ ] Keep it away from Deep Rock Galactic, which is also about space dwarves mining in caves. The kit leaves out what that game is known for (four classes, swarms of bugs, a drill pod, a robot mule). The idea of the game has to do the same.
 - [ ] Put the tools in the dwarf's hand. For now the hammer is part of his model and the other tools stand on their own.
 - [ ] Somebody or something to be afraid of. Nothing alive has been made yet, because it depends on what the game is.

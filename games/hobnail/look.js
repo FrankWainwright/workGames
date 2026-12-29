@@ -269,7 +269,9 @@
         if (p.w > near) { near = p.w; at = uv + d; } if (q.w > near) { near = q.w; at = uv - d; }
         // one over the distance is flat on a flat face, so only a step or a fold bends it
         float top = max(c.w, max(p.w, q.w)), bend = abs(p.w + q.w - 2.0 * c.w) / max(top, 1e-7);
-        e = max(e, smoothstep(0.05, 0.16, bend) * (0.55 + 0.45 * max(w, max(wp, wq))));
+        // bare ground seen from the side is all folds: far off, only one hill in front of another counts
+        float g = ip == 1.0 && iq == 1.0 && id == 1.0 && min(p.w, q.w) > 0.0 ? smoothstep(1.0 / 25.0, 1.0 / 160.0, top) : 0.0;
+        e = max(e, smoothstep(0.05 + 0.25 * g, 0.16 + 0.44 * g, bend) * (0.55 + 0.45 * max(w, max(wp, wq))));
         if (ip != id || iq != id) { float lw = max(w, max(wp, wq)); e = max(e, lw > 0.4 ? lw : mix(lw, 0.8, smoothstep(0.03, 0.12, bend) * step(0.1, lw))); }
         vec2 fold = abs(p.yz - q.yz); e = max(e, smoothstep(0.55, 0.9, fold.x + fold.y) * min(wp, wq) * 0.8 * (ip == iq ? 1.0 : 0.0));
       }
@@ -321,7 +323,8 @@
       const gl = r.getContext();
       if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('This graphics chip cannot paint into half floats');
       this.maker = (() => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
-      this.soft = /swiftshader|llvmpipe|software|basic render/i.test(this.maker); // no graphics chip
+      this.soft = /swiftshader|llvmpipe|software|basic render/i.test(this.maker) && !/[?&]fancy\b/.test(location.search); // no graphics chip
+      this.ease = 0; // 0 to 3: how much is left out for a slow PC (simpler far things sooner, shadows less often)
       r.autoClear = false; r.setPixelRatio(1); r.shadowMap.enabled = false; r.info.autoReset = false; r.sortObjects = true;
       this.canvas = canvas; this.scene = new THREE.Scene(); this.scene.matrixAutoUpdate = false;
       this.cam = new THREE.PerspectiveCamera(60, 1, NEAR, FAR); this.sun = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -429,19 +432,21 @@
     }
     fill(material, target) { this.quad.material = material; this.gl.setRenderTarget(target); this.gl.render(this.flat, this.cam); }
 
-    cast(eye, way) {
+    /** casts: how many of the four squares, from the smallest on. The others stay empty, which is light everywhere. */
+    cast(eye, way, casts = 4) {
+      if (casts !== this.casts) { this.casts = casts; this.warm = 0; }
       const r = this.gl, L = this.u.uL.value, S = this.sun, d = this.depthScene || this.scene, t = this.shade; this.turn++;
       r.setRenderTarget(t);
       const list = []; d.traverse((o) => { if (o.isMesh) list.push(o); });
       for (let i = 0; i < 4; i++) {
-        if (i === 2 && this.turn % 2 && this.warm > 4 && !this.hurry) continue; if (i === 3 && this.turn % 5 && this.warm > 4 && !this.hurry) continue;
+        const E = this.ease, every = [1, 2, 2 + E * 2, 6 + E * 6][i], late = [0, 0, 1, 3][i]; if (this.turn % every !== late % every && this.warm > 4 && (!this.hurry || i >= casts)) continue; // the wide ones take turns
         const half = CASTS[i] * (this.reach || 1), step = (half * 2) / SHADE, mid = eye.clone().addScaledVector(way, half * (i < 3 ? 0.55 : 0.4)); mid.y = Math.max(mid.y - half * 0.1, -260);
         // moved in whole steps of its own grid, or the edges of the shadows crawl
         const right = V3(0, 1, 0).cross(L).normalize(), up = L.clone().cross(right), a = Math.round(mid.dot(right) / step) * step, b = Math.round(mid.dot(up) / step) * step, c = mid.dot(L);
         const deep = Math.max(half * 2.2, 420) + (i > 1 ? 500 : 0), at = right.clone().multiplyScalar(a).addScaledVector(up, b).addScaledVector(L, c + deep);
         S.left = -half; S.right = half; S.top = half; S.bottom = -half; S.near = 0; S.far = deep * 2; S.position.copy(at); S.up.copy(up); S.lookAt(at.clone().sub(L)); S.updateMatrixWorld(true); S.updateProjectionMatrix();
         this.u.uCast.value[i].multiplyMatrices(S.projectionMatrix, S.matrixWorldInverse); this.u.uCastSize.value.setComponent(i, half);
-        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || (i > 0 && o.userData.tall > 30); } }
+        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
         t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, S);
         for (const o of list) { o.visible = o.userData.was; if (o.userData.main) o.material = o.userData.main; }
       }
@@ -449,7 +454,7 @@
     }
 
     /** eye, aim: where from and what at. fov in degrees. fast: 0 to 1, streaks at the rim. */
-    frame({ eye, aim, up, fov = 60, time = 0, fast = 0, dark = 0, paper = 0, shadows = true, reach = 1, line = 1 }) {
+    frame({ eye, aim, up, fov = 60, time = 0, fast = 0, dark = 0, paper = 0, shadows = true, casts = 4, reach = 1, line = 1 }) {
       const r = this.gl, u = this.u, C = this.cam; this.warm = (this.warm || 0) + 1; r.info.reset(); this.reach = reach;
       C.position.copy(eye); C.up.copy(up || V3(0, 1, 0)); C.lookAt(aim); C.fov = fov; C.aspect = this.w / this.h; C.near = NEAR; C.far = FAR; C.updateProjectionMatrix(); C.updateMatrixWorld(true);
       u.uEye.value.copy(eye); u.uTime.value = time; u.uPix.value = (2 * Math.tan((fov * Math.PI) / 360)) / this.h; u.uBlink.value = Math.sin(time * 4.2) > 0.2 ? 1 : 0.15; u.uPaper.value = paper;
@@ -458,9 +463,9 @@
       this.scene.traverse((o) => { if (o.userData.wear) o.userData.wear(); });
       this.scene.updateMatrixWorld(true);
       const way = C.getWorldDirection(V3());
-      u.uShadeOn.value = shadows ? 1 : 0; if (shadows) this.cast(eye, way);
+      u.uShadeOn.value = shadows ? 1 : 0; if (shadows) this.cast(eye, way, casts);
       // the far half first, then the near half over it
-      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = d > Math.min(Math.max(o.userData.tall * 22, 30), 340); o.userData.gone = d > o.userData.tall * 900; } });
+      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = o.userData.away = d > Math.min(Math.max(o.userData.tall * 22, 30), 340) * [1, 0.7, 0.45, 0.25][this.ease]; o.userData.gone = d > o.userData.tall * 900; } });
       this.sky.uniforms.uBack.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse);
       this.fill(this.sky, this.main);
       for (const [a, b] of [[SPLIT, FAR], [NEAR, SPLIT * 1.02]]) { C.near = a; C.far = b; C.updateProjectionMatrix(); r.setRenderTarget(this.main); r.clearDepth(); r.render(this.scene, C); }

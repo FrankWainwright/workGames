@@ -137,8 +137,8 @@
 
     return {
       all, herds,
-      follow(eye, foot = null) {
-        for (const h of herds) { const d = h.ball.center.distanceTo(eye) - h.ball.radius, w = d < h.whole, g = d > h.gone; h.near.visible = w && !g; h.far.visible = !w && !g; }
+      follow(eye, foot = null, near = 1) {
+        for (const h of herds) { const d = h.ball.center.distanceTo(eye) - h.ball.radius, w = d < h.whole * near, g = d > h.gone * (0.4 + 0.6 * near); h.near.visible = w && !g; h.far.visible = !w && !g; }
         const low = foot || (eye.y - Land.at(eye.x, eye.z) < 25 ? eye : null); for (const s of small) s.m.visible = !!low; if (low) feet(low.x, low.z);
       },
       solid(x, z, y, r) { const L = solids.get(floor(x / 60) + ',' + floor(z / 60)); if (!L) return null; for (const [a, b, c, q, h] of L) { const dx = x - a, dz = z - c, d = hypot(dx, dz); if (d < q + r && y < b + h && y > b - 30) return [dx / (d || 1), dz / (d || 1), q + r - d]; } return null; },

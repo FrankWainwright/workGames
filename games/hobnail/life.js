@@ -76,16 +76,17 @@
           }
           const s = (q - g.down) / (1 - g.down), e = soft((s - 0.08) / 0.84), hop = sin(PI * clamp(s * 1.02, 0, 1)) ** 0.8, a = f.from, b = f.to;
           f.x = a[0] + (b[0] - a[0]) * e; f.z = a[2] + (b[2] - a[2]) * e; f.y = a[1] + (b[1] - a[1]) * e + g.lift * hop; f.yaw = a[3] + wrap(b[3] - a[3]) * e;
-          sway += -Math.sign(l.ankle[0]) * hop; tip += -Math.sign(l.ankle[2]) * hop; sum += a[1] + (b[1] - a[1]) * e;
+          sway += -Math.sign(l.ankle[0]) * hop; tip += -Math.sign(l.ankle[2]) * hop; sum += f.low = a[1] + (b[1] - a[1]) * e;
         } else {
           if (f.up) { f.up = false; [f.x, f.y, f.z, f.yaw] = f.to; if (events) events.push({ kind: 'step', at: [f.x, f.y, f.z], size: this.tall, who: this, foot: k }); }
-          sum += f.y;
+          sum += f.low = f.y;
         }
       });
       // the body goes with the ground under its feet, sinks a little into every step and leans away from the leg that is up
       const n = this.feet.length, base = sum / n, late = 1 - Math.exp((-dt * 5) / g.T); this.base += (base - this.base) * late;
+      let sx = 0, sz = 0, nx = 0, nz = 0; this.feet.forEach((f, k) => { const l = this.rig.legs[k], y = (f.low ?? f.y) - base; sx += l.ankle[0] * y; nx += l.ankle[0] ** 2; sz += (l.ankle[2] - (this.rig.mid ??= this.rig.legs.reduce((a, q) => a + q.ankle[2], 0) / n)) * y; nz += (l.ankle[2] - this.rig.mid) ** 2; }); this.hill = this.hill || [0, 0]; this.hill[0] += (atan2(sz, nz || 1) * 0.85 - this.hill[0]) * late; this.hill[1] += (atan2(sx, nx || 1) * 0.85 - this.hill[1]) * late; // it leans with the slope it stands on
       this.lean = (this.lean || 0) + (sway - (this.lean || 0)) * late; this.nod = (this.nod || 0) + (tip - (this.nod || 0)) * late;
-      this.y = this.base - (g.drop || 0) - (g.bob || 0) * (0.5 + 0.5 * cos(this.t / g.T * TAU * n)); this.roll = -this.lean * (g.lean ?? 0.014); this.pitch = this.nod * (g.lean ?? 0.014) * 0.7;
+      this.y = this.base - (g.drop || 0) - (g.bob || 0) * (0.5 + 0.5 * cos(this.t / g.T * TAU * n)); this.roll = -this.lean * (g.lean ?? 0.014) + this.hill[1]; this.pitch = this.nod * (g.lean ?? 0.014) * 0.7 - this.hill[0];
       this.place();
       const F = this.rig.flat || (this.rig.flat = H.math.one()), c = cos(this.yaw), s = sin(this.yaw), I = this.inv; // the machine's lean, undone
       for (let i = 0; i < 3; i++) { F[i] = I[i] * c + I[8 + i] * -s; F[4 + i] = I[4 + i]; F[8 + i] = I[i] * s + I[8 + i] * c; }
@@ -161,12 +162,12 @@
     { is: 'ropewalk', path: H.rope(), rope: true, u: 3880, speed: 4.2, t: 8 },
     { is: 'mudlark', path: ring(-260, -520, 60, 34, 1), u: 0, speed: 0.55, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
     { is: 'mudlark', path: ring(420, 420, 70, 40, -1), u: 40, speed: 0.55, t: 2, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
-    { is: 'mudlark', path: ring(-70, 50, 74, 48, 1), u: 60, speed: 0.55, t: 5, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
-    { is: 'skillet', path: ring(70, -40, 46, 30, -1), u: 10, speed: 0.42, o: 0.7, t: 2, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
+    { is: 'mudlark', path: ring(88, 46, 20, 30, 1), u: 60, speed: 0.55, t: 5, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
+    { is: 'skillet', path: ring(-88, -8, 20, 30, -1), u: 10, speed: 0.42, o: 0.7, t: 2, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
     { is: 'skillet', path: ring(-60, -455, 34, 12, 1), u: 0, speed: 0.42, o: 0, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
     { is: 'skillet', path: ring(40, -470, 26, 14, -1), u: 20, speed: 0.42, o: 0.4, t: 1, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
     { is: 'fiddler', path: ring(-120, -500, 44, 20, -1), u: 0, speed: 0.7, o: 0, lie: [1.4, 1.5] },
-    { is: 'fiddler', path: ring(1750, 1850, 120, 60, 1), u: 0, speed: 0.7, o: 0.3, lie: [1.4, 1.5] },
+    { is: 'fiddler', path: ring(1510, 1660, 60, 36, 1), u: 0, speed: 0.7, o: 0.3, lie: [1.4, 1.5] },
     { is: 'burrow', at: [22, -486], yaw: 2.2, lie: [0.9, 2.2], parked: true },
   ];
 

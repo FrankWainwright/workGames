@@ -23,7 +23,7 @@
       panel.querySelector('.hb-yard__extra').replaceChildren(...(M.parked ? [button('Set up camp', () => pose('parked'))] : [])); pose('stance', true);
     }
     /** Every joint goes to a pose; the sliders go with it. */
-    function pose(which, now) { if (run) auto.click(); const P = M[which] || {}; goal = {}; for (const r of rows) goal[r.b] = clamp(P[r.b] || 0, r.lo, r.hi); if (now) for (const r of rows) rig.set(r.b, goal[r.b]); }
+    function pose(which, now) { if (run) auto.click(); const P = M[which] || {}; goal = {}; for (const r of rows) goal[r.b] = clamp(P[r.b] || 0, r.lo, r.hi); if (now) for (const r of rows) { rig.set(r.b, goal[r.b]); r.input.value = goal[r.b]; } }
     catcher.addEventListener('pointerdown', (e) => { catcher.setPointerCapture(e.pointerId); let x = e.clientX, y = e.clientY; const move = (q) => { turn -= (q.clientX - x) * 0.006; tilt = clamp(tilt + (q.clientY - y) * 0.004, -0.02, 1.45); x = q.clientX; y = q.clientY; }, up = () => { catcher.removeEventListener('pointermove', move); catcher.removeEventListener('pointerup', up); catcher.removeEventListener('pointercancel', up); }; catcher.addEventListener('pointermove', move); catcher.addEventListener('pointerup', up); catcher.addEventListener('pointercancel', up); }, on);
     catcher.addEventListener('wheel', (e) => { e.preventDefault(); zoom = clamp(zoom * Math.exp(-e.deltaY * 0.0012), 0.5, max(8, R / 3)); }, { passive: false, ...on });
     show(id);

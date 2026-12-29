@@ -329,7 +329,9 @@ def lamplighter():
         for z in np.linspace(-44, 32, 9):
             k = (z + 58) / 98
             pts.append(V((19 * math.sin(math.pi * min(1, 0.06 + k * 0.92)) ** 0.62 + 3.2) * sx, 148 + 16 * k ** 2 - 8, z))
-        t.metal('galleries', K).pipe([p - X * 1.5 * sx for p in pts], 1.4, 5)
+        t.metal('galleries', K).pipe([p - X * 1.5 * sx - Y * 1.3 for p in pts], 1.1, 5)
+        rings = [[p + X * 0.15 * sx, p - X * 4.4 * sx, p - X * 4.4 * sx - Y * 0.35, p + X * 0.15 * sx - Y * 0.35] for p in pts]
+        t.tray('gallery decks', 'hull', K).loft([r[::-sx] for r in rings])  # what you walk on
         t.rail(pts, 1.1, 'base', B, 3, 0.07)
         for a, b in zip(pts[1:-1], pts[2:]):
             f = unit(np.cross(Y, b - a)) * (1 if sx < 0 else -1)
@@ -383,7 +385,7 @@ def lamplighter():
         sh = lofted([[tuple(c + about(X, -s * e) @ V(math.sin(q) * R, 0, math.cos(q) * R)) for q in np.linspace(-1.0, 1.0, 9)] + [tuple(c + about(X, -s * e) @ V(math.sin(q) * (R - 0.8), 0, math.cos(q) * (R - 0.8))) for q in np.linspace(1.0, -1.0, 9)] for e, R in ((22, 18.6), (40, 18.8), (58, 18.4), (74, 17.4))])
         t.put(sh, front(), O if s > 0 else G, ld, 'shutters', 'hull', crease=24)
     t.info['beam'] = dict(bone=hd, at=[float(v) for v in c], way=[0, 0, 1])
-    t.seat('gallery', V(20.6, 153.4, 6))
+    t.seat('gallery', V(19.0, 147.2, 6))
     t.seat('lamp', c + V(0, -9.2, -14), hd)
     organs.dress(t, 70, 8, names=('hull', 'keel', 'thighs', 'shins', 'neck', 'band'), big=0.9, boxes=0.8)
     t.info['stance'] = {'neck turn': 0, 'lamp tilt': 24, 'tail': -6, 'shutter up': -2}

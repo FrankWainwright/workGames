@@ -17,7 +17,7 @@
 
     // ------------------------------------------------------------ where he is
     put(x, z, y = null) { this.let(); this.mode = 'fall'; this.p = [x, y === null ? H.Land.at(x, z) + 0.05 : y, z]; this.v = [0, 0, 0]; }
-    aboard(actor, seat) { const p = actor.world(seat.at, seat.bone); this.put(p[0], p[2], p[1] + 0.4); this.S.near(this.p, 60); const f = this.floor(this.p, 3, 1.5); if (f) this.stand(f); }
+    aboard(actor, seat) { const p = actor.world(seat.at, seat.bone); this.put(p[0], p[2], p[1] + 0.4); this.S.near(this.p, 60); let f = null; for (const up of [0.2, 0.9, 3]) if (!f || f.n[1] < 0.6) f = this.floor(this.p, up, 1.5) || f; if (f) this.stand(f); }
     let() { this.on = null; this.hook = null; this.ladder = null; }
     /** Remember a place on something that moves. */
     hold(at, who, bone) { if (!who) return { at: [...at], who: null }; const q = who.local(at); return { who, bone, at: point(H.math.back(who.rig.bone[bone]), q), yaw: this.facing(who, bone) }; }
