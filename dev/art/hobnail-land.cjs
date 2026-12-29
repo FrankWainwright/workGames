@@ -5,7 +5,7 @@
 // It is worked out here and not in the game because water running downhill multiplies the last digit of every number: two browsers
 // would get two planets.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), D = path.join(__dirname, '../../games/hobnail/');
-require(D + 'places.js'); const PL = globalThis.Hobnail.PLACES;
+require(D + 'places.js'); require(D + 'rail.js'); const PL = globalThis.Hobnail.PLACES, RING = globalThis.Hobnail.railWay();
 const { sin, cos, abs, min, max, hypot, floor, sqrt, PI, atan2, exp, round, ceil } = Math, TAU = PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k, step = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const SIZE = PL.SIZE, N = 800, G = SIZE / N, HALF = SIZE / 2, KINDS = PL.KINDS, COARSE = 4;
@@ -105,11 +105,19 @@ function work(h, P) {
   // the sea in front of the quays is deep enough for boats
   for (const t of PL.towns) if (t.port) { const { far } = nearest([[t.port.x, t.port.z]], t.port.r + 120); for (let o = 0; o < N * N; o++) if (far[o] < t.port.r + 90) h[o] = mix(h[o], min(h[o], -9), 1 - step(t.port.r - 20, t.port.r + 90, far[o])); }
   for (const t of PL.towns) grade([[t.x, t.z]], [t.y], { wide: t.r, soft: t.soft, cut: t.cut });
+  { // the railway: a level yard under every halt, and a gorge wherever the ground is higher than the line
+    const way = Array.from({ length: RING.N }, (_, i) => [RING.X[i], RING.Z[i]]), { far, who } = nearest(way, 170), SLOT = 22, WIDE = 26;
+    for (let o = 0; o < N * N; o++) { if (who[o] < 0) continue; const low = RING.Y[who[o]] - SLOT; if (h[o] <= low) continue; const x = ((o % N) + 0.5) * G - HALF, z = (floor(o / N) + 0.5) * G - HALF, d = max(0, far[o] - WIDE) * (1 + P.fbm(x / 120, z / 120, 3) * 0.5), top = low + d * 1.5 + max(0, d - 40) * 2.5; if (h[o] > top) { h[o] = max(low, min(h[o], mix(top, steps(top + P.n(x / 90, z / 90) * 12, 34, 0.2), 0.8 * step(8, 40, d)))); made[o] = max(made[o], 0.6 * step(60, 10, far[o])); } }
+    for (const t of RING.halts) { const s = [-12, -9, -6, -3, 0, 3, 6, 9, 12].map((j) => way[(t.i + j + RING.N) % RING.N]); grade(s, s.map(() => t.ground), { wide: 44, soft: 90 }); }
+  }
   for (const r of PL.roads) {
-    const w = along(r.way, false), n = w.length; let y = w.map(([x, z]) => at(h, x, z)); const hard = w.map(([x, z]) => { for (const t of PL.towns) if (hypot(x - t.x, z - t.z) < t.r) return t.y; if (r.id === 'haul' && hypot(x - PL.mine.x, z - PL.mine.z) < PL.mine.r - 20) return PL.mine.y; return null; }); if (r.ends) for (let i = 0; i < 5; i++) { hard[i] = r.ends[0]; hard[n - 1 - i] = r.ends[1]; }
-    if (r.cut) y = y.map((v) => min(v, 24)); y = blur(y.map((v) => max(v, 4)), 14); y = y.map((v, i) => hard[i] ?? v); for (let turn = 0; turn < 4000; turn++) { let moved = false; for (let i = 0; i + 1 < n; i++) { const d = y[i + 1] - y[i], most = (r.steep || 0.1) * 10; if (abs(d) > most + 1e-3) { const e = (abs(d) - most) * Math.sign(d), a = hard[i] === null, b = hard[i + 1] === null; if (a && b) { y[i] += e / 2; y[i + 1] -= e / 2; } else if (a) y[i] += e; else if (b) y[i + 1] -= e; if (a || b) moved = true; } } if (!moved) break; }
+    const w = along(r.way, false), n = w.length; let y = w.map(([x, z]) => at(h, x, z)); const hard = w.map(([x, z]) => { for (const t of PL.towns) if (hypot(x - t.x, z - t.z) < t.r) return t.y; if (r.id === 'haul' && hypot(x - PL.mine.x, z - PL.mine.z) < PL.mine.r - 20) return PL.mine.y; for (const t of RING.halts) if (hypot(x - RING.X[t.i], z - RING.Z[t.i]) < 100) return t.ground; return null; }); if (r.ends) for (let i = 0; i < 5; i++) { hard[i] = r.ends[0]; hard[n - 1 - i] = r.ends[1]; }
+    if (r.cut) y = y.map((v) => min(v, 24)); y = blur(y.map((v) => max(v, 4)), 14); y = y.map((v, i) => hard[i] ?? v); 
+    w.forEach(([x, z], i) => { if (hard[i] !== null || r.ends) return; let d = 1e9, low = 0; for (let k = 0; k < RING.N; k++) { const q = hypot(RING.X[k] - x, RING.Z[k] - z); if (q < d) { d = q; low = RING.Y[k]; } } if (d < 42 && y[i] > low - 15) y[i] = hard[i] = max(4, low - 15); }); // it goes under the railway, with room for a truck
+    for (let turn = 0; turn < 4000; turn++) { let moved = false; for (let i = 0; i + 1 < n; i++) { const d = y[i + 1] - y[i], most = (r.steep || 0.1) * 10; if (abs(d) > most + 1e-3) { const e = (abs(d) - most) * Math.sign(d), a = hard[i] === null, b = hard[i + 1] === null; if (a && b) { y[i] += e / 2; y[i + 1] -= e / 2; } else if (a) y[i] += e; else if (b) y[i + 1] -= e; if (a || b) moved = true; } } if (!moved) break; }
     y = blur(y, 4).map((v, i) => hard[i] ?? v); grade(w, y, { wide: r.half, soft: r.cut ? 150 : 80, cut: r.cut }); r.y = y; r.w = w;
   }
+  for (const t of RING.halts) { const s = [-3, 0, 3].map((j) => [RING.X[(t.i + j + RING.N) % RING.N], RING.Z[(t.i + j + RING.N) % RING.N]]); grade(s, s.map(() => t.ground), { wide: 48, soft: 26 }); } // a road that comes by must not lift the yard again
   // no pools a hand deep behind a beach, and nothing higher than the sea out at the edge of the map
   for (let o = 0; o < N * N; o++) { const x = abs(((o % N) + 0.5) * G - HALF), z = abs((floor(o / N) + 0.5) * G - HALF); h[o] = mix(h[o], min(h[o], -60), step(HALF - 500, HALF - 150, max(x, z))); }
   return made;

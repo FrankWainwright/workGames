@@ -20,7 +20,7 @@
     // ------------------------------------------------------------ where he is
     put(x, z, y = null) { this.let(); this.mode = 'fall'; this.p = [x, y === null ? H.Land.foot(x, z) + 0.05 : y, z]; this.v = [0, 0, 0]; }
     aboard(actor, seat) { const p = actor.world(seat.at, seat.bone); this.put(p[0], p[2], p[1] + 0.4); this.S.near(this.p, 60); let f = null; for (const up of [0.2, 0.9, 3]) if (!f || f.n[1] < 0.6) f = this.floor(this.p, up, 1.5) || f; if (f) this.stand(f); }
-    let() { this.on = null; this.hook = null; this.ladder = null; }
+    let() { this.on = null; this.hook = null; this.ladder = null; this.near = null; }
     /** Remember a place on something that moves. */
     hold(at, who, bone) { if (!who) return { at: [...at], who: null }; const q = who.local(at); return { who, bone, at: point(H.math.back(who.rig.bone[bone]), q), yaw: this.facing(who, bone) }; }
     now(h) { return h.who ? h.who.world(h.at, h.bone) : h.at; }
@@ -41,18 +41,23 @@
       this.S.near(this.p, REACH + 20); this.carry(dt);
       if (line) this.shoot(input.aim);
       if (!input.line && this.hook && this.mode === 'line') { this.hook = null; this.mode = 'fall'; this.events.push({ kind: 'let' }); }
+      if (this.trains && !this.near && !(this.on && this.on.who && this.on.who.set) && (this.mode === 'walk' || this.mode === 'fall')) this.blow(dt);
       const n = Math.ceil(dt / 0.017); for (let i = 0; i < n; i++) this[this.mode](dt / n, input, jump && i === 0);
+      if (this.near) { if (this.mode === 'fall') { this.near.at = this.near.who.local(this.p); this.near.v = this.drift; } else this.near = null; }
       const v = hypot(this.v[0], this.v[2]); if (this.mode === 'walk') { this.gone += v * dt; this.pace = v; } this.high = this.p[1] - H.Land.foot(this.p[0], this.p[2]); this.still = v < 0.2 && this.mode === 'walk' ? this.still + dt : 0;
       return this.events;
     }
     /** Everything has moved since the last step; go with what he stands on, climbs or hangs from. */
     carry(dt) {
       this.drift = [0, 0, 0]; this.turned = 0;
+      if (this.near) this.ride(); if (this.mode === 'fall' && this.near) { const n = this.near, p = n.who.world(n.at), y = n.who.yaw; this.turned = wrap(y - n.yaw); this.yaw += this.turned; n.yaw = y; if (dt > 0) this.drift = p.map((v, i) => (v - this.p[i]) / dt); this.p = p; return; }
       const h = this.mode === 'climb' ? null : this.mode === 'hang' || this.mode === 'line' ? this.hook : this.on; if (!h || !h.who) return;
       const p = this.now(h); if (this.mode === 'line') { return; }
       const was = this.mode === 'hang' ? this.spot : this.p, to = this.mode === 'hang' ? this.under(p) : p, d = [to[0] - was[0], to[1] - was[1], to[2] - was[2]]; this.p = [...to]; if (this.mode === 'hang') this.spot = [...to]; if (dt > 0) this.drift = d.map((v) => v / dt);
       const y = this.facing(h.who, h.bone); this.turned = wrap(y - h.yaw); this.yaw += this.turned; h.yaw = y;
     }
+    /** In the air inside a train, or just over its roof, he goes with it, as everybody does who jumps in one. Once he is out of it he only has its speed. */
+    ride() { const n = this.near, q = n.at, [lo, hi] = n.who.model.box; if (this.mode !== 'fall') { if (this.mode !== 'walk') this.near = null; return; } if (abs(q[0]) > hi[0] + 0.5 || q[1] < 0 || q[1] > hi[1] + 5 || q[2] < lo[2] - 2 || q[2] > hi[2] + 2) { this.near = null; this.v = this.v.map((v, i) => v + n.v[i]); } }
     turn(to, dt, k = 12) { this.yaw = wrap(this.yaw + wrap(to - this.yaw) * (1 - exp(-dt * k))); }
     want(input) { const a = sin(input.yaw), b = cos(input.yaw), l = max(1, hypot(input.x, input.y)); return [(-b * input.x + a * input.y) / l, (a * input.x + b * input.y) / l]; }
 
@@ -68,7 +73,7 @@
       } else this.leave();
       this.squash(dt);
     }
-    leave() { this.mode = 'fall'; this.v = [this.v[0] + this.drift[0], this.v[1] + max(-20, this.drift[1]), this.v[2] + this.drift[2]]; this.on = null; }
+    leave() { const who = this.on && this.on.who; if (who && who.set) { this.mode = 'fall'; this.near = { who, at: who.local(this.p), yaw: who.yaw, v: [...this.drift] }; this.on = null; return; } this.mode = 'fall'; this.v = [this.v[0] + this.drift[0], this.v[1] + max(-20, this.drift[1]), this.v[2] + this.drift[2]]; this.on = null; }
 
     fall(dt, input) {
       const w = this.want(input), v = this.v, sp = hypot(v[0], v[2]), burn = input.jump && this.tank > 0;
@@ -101,6 +106,12 @@
       const h = this.S.here.find((q) => q.a.actor === c.who && q.i === c.bone), m = h ? h.mid : [c.who.x, 0, c.who.z]; let x = this.p[0] - m[0], z = this.p[2] - m[2]; const l = hypot(x, z) || 1; x /= l; z /= l; if (l < 0.5) x = 1;
       for (let i = 0; i < 60; i++) { this.p[0] += x * 1.5; this.p[2] += z * 1.5; this.p[1] = H.Land.foot(this.p[0], this.p[2]); if (!this.S.ray([this.p[0], this.p[1] + 0.3, this.p[2]], [0, 1, 0], 2.2)) break; }
       this.let(); this.mode = 'fall'; this.v = [x * 9, 6, z * 9]; this.events.push({ kind: 'blown', who: c.who }); void dt;
+    }
+
+    /** A train goes by: its wind pulls at him, and whoever stands in its way is thrown off the line. trains: life.trains. */
+    blow(dt) {
+      const c = this.trains.hit(this.p); if (c) { const q = c.local(this.p), s = q[0] < 0 ? -1 : 1, f = c.turn ? -1 : 1, a = cos(c.yaw), b = sin(c.yaw), k = min(16, c.pace * 0.3); this.let(); this.mode = 'fall'; this.p[0] += a * s * 0.6; this.p[2] -= b * s * 0.6; this.v = [a * s * 11 + b * f * k, 7, -b * s * 11 + a * f * k]; this.events.push({ kind: 'blown', who: c }); return; }
+      const w = this.trains.wind(this.p); this.p[0] += w[0] * dt * (this.mode === 'walk' ? 0.35 : 1); this.p[2] += w[2] * dt * (this.mode === 'walk' ? 0.35 : 1); this.windy = hypot(w[0], w[2]);
     }
 
     // ------------------------------------------------------------ ladders

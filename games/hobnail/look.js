@@ -491,7 +491,7 @@
         const deep = Math.max(half * 2.2, 420) + (i > 1 ? 500 : 0), at = right.clone().multiplyScalar(a).addScaledVector(up, b).addScaledVector(L, c + deep);
         S.left = -half; S.right = half; S.top = half; S.bottom = -half; S.near = 0; S.far = deep * 2; S.position.copy(at); S.up.copy(up); S.lookAt(at.clone().sub(L)); S.updateMatrixWorld(true); S.updateProjectionMatrix();
         this.u.uCast.value[i].multiplyMatrices(S.projectionMatrix, S.matrixWorldInverse); this.u.uCastSize.value.setComponent(i, half);
-        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || (i > 0 && o.userData.fine < 200) || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
+        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || o.userData.fine < 60 || (i > 0 && o.userData.fine < 200) || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
         t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, S);
         for (const o of list) { o.visible = o.userData.was; if (o.userData.main) o.material = o.userData.main; }
       }

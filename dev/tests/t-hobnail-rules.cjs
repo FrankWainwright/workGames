@@ -4,7 +4,7 @@
 // in anybody's way: walkers, trucks, giants and flying boats. The crane of the Dray gets to every heap, workshop and landing, and
 // a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, towns, wood, chain, haul, jobs,
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs,
 //                                                 jobs2, boats
 const assert = require('assert');
 const os = require('os');
@@ -417,6 +417,162 @@ const PARTS = {
     for (const kind of ['trees', 'saplings', 'spires', 'bergs', 'rocks', 'crystals', 'stumps']) assert(H.Land.scatter(kind).length > 5, `no ${kind}`);
     assert.deepStrictEqual(H.Land.scatter('trees').slice(0, 5), H.Land.scatter('trees').slice(0, 5), 'the planet is the same every time');
     say(`world: ${life.all.length} machines for ${(steps * 0.5) / 60 | 0} minutes, never closer than ${close.toFixed(0)} m to each other (${pair}), ${ms.toFixed(2)} ms a step`);
+  },
+
+  // the Hoop: posts stand on the ground, roads, towns and giants pass under, over or beside it, nothing flies through it, and the
+  // trains keep to their timetable without ever meeting
+  async rail() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const R = H.rail();
+    const life = H.makeLife(globalThis.HobnailModels);
+    const T = life.trains;
+    assert.strictEqual(R.halts.length, 7);
+    const grid = new Map(); // points of the line, every few metres
+    for (let u = 0; u < R.L; u += 6) { const q = R.mid(u); const k = `${Math.floor(q.x / 200)},${Math.floor(q.z / 200)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); }
+    const line = (x, z) => { let best = null; let d = 1e9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of grid.get(`${Math.floor(x / 200) + i},${Math.floor(z / 200) + j}`) || []) { const e = hypot(q.x - x, q.z - z); if (e < d) { d = e; best = q; } } return { d, q: best }; };
+    let low = 1e9;
+    let steep = 0;
+    let bend = 0;
+    for (let u = 0; u < R.L; u += 10) {
+      const q = R.mid(u);
+      const n = R.mid(u + 10);
+      low = min(low, q.y - max(0, H.Land.plain(q.x, q.z)));
+      steep = max(steep, abs(n.y - q.y) / hypot(n.x - q.x, n.z - q.z));
+      bend = max(bend, abs(Math.atan2(Math.sin(n.yaw - q.yaw), Math.cos(n.yaw - q.yaw))) / 10);
+    }
+    assert(low > 6, `the beam is only ${low.toFixed(1)} m over the ground`);
+    assert(steep < 0.08 && 1 / bend > 180, `it climbs ${(steep * 100).toFixed(1)}% and bends at ${(1 / bend).toFixed(0)} m`);
+    let posts = 1e9;
+    for (const p of R.posts) { assert(p.y - p.ground > 5, 'a post without a height'); posts = min(posts, abs(H.Land.road(p.x, p.z))); }
+    assert(posts > 7, `a post stands ${posts.toFixed(1)} m from the middle of a road`);
+    for (const h of R.halts) for (let z = -40; z <= 40; z += 10) for (const x of [-15, 15]) { const g = H.Land.at(h.x + Math.cos(h.yaw) * x + Math.sin(h.yaw) * z, h.z - Math.sin(h.yaw) * x + Math.cos(h.yaw) * z); assert(abs(g - h.ground) < 0.2, `${h.name}: the yard is not level (${(g - h.ground).toFixed(2)} m)`); }
+    // half an hour: who comes near it, and do the trains keep apart
+    const walkers = life.all.filter((a) => a.feet && a.tall > 12);
+    const others = life.all.filter((a) => !a.feet && !a.set && a.id !== 'halt'); // boats, trucks, wheels, and whatever stands still
+    const still = new Set(others.filter((a) => a.still));
+    let foot = 1e9;
+    let air = 1e9;
+    let apart = 1e9;
+    let stops = 0;
+    let fast = 0;
+    const at = new Map();
+    for (let i = 0; i < 4500; i++) {
+      life.step(0.4);
+      for (const e of T.events) {
+        if (e.kind !== 'stands') continue;
+        stops++;
+        const h = T.halts.get(e.halt.id);
+        const q = h.local([e.set.ferry.x, e.set.ferry.y, e.set.ferry.z]);
+        assert(abs(abs(q[0]) - 10) < 0.3 && abs(q[2]) < 0.4, `${e.set.id} stops ${q[2].toFixed(2)} m from the tray of ${e.halt.name}`);
+        assert(e.set.line.id === 'out' ? q[0] > 0 : q[0] < 0, 'on its own side of the platform');
+        const told = at.get(e.set.id + e.halt.id);
+        if (told) assert(abs(told - life.t) < 1.5, `the board of ${e.halt.name} was wrong by ${abs(told - life.t).toFixed(1)} s`);
+      }
+      if (i % 50 === 0) for (const h of R.halts) for (const b of T.board(h.id)) if (b.in > 0) at.set(b.set.id + h.id, life.t + b.in);
+      for (const S of T.sets) {
+        fast = max(fast, S.now.v);
+        for (const P of T.sets) if (P !== S && P.line === S.line) { const d = (((P.now.u - S.now.u) % R.L) + R.L) % R.L; apart = min(apart, d, R.L - d); }
+      }
+      for (const a of walkers) for (const f of a.feet) { const w = line(f.x, f.z); if (!w.q || w.d > 60) continue; const r = (a.gait.foot || 5) * 0.5 + 5; if (f.y < w.q.y + 7 && w.d - r < foot) { foot = w.d - r; assert(foot > 0, `${a.key} treads on the line`); } }
+      for (const a of others) { if (still.has(a) && i) continue; const w = line(a.x, a.z); const b = a.model.box; if (!w.q || w.d > 60 + max(b[1][0], b[1][2])) continue; const lx = (w.q.x - a.x) * Math.cos(a.yaw) - (w.q.z - a.z) * Math.sin(a.yaw); const lz = (w.q.x - a.x) * Math.sin(a.yaw) + (w.q.z - a.z) * Math.cos(a.yaw); if (hypot(max(0, b[0][0] - lx, lx - b[1][0]), max(0, b[0][2] - lz, lz - b[1][2])) > 14) continue; const under = a.y + b[0][1]; const over = a.y + b[1][1]; const gap = max(under - (w.q.y + 6), w.q.y - 3 - over); if (gap < air) { air = gap; assert(gap > 0, `${a.name} (${a.id}) goes through the line at ${a.x.toFixed(0)}, ${a.z.toFixed(0)}: ${gap.toFixed(1)} m`); } }
+    }
+    assert(apart > 1000, `two trains come within ${apart.toFixed(0)} m of each other`);
+    assert(stops > 200 && fast < 126, `${stops} stops, ${fast.toFixed(0)} m/s`);
+    say(`rail: ${(R.L / 1000).toFixed(1)} km on ${R.posts.length} posts, ${low.toFixed(0)} m up at least, up to ${(fast * 3.6).toFixed(0)} km/h; ${stops} stops in 30 minutes, ${apart.toFixed(0)} m apart; giants tread ${foot === 1e9 ? 'nowhere near it' : `${foot.toFixed(0)} m from it`}, everything else passes it by ${air === 1e9 ? 'far' : `${air.toFixed(0)} m`}`);
+  },
+
+  // on foot: wait on a platform, board, jump at 100 m/s and land where he jumped, get off at the next halt, and never stand in front of one
+  async aboard() {
+    const { life, solids, dwarf: d } = await planet();
+    const T = life.trains;
+    for (const q of H.railSolids()) solids.add(q.actor, q.rows, q.index);
+    d.trains = T;
+    const step = (n, i = {}) => { for (let k = 0; k < n; k++) { life.step(1 / 30); d.step(1 / 30, { x: 0, y: 0, yaw: d.yaw, aim: null, ...i }); } };
+    const go = (p, n = 400) => { for (let k = 0; k < n; k++) { const q = p(); const dx = q[0] - d.p[0]; const dz = q[2] - d.p[2]; if (hypot(dx, dz) < 0.3) return true; step(1, { y: 1, yaw: Math.atan2(dx, dz) }); } return false; };
+    const h = T.halts.get('thaw');
+    d.aboard(h, h.model.seats[0]);
+    step(5);
+    assert.strictEqual(d.on.who, h, 'he stands on the platform');
+    let b = null;
+    for (let i = 0; i < 12000; i++) { step(1); b = T.board('thaw')[0]; if (b.set.kind === 'swift' && b.in === 0 && b.set.door === 1) break; }
+    const c = b.set.cars[2];
+    const door = c.model.move['door 1'].at;
+    go(() => c.world([-4, 1.3, door[2] - 0.86]));
+    go(() => c.world([-4, 1.3, door[2]]));
+    assert(go(() => c.world([0, 1.3, door[2]]), 120), 'he gets through the door');
+    assert.strictEqual(d.on.who, c, 'and stands in the coach');
+    while (b.set.now.v < 100) step(1);
+    const was = c.local(d.p);
+    step(1, { jump: true });
+    assert.notStrictEqual(d.mode, 'walk', 'he jumps');
+    for (let k = 0; k < 90 && d.mode !== 'walk'; k++) step(1);
+    const now = c.local(d.p);
+    assert(d.on && d.on.who === c && far(was, now) < 0.5, `at ${b.set.now.v.toFixed(0)} m/s he lands ${far(was, now).toFixed(2)} m from where he jumped`);
+    go(() => c.world([0, 1.3, -20]), 300);
+    assert.strictEqual(d.on.who, b.set.cars[3], 'he walks through to the ferry wagon');
+    while (!b.set.now.halt) step(1);
+    step(75);
+    assert.strictEqual(d.on.who, b.set.cars[3], 'and is still on it at the next halt');
+    // on the beam, with a train on its way
+    const S = T.sets.find((q) => q.kind === 'swift' && q.now.v > 0) || T.sets[0];
+    while (S.now.v < 80) step(1);
+    const p = S.line.at(S.now.u + S.nose + 260);
+    d.put(p.x, p.z, p.y + 0.3);
+    let hit = false;
+    for (let k = 0; k < 120 && !hit; k++) { step(1); hit = d.mode !== 'walk' && hypot(d.p[0] - p.x, d.p[2] - p.z) > 1; }
+    assert(hit, 'a train that comes throws him off the beam');
+    for (let k = 0; k < 900 && d.mode === 'air'; k++) step(1);
+    assert(d.p.every(Number.isFinite), 'and he is still somewhere');
+    say(`aboard: boards at Thaw, jumps at 100 m/s and lands ${far(was, now).toFixed(2)} m off, walks through to the next car, and a train throws him off the beam`);
+  },
+
+  // the truck and its wagon by train: onto the tray, up, over, along, down, and it stands there ready to drive
+  async ferry() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const life = H.makeLife(globalThis.HobnailModels);
+    const T = life.trains;
+    const { haul } = life;
+    const truck = life.find('burrow');
+    const d = H.makeDriver(truck, { haul });
+    const out = [];
+    for (const [from, to, side, hooked] of [['rimside', 'thaw', 1, true], ['bellows', 'ledge', -1, true], ['coldharbour', 'rimside', 1, false]]) {
+      const h = T.halts.get(from);
+      const p = h.world([(T.halts.size ? 17 : 0) * side, 0, hooked ? 9 : 2]);
+      Object.assign(truck, { x: p[0], z: p[2], yaw: h.yaw + 0.3 });
+      truck.y = H.Land.at(p[0], p[2]);
+      truck.place();
+      haul.hooked = hooked;
+      if (hooked) haul.behind();
+      d.start();
+      d.step(1 / 30, {});
+      const o = T.offer();
+      assert(o && o.halt === from, `${from}: nobody offers a tray`);
+      assert(T.take(o, to), 'and off it goes');
+      assert(!T.offer(), 'one trip at a time');
+      let t = 0;
+      let bar = 0;
+      let jump = 0;
+      let last = null;
+      while (T.trip && t < 1500) {
+        life.step(1 / 30);
+        t += 1 / 30;
+        const now = [truck.x, truck.y, truck.z];
+        if (last) jump = max(jump, far(now, last) * 30);
+        last = now;
+        if (hooked && T.trip && T.trip.state !== 'line') { const a = truck.world([0, 1.12, -8.42], 'trailer'); const b = haul.a.world([0, 1.14, 4.3]); bar = max(bar, abs(far(a, b) - 1.82)); }
+      }
+      const L = T.halts.get(to);
+      const q = L.local([truck.x, truck.y, truck.z]);
+      assert(!T.trip, `${from} to ${to} never ends`);
+      assert(abs(abs(q[0]) - 15) < 0.5 && abs(q[2]) < 20 && abs(truck.y - H.Land.foot(truck.x, truck.z)) < 0.4, `it stands at ${q.map((v) => v.toFixed(1))} of ${L.name}, ${(truck.y - H.Land.foot(truck.x, truck.z)).toFixed(2)} m over the ground`);
+      assert(jump < 127, `the truck jumps (${jump.toFixed(0)} m/s)`);
+      assert(bar < 0.05, `the bar of the wagon stretches by ${bar.toFixed(2)} m`);
+      d.start();
+      for (let i = 0; i < 90; i++) d.step(1 / 30, { x: 0, y: 1 });
+      assert(d.speed > 2, 'and it drives on');
+      out.push(`${from} to ${to} ${(t / 60).toFixed(1)} min`);
+    }
+    say(`ferry: ${out.join(', ')}`);
   },
 
   // the towns: every piece has its ground, and everybody who goes anywhere gets there without going through a house

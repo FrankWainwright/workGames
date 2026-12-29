@@ -91,6 +91,7 @@
       put(o + glow * 0.5, glow * 0.5, p, n, floor(mod(vWho * 61.0, 250.0)) + 2.0, clamp(1.05 - px / vBig * 30.0, 0.0, 0.75));
     }`;
 
+  H.ROCK = FRAG;
   H.makeCountry = (look, { more = 1 } = {}) => {
     const all = new THREE.Group(), P = H.shaders, SH = shapes(), Land = H.Land, V = P.LIB + VERT, F = P.LIB + P.SHADOW + P.LAMP + P.OUT + P.PEN + FRAG, herds = [], solids = new Map();
     const row = (m) => { const f = (a) => new THREE.BufferAttribute(new Float32Array(a), 3); return { position: f(m.pos), aNor: f(m.nor), aCol: f(m.col), index: new THREE.BufferAttribute(m.pos.length / 3 < 65536 ? new Uint16Array(m.idx) : new Uint32Array(m.idx), 1), r: Math.sqrt(m.pos.reduce((a, _, i) => (i % 3 ? a : max(a, m.pos[i] ** 2 + m.pos[i + 1] ** 2 + m.pos[i + 2] ** 2)), 0)), seen: m.seen }; };

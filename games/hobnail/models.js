@@ -27,7 +27,7 @@
   }
 
   /** What is too small to see from some hundreds of metres: half the triangles of a giant. */
-  const SMALL = /clips|conduits|ladders|rails|fittings|rivets|bolts|folk|pipes|wares|stools|table|flags|lines|lamp (rings|posts|arms|drums)|poles|container posts|handles|door|battens|stays|chains|cab frames|hub (caps|rings|drums)|bollards|boxes|braces|counters|kegs|barrels|benches|knuckles|antenna|cables|hooks|ram eyes|hoses|hose collars|motor (caps|rings)|\bpins|duct rims|tank bands|chairs|reactor bars|cross-heads/;
+  const SMALL = /clips|conduits|ladders|rails|fittings|rivets|bolts|folk|pipes|wares|stools|table|flags|lines|lamp (rings|posts|arms|drums)|poles|container posts|handles|door|battens|stays|chains|cab frames|hub (caps|rings|drums)|bollards|boxes|braces|counters|kegs|barrels|benches|knuckles|antenna|cables|hooks|ram eyes|hoses|hose collars|motor (caps|rings)|\bpins|duct rims|tank bands|chairs|reactor bars|cross-heads|seats|bags|(roller|skirt) |edge studs|window frames|roof walks|shaft posts|collars|flask bands/;
   /** A machine. The rows are listed in pack() of build_machines.py. */
   async function unpack(m) {
     const buf = await unzip(m.data), n = m.n;

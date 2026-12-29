@@ -63,10 +63,25 @@
       { id: 'skid', half: 38, steep: 0.2, ends: [166, 10], logs: true, way: [[-2855, 2425], [-2855, 2335], [-2815, 2272], [-2740, 2250], [-2690, 2250], [-2600, 2228], [-2480, 2172], [-2402, 2072], [-2440, 1962], [-2520, 1880], [-2486, 1790], [-2385, 1765], [-2300, 1830]] },
       { id: 'drag', half: 40, steep: 0.14, ends: [136, 126], logs: true, way: [[-4300, 2322], [-4307, 2400], [-4275, 2437], [-4225, 2446], [-4085, 2446]] },
     ],
+    /** The Ring, the railway on magnets: a closed line through these points, [x, z, how high its beams lie]. A halt is a straight piece;
+     *  `turn` is which way it runs there (0 south, 90 east, 180 north), y the level yard under it. Where the ground is higher than the line
+     *  a gorge is cut (dev/art/hobnail-land.cjs). gaps: [x, z, r] where no post may stand. rail.js lays it. */
+    rail: {
+      way: [
+        { halt: 'rimside', at: [60, -1510], turn: 146, y: 11 }, [255, -1850, 42], [270, -2150, 42], [180, -2500, 36], [10, -2900, 34], [-120, -3300, 34], [-130, -3680, 34], [40, -4010, 34], [400, -4210, 34],
+        { halt: 'thaw', at: [1120, -4240], turn: 90, y: 8 }, [1560, -4210, 34], [1930, -4040, 34], [2190, -3700, 34], [2400, -3280, 34], [2700, -2870, 34], [3080, -2620, 34], [3500, -2520, 36], [3930, -2370, 46], [4220, -2080, 58], [4470, -1850, 62], [4740, -1770, 56], [4910, -1630, 49],
+        { halt: 'clinker', at: [4960, -1300], turn: 0, y: 20 }, [4930, -970, 48], [4760, -790, 55], [4450, -740, 60], [4050, -760, 55], [3600, -780, 48], [3050, -770, 44], [2500, -620, 40], [2050, -420, 48], [1650, -200, 70], [1300, 60, 92], [1060, 420, 106], [970, 850, 104], [960, 1300, 86], [980, 1800, 62], [1030, 2250, 46], [1120, 2650, 48],
+        { halt: 'ledge', at: [1230, 3110], turn: 12, y: 22 }, [1270, 3650, 58], [1320, 4080, 66], [1400, 4440, 45],
+        { halt: 'bellows', at: [1440, 4850], turn: 0, y: 14 }, [1410, 5200, 42], [1230, 5440, 52], [880, 5500, 64], [440, 5320, 72], [0, 4950, 68], [-500, 4430, 60], [-950, 3900, 64], [-1330, 3330, 74], [-1520, 2750, 66], [-1540, 2200, 48],
+        { halt: 'rootfast', at: [-1490, 1650], turn: 180, y: 14 }, [-1560, 1100, 48], [-1760, 600, 50], [-1930, 100, 38], [-1930, -400, 32],
+        { halt: 'coldharbour', at: [-1880, -1080], turn: 176, y: 6 }, [-1860, -1410, 34], [-1700, -1620, 42], [-1400, -1640, 54], [-1050, -1460, 66], [-700, -1300, 68], [-380, -1240, 58], [-160, -1300, 46],
+      ],
+      gaps: [],
+    },
     /** Where the camper stands, and where he stands on the title page. */
     home: { truck: [392, -1452], yaw: 2.5, stand: [401, -1461] },
     /** Sea bed that has to be deep enough, or shallow enough, for something that is not a town: [x, z, r, soft, lowest, highest]. */
-    beds: [[3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126], [-4340, 2396, 24, 50, 133, 133]],
+    beds: [[3270, -2560, 300, 330, -32, -29], [3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126], [-4340, 2396, 24, 50, 133, 133]],
     /** The wood that is worked in Tallwood. stages: where the ropeway takes logs up and puts them down, near this place, and whether the
      *  chain goes down to its other side. heaps: where logs lie; turn: which way they point, in degrees (0 is north to south). boughs: the middle of each grafted bough, which way it runs, and where its Dawdle puts logs
      *  down, in metres along it. */
