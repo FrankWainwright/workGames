@@ -1,5 +1,5 @@
-// Photographs the menu cover for Hobnail inside the real game: a dwarf on the snow, and Cloudwader, 1,000 m tall, walking
-// over him. Development only.
+// Photographs the menu cover for Hobnail inside the real game: a dwarf on the square of Rimside next to his truck, and
+// Cloudwader, 1,000 m tall, walking past behind the roofs. Development only.
 //
 //   node dev/covers/hobnail.cjs out/                 writes out/hobnail.png
 //   node dev/covers/hobnail.cjs out/ all             tries every view in VIEWS: out/hobnail-<name>.png
@@ -9,15 +9,13 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const [out = '.', which = 'dusk'] = process.argv.slice(2);
-// Who it is of; how far off he stands, in which direction from it (radians, 0 is where it goes); where he looks up to (metres
-// over the ground), how far to the side; dusk; seconds that go by first; metres from
-// the camera to him.
+const [out = '.', which = 'square'] = process.argv.slice(2);
+// Where he stands and where he looks (metres on the map, height over the ground), how far to the side he stands in the picture,
+// dusk, metres from the camera to him, and where Cloudwader is on his way. No place: where the game starts.
 const VIEWS = {
-  giant: ['cloudwader', 640, 0.7, 330, -0.12, 0, 20, 5.5],
-  step: ['cloudwader', 520, 0.72, 300, -0.2, 0, 21, 6],
-  dusk: ['cloudwader', 640, 0.7, 330, -0.12, 0.7, 20, 5.5],
-  side: ['cloudwader', 700, 0.95, 330, 0.12, 0, 20, 5.5],
+  square: { up: 0.2, side: 0.05, dusk: 0.35, back: 4.2 },
+  quay: { at: [560, -1560], of: 'cloudwader', high: 330, side: -0.12, dusk: 0.6, back: 5 },
+  street: { town: 'bellows', side: -0.3, up: 0.1, dusk: 0.7, back: 4.5 },
 };
 
 (async () => {
@@ -31,21 +29,17 @@ const VIEWS = {
       await page.goto(`file://${ROOT}/index.html?debug&fancy#/play/hobnail`);
       await page.waitForFunction(() => window.__hobnail && window.__hobnail.mode === 'title', null, { timeout: 90000 });
       await page.addStyleTag({ content: '.hb-hud, .kit-hud, .kit-overlay, .player__bar, .kit-toast { display: none !important }' });
-      await page.evaluate(([id, far, way, high, side, dusk, wait, back]) => {
+      await page.evaluate((v) => {
         const g = window.__hobnail;
         g.loop.stop();
-        const a = g.life.find(id);
-        g.begin();
-        g.set({ dusk });
-        for (let i = 0; i < wait * 20; i++) g.life.step(1 / 20);
-        const w = a.yaw + way;
-        g.drop(a.x + Math.sin(w) * far, a.z + Math.cos(w) * far);
-        g.zoom(back);
-        for (let i = 0; i < 24; i++) {
-          g.aim(a.x, g.H.Land.at(a.x, a.z) + high, a.z);
-          g.set({ yaw: g.view.yaw + side });
-          g.frame(1 / 30, performance.now(), i > 20);
-        }
+        [...document.querySelectorAll('.kit-overlay button')].find((b) => /Start as/.test(b.textContent)).click();
+        if (v.town) g.GO.town(v.town);
+        if (v.at) g.drop(...v.at);
+        g.zoom(v.back);
+        const a = v.of && g.life.find(v.of);
+        if (a) g.aim(a.x, v.high, a.z);
+        g.set({ dusk: v.dusk, yaw: g.view.yaw + (v.side || 0), ...('up' in v ? { pitch: v.up } : {}) });
+        for (let i = 0; i < 40; i++) g.frame(1 / 30, performance.now(), i > 36);
       }, VIEWS[name]);
       await page.screenshot({ path: path.join(out, which === 'all' ? `hobnail-${name}.png` : 'hobnail.png') });
       await page.close();
