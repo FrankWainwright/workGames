@@ -13,7 +13,7 @@
     const dust = new THREE.Mesh(quad, look.own(`${P.LIB} in vec3 position; in vec4 aAt, aHow; uniform mat4 viewMatrix, projectionMatrix; out vec2 vAt; out vec4 vHow; out vec3 vPos; void main() { vAt = position.xy; vHow = aHow; vPos = aAt.xyz; vec4 v = viewMatrix * vec4(aAt.xyz, 1.0); v.xy += position.xy * aAt.w; gl_Position = projectionMatrix * v; if (aHow.w <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
       `${P.LIB} layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt; in vec4 vHow; in vec3 vPos;
       void main() { float s = vHow.x * 40.0, n = noise(vec3(vAt * 1.7 + s, s)) * 0.6 + noise(vec3(vAt * 4.0 + s, 3.0 + s)) * 0.3, r = length(vAt), k = smoothstep(1.0, 0.45, r + n * 0.75 - 0.25); k = smoothstep(0.1, 0.55, k) * vHow.w; float up = smoothstep(-0.35, 0.3, vAt.y + (n - 0.45) * 0.9);
-        vec3 c = mix(uHaze * 0.55, mix(uHaze, uGlow, 0.25) * 0.98, up) * mix(vec3(1.0), vec3(1.12, 0.94, 0.8), vHow.y); vec3 d = vPos - uEye; c = mix(c, airColour(normalize(d)), air(vPos)); oCol = vec4(c * k, k); oInk = vec4(0.0); }`, {}, soft)); dust.frustumCulled = false; dust.renderOrder = 6; dust.userData = { main: dust.material }; all.add(dust);
+        vec3 c = mix(uHaze * 0.55, mix(uHaze, uGlow, 0.25) * 0.98, up) * mix(vec3(1.0), vec3(1.12, 0.94, 0.8), clamp(vHow.y, 0.0, 1.0)); c = mix(c, mix(vec3(0.42, 0.52, 0.55), vec3(0.84, 0.88, 0.88), up), step(1.5, vHow.y)); if (vHow.y < -0.5) c = mix(vec3(0.16, 0.15, 0.16), vec3(0.36, 0.34, 0.34), up); vec3 d = vPos - uEye; c = mix(c, airColour(normalize(d)), air(vPos)); oCol = vec4(c * k, k); oInk = vec4(0.0); }`, {}, soft)); dust.frustumCulled = false; dust.renderOrder = 6; dust.userData = { main: dust.material }; all.add(dust);
     const bits = Array.from({ length: POOL }, () => ({ left: 0 })); let turn = 0;
     // ------------------------------------------------------------ flakes, sand, spores: a box of them that goes with the eye
     const N = 900, seed = new Float32Array(N * 3).map(() => random()), pts = new THREE.BufferGeometry(); pts.setAttribute('position', new THREE.BufferAttribute(seed, 3));
@@ -43,7 +43,7 @@
         for (const w of worn) {
           const p = w.a.world(w.at, w.bone), q = w.a.world([w.at[0] + w.way[0], w.at[1] + w.way[1], w.at[2] + w.way[2]], w.bone), d = V(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
           if (w.fire) { place(w.b, V(...p), d, w.long * (0.92 + 0.08 * sin(t * 31 + w.o)), w.r * 2.2); w.b.material.uniforms.uStrong.value = 0.34; continue; }
-          const on = 0.25 + 0.75 * dark; let l = 40; for (let i = 0; i < 40 && l < 700; i++) { const h = p[1] + d.y * l - H.Land.at(p[0] + d.x * l, p[2] + d.z * l); if (h < 1) break; l += max(3, h * 0.7); } place(w.b, V(...p), d, l * 1.04, l * 0.42); w.b.material.uniforms.uStrong.value = 0.42 * on; w.lamp.at.set(p[0] + d.x * l * 0.95, p[1] + d.y * l * 0.95 + 6, p[2] + d.z * l * 0.95); w.lamp.r = min(140, l * 0.32); w.lamp.on = l < 690;
+          const on = 0.25 + 0.75 * dark; let l = 40; for (let i = 0; i < 40 && l < 700; i++) { const h = p[1] + d.y * l - Math.max(0, H.Land.at(p[0] + d.x * l, p[2] + d.z * l)); if (h < 1) break; l += max(3, h * 0.7); } place(w.b, V(...p), d, l * 1.04, l * 0.42); w.b.material.uniforms.uStrong.value = 0.42 * on; w.lamp.at.set(p[0] + d.x * l * 0.95, p[1] + d.y * l * 0.95 + 6, p[2] + d.z * l * 0.95); w.lamp.r = min(140, l * 0.32); w.lamp.on = l < 690;
         }
       },
     };

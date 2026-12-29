@@ -7,7 +7,7 @@
 //   rope.off(x, z)   how far a place is from the lane
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), { sin, cos, PI, hypot, max, min, atan2, abs, floor } = Math, TAU = PI * 2;
-  const MID = [-2750, 2950], N = 17, ARM = 19, HIGH = 62, CLEAR = 47, BEND = 26; // metres: from trunk to cable, over the ground at a mast, over it anywhere, and of cable that a saddle bends
+  const MID = [-3700, 2400], N = 17, ARM = 19, HIGH = 62, CLEAR = 47, BEND = 26; // metres: from trunk to cable, over the ground at a mast, over it anywhere, and of cable that a saddle bends
   let made = null;
   function make() {
     const L = H.Land, wrap = (a) => atan2(sin(a), cos(a)), P = [];

@@ -3,11 +3,12 @@
 // This file is the shell: loading, the menus, flying, being a dwarf, driving, the cameras, keys, readouts and what is saved.
 // The rest, rules first (no page code, so they also run in Node; load them in this order):
 //   joints.js   hinges, legs, pistons and ropes of a machine       models/   the machines and the dwarves (generated)
-//   land.js     the ground, 14 by 14 km of it                      life.js   where every machine goes, and how it walks
+//   places.js   what is where on the map                           life.js   where every machine goes, and how it walks
+//   land.js     the ground, 16 by 16 km of it (its heights are in land-data.js, which is generated)
 //   solid.js    what a machine is to the touch                     walk.js   the dwarf: feet, ladders, line, thrusters
 //   drive.js    the camper truck
 // And drawing:
-//   look.js     air, light, lines, materials                       ground.js, country.js   the land and what stands on it
+//   look.js     air, light, lines, materials                       ground.js, country.js, water.js   land, what stands on it, sea
 //   models.js   unpacks a model        dwarf.js  poses a dwarf      fx.js     dust, flakes, flames       sound.js
 //   yard.js     the machine yard: every joint on a slider
 WorkGames.registerGame('hobnail', {
@@ -25,17 +26,17 @@ WorkGames.registerGame('hobnail', {
     const STEPS = 5 + MACHINES.length * 3 + 4; let done = 0; const tick = (text) => { done++; bar.style.width = `${min(100, (done / STEPS) * 100)}%`; if (text) what.textContent = text; return new Promise((r) => setTimeout(r)); };
     await Promise.all([kit.css(`${at}style.css`), kit.script('games/_shared/vendor/three.min.js'), kit.script('games/_shared/library/core.js')]);
     const L = WorkGames.library; await Promise.all([L.load('shapes'), L.font('bebas-neue'), L.font('barlow-condensed')]); await tick();
-    await own('joints', 'models', 'look', 'land', 'rope', 'ground', 'dwarf', 'life', 'solid', 'walk', 'drive', 'country', 'fx', 'sound', 'yard'); await tick();
+    await own('joints', 'models', 'look', 'places', 'land-data', 'land', 'rope', 'ground', 'water', 'dwarf', 'life', 'solid', 'walk', 'drive', 'country', 'fx', 'sound', 'yard'); await H.Land.load(); await tick();
     await Promise.all([...MACHINES, ...Object.keys(SUITS)].map((id) => kit.script(`${at}models/${id}.js`).then(() => tick()))); if (signal.aborted) return null;
-    const THREE = THREE_(), Land = H.Land, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+    const THREE = THREE_(), Land = H.Land, HOME = H.PLACES.home, KINDS = ['snow', 'sea', 'canyon', 'forest', 'heath', 'cinder', 'pit'], hole = H.PLACES.hole, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
     let look; try { look = H.makeLook(canvas); } catch (e) { loading.remove(); root.append(h('div', { class: 'hb-load' }, h('h2', {}, 'Hobnail'), h('p', {}, 'This PC cannot draw the planet: ' + e.message + '.'), h('button', { class: 'btn btn--primary', type: 'button', onclick: exit }, 'Back'))); return null; }
     const soft = look.soft, POOR = soft || prefs.graphics === 'low', G = { H, look, prefs, SUITS, MACHINES, kit, h, root, signal, save, calm };
     const world = new THREE.Group(); look.scene.add(world); G.world = world;
-    const eye = V(26, Land.at(26, -480) + 3, -480), ground = H.makeGround(look); world.add(ground.all); for (let i = 0; i < 40 && !ground.follow(eye, 60); i++) await new Promise((r) => setTimeout(r)); await tick('Planting trees 175 m tall');
+    const eye = V(HOME.stand[0], Land.at(...HOME.stand) + 3, HOME.stand[1]), ground = H.makeGround(look); world.add(ground.all); for (let i = 0; i < 40 && !ground.follow(eye, 60); i++) await new Promise((r) => setTimeout(r)); const water = H.makeWater(look); world.add(water.all); await tick('Planting trees 175 m tall');
     const country = H.makeCountry(look, { more: POOR ? 0.45 : 1 }); world.add(country.all); await tick('Bolting giants together');
     const life = H.makeLife(window.HobnailModels), S = H.makeSolids(), GEO = {}, bodies = new Map(), un = {};
-    const COVER = { snow: ['#b9c0c6', 0.4], sea: ['#b9c0c6', 0.3], canyon: ['#a98a68', 0.4], forest: ['#5d6b46', 0.35] }, near = (x, z) => { const w = Land.mix(x, z); return ['snow', 'sea', 'canyon', 'forest'][w.indexOf(max(...w))]; };
+    const COVER = { snow: ['#b9c0c6', 0.4], sea: ['#b9c0c6', 0.3], canyon: ['#a98a68', 0.4], forest: ['#5d6b46', 0.35], heath: ['#77704a', 0.25], cinder: ['#4a4444', 0.4], pit: ['#6e4a68', 0.25] }, near = (x, z) => { const w = Land.mix(x, z); return KINDS[w.indexOf(max(...w))]; };
     for (const id of MACHINES) { un[id] = await H.unpack(HobnailModels[id]); GEO[id] = await H.geometry(HobnailModels[id], un[id]); await tick(); if (signal.aborted) { look.dispose(); return null; } }
     for (const a of life.all) { S.add(a, un[a.id].r, un[a.id].T); const g = look.made(GEO[a.id], a.rig, { tall: a.tall, cover: a.tall > 8 ? COVER[near(a.x, a.z)] : null }); g.matrixAutoUpdate = false; world.add(g); bodies.set(a, g); }
     G.GEO = GEO; await tick('Waking one dwarf');
@@ -59,7 +60,7 @@ WorkGames.registerGame('hobnail', {
     // mode: 'title' (behind the menu), 'fly', 'walk', 'drive', 'yard'
     let mode = 'title', paused = true, yaw = 0, pitch = 0, t = 0, shake = 0, dusk = 0, duskTo = 0, duskAt = 300, wide = 72, speed = 60, wheel = 1, target = null, locked = false, dragging = null, lineHeld = false, region = '', regionAt = 0, foot = 0, light = null, slowest = 0, camBack = 3.4, ride = '', horn = 40, bare = false, still = 0;
     let tight = false; const vel = V(), CAMS = [['Close', 2.3, 0.95], ['Behind', 3.5, 1.05], ['Far', 9, 1.6], ['His eyes', 0, 1.12]], DAY = V(-0.5, 0.5, -0.7).normalize(), EVE = V(0.62, 0.24, -0.75).normalize();
-    const mixed = { snow: 0, sea: 0, canyon: 0, forest: 0, dusk: 0, cave: 0 }, air = { ...mixed, snow: 1 };
+    const mixed = { snow: 0, sea: 0, canyon: 0, forest: 0, heath: 0, cinder: 0, pit: 0, dusk: 0, cave: 0 }, air = { ...mixed, snow: 1 };
     const facing = () => V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)), lookAt = (x, y, z) => { yaw = atan2(x - eye.x, z - eye.z); pitch = clamp(atan2(y - eye.y, hypot(x - eye.x, z - eye.z)), -1.5, 1.5); };
     const middle = (a) => a.world([0, ((a.model.box[0][1] + a.model.box[1][1]) / 2), 0]), away = (a, p = eye) => { const m = middle(a); return hypot(m[0] - p.x, m[1] - p.y, m[2] - p.z); };
 
@@ -118,7 +119,7 @@ WorkGames.registerGame('hobnail', {
     /** The first look: the truck ahead to the right, and behind it Cloudwader, on its way past the camp. It is put there for that,
      *  unless it is close by already. */
     function arrive() {
-      const c = life.find('cloudwader'); GO.home(); if (away(c, V(burrow.x, burrow.y, burrow.z)) > 900) c.begin(470); hurry();
+      const c = life.find('cloudwader'); GO.home(); if (away(c, V(burrow.x, burrow.y, burrow.z)) > 900) c.begin(c.path.near(1180, -2120) - 150); hurry();
       const a = atan2(c.x - burrow.x, c.z - burrow.z), f = [sin(a), cos(a)]; drop(burrow.x - f[0] * 9 + f[1] * 7, burrow.z - f[1] * 9 - f[0] * 7); yaw = dw.yaw = atan2(c.x - dw.p[0], c.z - dw.p[2]); pitch = 0.24; entered();
     }
     /** Turned to the biggest thing in sight. */
@@ -127,15 +128,21 @@ WorkGames.registerGame('hobnail', {
     // ---------------------------------------------------------------- the map and the list of machines
     const MAP = 420; let sheet = null, marks = [];
     function paintMap() {
-      sheet = h('canvas', { width: MAP, height: MAP }); const c = sheet.getContext('2d'), n = 140, im = c.createImageData(n, n), col = [[176, 184, 192], [118, 142, 154], [150, 112, 84], [92, 106, 74]]; const hs = new Float32Array((n + 1) * (n + 1)); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) hs[j * (n + 1) + i] = Land.at((i / n - 0.5) * Land.SIZE, (j / n - 0.5) * Land.SIZE);
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * Land.SIZE, z = ((j + 0.5) / n - 0.5) * Land.SIZE, w = Land.mix(x, z), a = hs[j * (n + 1) + i], k = clamp(1 + (hs[j * (n + 1) + i + 1] - a) * 0.006 + (hs[(j + 1) * (n + 1) + i] - a) * 0.006, 0.6, 1.35), pit = hypot(x, z) < 400, o = (j * n + i) * 4; for (let q = 0; q < 3; q++) im.data[o + q] = pit ? [92, 40, 88][q] : clamp(w.reduce((s, v, r) => s + v * col[r][q], 0) * k, 0, 255); im.data[o + 3] = 255; }
-      const small = h('canvas', { width: n, height: n }); small.getContext('2d').putImageData(im, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(small, 0, 0, MAP, MAP); c.font = '700 15px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(20,22,28,.62)'; for (const [n2, x, z] of [['THE PALE', -4700, -5200], ['STILLWATER', 4700, -5600], ['THE SHELVES', 4700, 4600], ['TALLWOOD', -4600, 4600], ['THE PIT', 0, 620]]) c.fillText(n2, (x / Land.SIZE + 0.5) * MAP, (z / Land.SIZE + 0.5) * MAP);
+      const n = MAP * 2, g = Land.SIZE / n, col = [[190, 196, 203], [150, 170, 178], [156, 113, 84], [92, 108, 74], [150, 140, 92], [82, 77, 78], [128, 74, 116]], w = [0, 0, 0, 0, 0, 0, 0]; sheet = h('canvas', { width: n, height: n }); const c = sheet.getContext('2d'), im = c.createImageData(n, n), P = Land.plain, line = (pts) => { c.beginPath(); pts.forEach(([x, z], i) => c[i ? 'lineTo' : 'moveTo'](...spot(x, z).map((v) => v * 2))); c.stroke(); };
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = (i + 0.5) * g - Land.HALF, z = (j + 0.5) * g - Land.HALF, a = P(x, z), o = (j * n + i) * 4, pit = hypot(x - hole.x, z - hole.z) < hole.r - 10; let q;
+        if (a > 0 || pit) { Land.mix(x, z, w); const k = clamp(1 + (P(x + g, z) - a) * 0.02 + (P(x, z + g) - a) * 0.02, 0.55, 1.35); q = [0, 1, 2].map((e) => (pit ? [70, 32, 68][e] : w.reduce((s, v, r) => s + v * col[r][e], 0)) * k); } else { const d = clamp(-a / 90, 0, 1), k = a > -2.5 ? 0.5 : 1; q = [112 - 62 * d, 140 - 68 * d, 146 - 62 * d].map((v) => v * (k === 1 ? 1 : 0.62)); }
+        im.data[o] = q[0]; im.data[o + 1] = q[1]; im.data[o + 2] = q[2]; im.data[o + 3] = 255;
+      }
+      c.putImageData(im, 0, 0); c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = 'rgba(28,28,34,.55)'; for (const r of Land.ways) line(r.P); c.lineWidth = 1.8; c.strokeStyle = '#e6d9b8'; for (const r of Land.ways) line(r.P);
+      c.textAlign = 'center'; c.lineJoin = 'round'; const put = (t, x, z, size, fill, edge, dy = 0) => { c.font = `700 ${size}px "Barlow Condensed", sans-serif`; const [a, b] = spot(x, z); c.lineWidth = size / 5; c.strokeStyle = edge; c.strokeText(t, a * 2, b * 2 + dy); c.fillStyle = fill; c.fillText(t, a * 2, b * 2 + dy); };
+      H.PLACES.NAMES.forEach((t, i) => put(t.toUpperCase(), ...H.PLACES.LABELS[i], 31, 'rgba(20,22,28,.72)', 'rgba(236,230,218,.28)')); for (const t of H.PLACES.towns) { const [a, b] = spot(t.x, t.z), r = t.id === 'bellows' ? 10 : 7; c.fillStyle = '#ece6da'; c.strokeStyle = '#20242c'; c.lineWidth = 3; c.fillRect(a * 2 - r, b * 2 - r, r * 2, r * 2); c.strokeRect(a * 2 - r, b * 2 - r, r * 2, r * 2); put(t.name, t.x, t.z, 25, '#ece6da', 'rgba(24,26,32,.85)', -14); }
     }
     const spot = (x, z) => [(x / Land.SIZE + 0.5) * MAP, (z / Land.SIZE + 0.5) * MAP];
     function machines(back) {
       if (!sheet) paintMap(); const first = screen !== 'machines'; screen = 'machines'; if (first) { unlock(); sound.hush(true); paused = true; }
-      const map = h('canvas', { class: 'hb-map', width: MAP, height: MAP, 'aria-label': 'Map' }), c = map.getContext('2d'), list = h('div', { class: 'hb-list' }), big = life.all.slice().sort((a, b) => b.tall - a.tall), me = mode === 'title' ? V(burrow.x, burrow.y, burrow.z) : eye; let on = null;
-      const draw = () => { c.drawImage(sheet, 0, 0); marks = big.map((a) => [a, ...spot(a.x, a.z)]); for (const [a, x, y] of marks) { const r = clamp(2 + a.tall ** 0.45 * 0.42, 2.5, 11); c.beginPath(); c.arc(x, y, r, 0, PI * 2); c.fillStyle = a === on ? '#e8743b' : '#20242c'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#ece6da'; c.stroke(); } const [x, y] = spot(me.x, me.z); c.save(); c.translate(x, y); c.rotate(-yaw + PI); c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 3); c.lineTo(-6, 7); c.closePath(); c.fillStyle = '#e8743b'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#20242c'; c.stroke(); c.restore(); };
+      const map = h('canvas', { class: 'hb-map', width: MAP * 2, height: MAP * 2, 'aria-label': 'Map' }), c = map.getContext('2d'), list = h('div', { class: 'hb-list' }), big = life.all.slice().sort((a, b) => b.tall - a.tall), me = mode === 'title' ? V(burrow.x, burrow.y, burrow.z) : eye; let on = null;
+      c.scale(2, 2); const draw = () => { c.drawImage(sheet, 0, 0, MAP, MAP); marks = big.map((a) => [a, ...spot(a.x, a.z)]); for (const [a, x, y] of marks) { const r = clamp(2 + a.tall ** 0.45 * 0.42, 2.5, 11); c.beginPath(); c.arc(x, y, r, 0, PI * 2); c.fillStyle = a === on ? '#e8743b' : '#20242c'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#ece6da'; c.stroke(); } const [x, y] = spot(me.x, me.z); c.save(); c.translate(x, y); c.rotate(-yaw + PI); c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 3); c.lineTo(-6, 7); c.closePath(); c.fillStyle = '#e8743b'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#20242c'; c.stroke(); c.restore(); };
       const go = (f, a) => { GO[f](a); begin(); }, row = (a) => { const el = h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, a.name), h('span', {}, `${tallness(a)}, ${metres(away(a, me))} away`)), h('div', { class: 'hb-row__go' }, h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('fly', a) }, 'Fly to'), h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('under', a) }, 'Stand near'), (a.model.seats || []).length && h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('on', a) }, 'Get on'))); const pick = () => { on = a; draw(); }; el.addEventListener('pointerenter', pick); el.addEventListener('focusin', pick); return el; };
       const rows = new Map(big.filter((a) => a !== burrow).map((a) => [a, row(a)])); list.append(h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, 'Camp'), h('span', {}, `Burrow, your truck, ${metres(away(burrow, me))} away`)), h('div', { class: 'hb-row__go' }, h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => { GO.home(); begin(); } }, 'Go home'), h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => yard() }, 'Machine yard'))), ...rows.values());
       map.addEventListener('pointermove', (e) => { const b = map.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * MAP, y = ((e.clientY - b.top) / b.height) * MAP; let d = 18, n = null; for (const [a, p, q] of marks) { const l = hypot(p - x, q - y); if (l < d && a !== burrow) { d = l; n = a; } } if (n !== on) { on = n; draw(); if (n) rows.get(n).scrollIntoView({ block: 'nearest' }); for (const [a, r] of rows) r.classList.toggle('is-on', a === n); } });
@@ -171,19 +178,19 @@ WorkGames.registerGame('hobnail', {
     // ================================================================ one step
     function flying(dt, i) {
       const f = facing(), r = V(-cos(yaw), 0, sin(yaw)), high = max(0, eye.y - Land.at(eye.x, eye.z)), pace = (14 + min(high, 900) * 0.35) * wheel * (i.fast ? 5 : 1), want = V().addScaledVector(f, i.y).addScaledVector(r, i.x); want.y += i.up; want.multiplyScalar(pace); vel.lerp(want, 1 - exp(-dt * 5)); eye.addScaledVector(vel, dt);
-      eye.x = clamp(eye.x, -7000, 7000); eye.z = clamp(eye.z, -7000, 7000); eye.y = clamp(eye.y, Land.at(eye.x, eye.z) + 0.5, 3000); speed = vel.length();
+      eye.x = clamp(eye.x, -Land.HALF, Land.HALF); eye.z = clamp(eye.z, -Land.HALF, Land.HALF); eye.y = clamp(eye.y, Land.foot(eye.x, eye.z, 0) + 0.7, 3000); speed = vel.length();
     }
     function walking(dt, i) {
       const f = facing(), c = [eye.x, eye.y, eye.z], ev = dw.step(dt, { x: i.x, y: i.y, yaw, jump: i.jump, fast: i.fast, line: i.line, aim: { from: c, way: [f.x, f.y, f.z] } }); yaw = wrap(yaw + (dw.turned || 0)); speed = hypot(dw.v[0], dw.v[2]);
       for (const e of ev) {
         if (e.kind === 'land') { sound.hit(min(1, e.hard / 10)); if (!e.who && e.hard > 5) fx.puff(dw.p, { n: 6, size: 0.7, wide: 1.6, life: 1.1, strong: 0.5 }); shake = max(shake, min(0.1, e.hard * 0.008)); } else if (e.kind === 'shot') sound.line(); else if (e.kind === 'miss') say('Nothing to hold on to within 170 m', 1.6); else if (e.kind === 'arrive') sound.hit(0.7); else if (e.kind === 'blown') { shake = max(shake, 0.3); fx.puff(dw.p, { n: 14, size: 3, wide: 7, life: 2.2 }); say('Too close to the foot', 2); }
       }
-      const n = floor(dw.gone / 1.05); if (dw.mode === 'walk' && n !== foot && dw.pace > 0.6) { foot = n; const w = Land.mix(dw.p[0], dw.p[2]); sound.foot(dw.on ? 'iron' : w[0] > 0.5 ? 'snow' : w[1] > 0.5 ? 'ice' : 'earth'); if (!dw.on && dw.pace > 6) fx.puff(dw.p, { n: 1, size: 0.35, life: 0.7, strong: 0.35 }); }
+      const n = floor(dw.gone / 1.05); if (dw.mode === 'walk' && n !== foot && dw.pace > 0.6) { foot = n; const w = Land.mix(dw.p[0], dw.p[2]); sound.foot(dw.on ? 'iron' : dw.wet > 0.08 ? 'water' : Land.town(dw.p[0], dw.p[2], -20) ? 'stone' : w[0] > 0.5 ? 'snow' : w[1] > 0.5 ? 'ice' : 'earth'); if (dw.wet > 0.15) fx.puff([dw.p[0], dw.p[1] + min(0.9, dw.wet), dw.p[2]], { n: 2, size: 0.35, wide: 0.7, life: 0.6, strong: 0.7, colour: 2 }); else if (!dw.on && dw.pace > 6) fx.puff(dw.p, { n: 1, size: 0.35, life: 0.7, strong: 0.35 }); }
       const who = dw.on && dw.on.who ? dw.on.who : dw.hook && dw.hook.who; if (who && who.tall > 20 && ride !== who.key) { if (ride !== undefined && ride !== who.key) place.textContent = who.name; ride = who.key; regionAt = t; place.classList.add('is-on'); } else if (!who) ride = '';
     }
     function pose(dt) {
       const { d, b } = G.dwarf; head.on = false; if (mode === 'walk') b.visible = CAMS[prefs.cam][1] > 0 && !tight; if (!b.visible) return; let what = 'stand', o = { dt };
-      if (mode === 'title') { b.position.set(26, Land.at(26, -480), -480); b.rotation.y = 0.8; d.pose('stand', t, { dt, nod: -0.2 }); return; }
+      if (mode === 'title') { b.position.set(HOME.stand[0], Land.at(...HOME.stand), HOME.stand[1]); b.rotation.y = 0.8; d.pose('stand', t, { dt, nod: -0.2 }); return; }
       if (mode === 'drive') { const p = burrow.world([0.56, 1.72, 1.86]); b.position.set(p[0], p[1], p[2]); b.rotation.set(burrow.pitch, burrow.yaw, burrow.roll, 'YXZ'); d.pose('sit', t, { dt, look: clamp(-truck.steer * -0.01, -0.4, 0.4) }); return; }
       b.position.set(dw.p[0], dw.p[1], dw.p[2]); b.rotation.set(0, dw.yaw, 0); const f = facing(); head.on = dusk > 0.45 || air.cave > 0.4; head.at.set(dw.p[0] + f.x * 3.5, dw.p[1] + 1.5 + max(-0.6, f.y * 3.5), dw.p[2] + f.z * 3.5); const nod = clamp(-pitch * 0.55, -0.6, 0.3), turn = clamp(wrap(yaw - dw.yaw) * 0.6, -0.9, 0.9);
       if (dw.mode === 'walk') { if (dw.pace > 0.35) what = 'walk'; else if (still > 40) what = 'sit'; } else if (dw.mode === 'climb') what = 'climb'; else if (dw.mode === 'line' || dw.mode === 'hang') what = 'hang'; else what = dw.v[1] > 1 || dw.burn ? 'rise' : 'fall';
@@ -195,28 +202,29 @@ WorkGames.registerGame('hobnail', {
         const off = drive ? 0 : 0.2; // it stands a little to one side, so that he is not in the way
         if (l && !drive) { S.near(c, 190); const w = [-f.x - cos(yaw) * off, -f.y, -f.z + sin(yaw) * off], k = hypot(...w), hit = S.ray(c, w.map((v) => v / k), l * k + 0.4); if (hit) l = max(0, (hit.t - 0.3) / k); tight = l < min(far, tight ? 1.75 : 1.45); if (tight) { l = 0; c[1] = dw.p[1] + CAMS[3][2]; } } else tight = false; // no room behind him: his own eyes
         // low over the ground and looking up is where giants are giants: the eye slides along the ground, never through it
-        const aside = first ? 0 : l * off; eye.set(c[0] - f.x * l - cos(yaw) * aside, c[1] - f.y * l, c[2] - f.z * l + sin(yaw) * aside); if (first && drive) eye.set(...burrow.world([0.56, 3.0, 1.9])); const g = Land.at(eye.x, eye.z) + (drive ? 0.8 : 0.24); if (eye.y < g && !first) eye.y = g;
+        const aside = first ? 0 : l * off; eye.set(c[0] - f.x * l - cos(yaw) * aside, c[1] - f.y * l, c[2] - f.z * l + sin(yaw) * aside); if (first && drive) eye.set(...burrow.world([0.56, 3.0, 1.9])); const g = Land.foot(eye.x, eye.z, -0.05) + (drive ? 0.8 : 0.24); if (eye.y < g && !first) eye.y = g;
       }
     }
     const SHOTS = [['cloudwader', 1.05, 0.05, 0.5], ['graveyard', 1.3, 0.12, 0.35], ['millstone', 1.5, 0.05, 0.45], ['lamplighter', 1.1, 0.04, 0.5], ['basker', 1.0, 0.1, 0.4], ['ropewalk', 1.6, 0.1, 0.5], ['halfmoon', 1.3, 0.08, 0.5]]; let shot = 0, shotAt = -99;
     function showing() { // behind the menu: one giant after another, from near the ground
-      if (t - shotAt > 14) { shotAt = t; if (t > 1) shot = (shot + 1) % SHOTS.length; hurry(); } const [id, far, up, high] = SHOTS[shot], a = life.find(id), R = max(a.model.box[1][0], a.model.box[1][2], a.tall * 0.5), w = a.yaw + 0.6 + shot + (t - shotAt) * 0.008, x = a.x + sin(w) * R * (far + 0.6), z = a.z + cos(w) * R * (far + 0.6); eye.set(x, max(Land.at(x, z), a.high ? 0 : -1e9) + max(2, a.tall * up), z); lookAt(a.x, a.y + a.tall * high, a.z); yaw += 0.34;
+      if (t - shotAt > 14) { shotAt = t; if (t > 1) shot = (shot + 1) % SHOTS.length; hurry(); } const [id, far, up, high] = SHOTS[shot], a = life.find(id), R = max(a.model.box[1][0], a.model.box[1][2], a.tall * 0.5), w = a.yaw + 0.6 + shot + (t - shotAt) * 0.008, x = a.x + sin(w) * R * (far + 0.6), z = a.z + cos(w) * R * (far + 0.6); eye.set(x, max(Land.at(x, z), 0) + max(2, a.tall * up), z); lookAt(a.x, a.y + a.tall * high, a.z); yaw += 0.34;
     }
     function weather(dt) {
-      if ((duskAt -= dt) < 0) { duskTo = duskTo > 0.5 ? 0 : 1; duskAt = duskTo ? 200 : 420; } dusk += clamp(duskTo - dusk, -dt / 14, dt / 14); const w = Land.mix(eye.x, eye.z), r = hypot(eye.x, eye.z), cave = clamp((430 - r) / 90, 0, 1) * clamp((10 - eye.y) / 60, 0, 1), k = look.warm < 3 ? 1 : 1 - exp(-dt * 1.4), d = dusk * 0.85;
-      ['snow', 'sea', 'canyon', 'forest'].forEach((n, i) => { air[n] += (w[i] * (1 - d) * (1 - cave) - air[n]) * k; }); air.dusk += (d * (1 - cave) - air.dusk) * k; air.cave += (cave - air.cave) * k; look.setAir(air);
+      if ((duskAt -= dt) < 0) { duskTo = duskTo > 0.5 ? 0 : 1; duskAt = duskTo ? 200 : 420; } dusk += clamp(duskTo - dusk, -dt / 14, dt / 14); const w = Land.mix(eye.x, eye.z), r = hypot(eye.x - hole.x, eye.z - hole.z), cave = clamp((hole.r + 60 - r) / 90, 0, 1) * clamp((30 - eye.y) / 60, 0, 1), k = look.warm < 3 ? 1 : 1 - exp(-dt * 1.4), d = dusk * 0.85;
+      { const off = clamp(-Land.plain(eye.x, eye.z) / 40, 0, 0.75); for (let i = 0; i < 7; i++) w[i] *= 1 - off; w[1] += off; } // out at sea it is sea air, whatever land is near
+      KINDS.forEach((n, i) => { air[n] += (w[i] * (1 - d) * (1 - cave) - air[n]) * k; }); air.dusk += (d * (1 - cave) - air.dusk) * k; air.cave += (cave - air.cave) * k; look.setAir(air);
       // how far one can see comes and goes over some minutes; from high up the air is thinner still
       const clear = 1.5 + 0.9 * sin(t * 0.021 + 1.2) + 0.35 * sin(t * 0.057), u = look.u, lift = clamp((eye.y - 120) / 700, 0, 1); G.sight = (1 / u.uAir.value.x) * clear * (1 + lift * 2.6); u.uAir.value.x = 1 / G.sight; u.uAir.value.y *= 1.5; u.uDeck.value.set(390 + 40 * sin(t * 0.013), 520 + 40 * sin(t * 0.017), 0.009, 0.72 + 0.16 * sin(t * 0.011)); u.uL.value.copy(DAY).lerp(EVE, dusk).normalize();
-      G.flakes = { flakes: (air.snow * 0.8 + air.sea * 0.5 + air.canyon * 0.22 + air.forest * 0.25 + air.cave * 0.5) * (r < 1e9 ? 1 : 0), tint: air.cave > 0.5 ? [1, 0.55, 0.8] : air.canyon > 0.5 ? [0.75, 0.6, 0.45] : air.forest > 0.5 ? [0.85, 0.9, 0.6] : [0.95, 0.97, 1], big: air.canyon > 0.5 ? 0.02 : 0.032, go: air.cave > 0.5 ? [0.1, 0.35, 0.1] : air.forest > 0.5 ? [0.25, -0.12, 0.2] : [1.6 + sin(t * 0.3), air.canyon > 0.5 ? -0.1 : -1.1, 0.9], dark: dusk };
+      G.flakes = { flakes: (air.snow * 0.8 + air.sea * 0.5 + air.canyon * 0.22 + air.forest * 0.25 + air.heath * 0.12 + air.cinder * 0.6 + air.pit * 0.12 + air.cave * 0.5) * (r < 1e9 ? 1 : 0), tint: air.cave > 0.5 ? [1, 0.55, 0.8] : air.canyon > 0.5 ? [0.75, 0.6, 0.45] : air.forest > 0.5 ? [0.85, 0.9, 0.6] : air.cinder > 0.5 ? [0.35, 0.33, 0.33] : air.heath + air.pit > 0.5 ? [0.9, 0.85, 0.7] : [0.95, 0.97, 1], big: air.canyon > 0.5 ? 0.02 : 0.032, go: air.cave > 0.5 ? [0.1, 0.35, 0.1] : air.forest > 0.5 ? [0.25, -0.12, 0.2] : air.cinder > 0.5 ? [0.5, -0.35, 0.3] : air.heath + air.pit > 0.5 ? [1.1, 0.02, 0.6] : [1.6 + sin(t * 0.3), air.canyon > 0.5 ? -0.1 : -1.1, 0.9], dark: dusk };
     }
     function footfalls(events) {
-      for (const e of events) { if (e.kind !== 'step') continue; const d = hypot(e.at[0] - eye.x, e.at[1] - eye.y, e.at[2] - eye.z), size = e.size; if (d < 2600) sound.step(d, size / 10); const r = (e.who.gait.foot || size * 0.05) * 1.1; if (d < 1800 && size > 20) fx.puff(e.at, { n: size > 300 ? 26 : 12, size: r * 0.55, wide: r * 2.2, life: 3 + r * 0.12, up: 0.5, strong: 0.75 }); if (d < 900 && prefs.shake === 'on' && !calm) queue.push([t + d / 900, clamp((size / 1000) * (90 / (d + 60)) * 0.55, 0, 0.4)]); }
+      for (const e of events) { if (e.kind !== 'step') continue; const d = hypot(e.at[0] - eye.x, e.at[1] - eye.y, e.at[2] - eye.z), size = e.size; if (d < 2600) sound.step(d, size / 10); const r = (e.who.gait.foot || size * 0.05) * 1.1; if (e.at[1] < -1 && size > 20) { if (d < 3200) { const at = [e.at[0], 0.5, e.at[2]]; fx.puff(at, { n: size > 300 ? 34 : 14, size: r * 0.7, wide: r * 2.4, life: 2.4 + r * 0.07, up: 1.5, strong: 0.95, colour: 2 }); fx.puff(at, { n: 6, size: r * 1.1, wide: r * 0.5, life: 2 + r * 0.05, up: 2.4, strong: 0.9, colour: 2 }); } } else if (d < 1800 && size > 20) fx.puff(e.at, { n: size > 300 ? 26 : 12, size: r * 0.55, wide: r * 2.2, life: 3 + r * 0.12, up: 0.5, strong: 0.75 }); if (d < 900 && prefs.shake === 'on' && !calm) queue.push([t + d / 900, clamp((size / 1000) * (90 / (d + 60)) * 0.55, 0, 0.4)]); }
       while (queue.length && queue[0][0] <= t) shake = max(shake, queue.shift()[1]);
     }
     const queue = [];
     function readouts(dt) {
       if (hintLeft > 0 && (hintLeft -= dt) <= 0) hint.classList.remove('is-on'); if (bare) return;
-      const w = Land.mix(eye.x, eye.z), i = w.indexOf(max(...w)), name = eye.y < -20 && hypot(eye.x, eye.z) < 450 ? 'The Pit' : ['The Pale', 'Stillwater', 'The Shelves', 'Tallwood'][i]; if (name !== region && w[i] > 0.7 && !ride) { region = name; place.textContent = name; regionAt = t; place.classList.add('is-on'); } if (t - regionAt > 4) place.classList.remove('is-on');
+      const w = Land.mix(eye.x, eye.z), i = w.indexOf(max(...w)), T = Land.town(eye.x, eye.z, 30), wet = Land.plain(eye.x, eye.z) < -25, name = T ? T.name : wet && hypot(eye.x - 2100, eye.z + 2400) < 2000 ? 'The Sound' : wet ? region : H.PLACES.NAMES[i]; if (name !== region && (T || wet || w[i] > 0.7) && !ride) { region = name; place.textContent = name; regionAt = t; place.classList.add('is-on'); } if (t - regionAt > 4) place.classList.remove('is-on');
       const a = seen(); if (a !== target) { target = a; tag.hidden = !a; if (a) tag.firstChild.textContent = a.name; } if (a) { const n = a.tall / 1.4; tag.lastChild.textContent = `${tallness(a)}, ${n >= 3 ? `${round(n)} dwarves` : 'about three of you'}. ${metres(max(0, away(a) - a.tall * 0.4))} away`; }
       const aim = mode === 'walk' && (floor(t * 12) !== readouts.at) ? ((readouts.at = floor(t * 12)), dw.aimed({ from: [eye.x, eye.y, eye.z], way: facing().toArray() })) : undefined; if (aim !== undefined) cross.classList.toggle('is-on', !!aim); cross.hidden = mode === 'drive';
       tankBox.hidden = mode !== 'walk' || dw.tank > H.WALK.TANK - 0.01; tank.style.width = `${(dw.tank / H.WALK.TANK) * 100}%`; const high = eye.y - Land.at(eye.x, eye.z);
@@ -232,7 +240,7 @@ WorkGames.registerGame('hobnail', {
       const gap = last ? min(400, now - last) : 16; last = now; mean += (gap - mean) * 0.06; if (!soft && prefs.graphics === 'auto' && ++wait > 70) { if (mean > 25 && level < EASE.length - 1) { level++; best = level; wait = 0; mean = 17; } else if (mean < 17.6 && wait > 900) { if (level > best) level--; else if (best > 0) best--; wait = 0; } } [scale, look.ease] = soft ? [1, 3] : EASE[prefs.graphics === 'low' ? 5 : prefs.graphics === 'high' ? 0 : level];
       const w = root.clientWidth || 800, hh = root.clientHeight || 600, dpr = min(window.devicePixelRatio || 1, 1.5), k = soft ? min(1, 300 / hh) : scale * dpr; look.size(w * k, hh * k);
     }
-    G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: t, ...o });
+    G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: Land.time, ...o });
 
     const frame = (dt, now, draw = true) => {
       fit(now); if (yardOpen) { t += dt; yardOpen.step(dt); return; }
@@ -244,14 +252,14 @@ WorkGames.registerGame('hobnail', {
         // in thick air only the lamps of a machine are left
         for (const a of life.all) { bodies.get(a).matrix.fromArray(a.m); const d = away(a), b = bodies.get(a); b.visible = d < a.tall / (look.u.uPix.value * 1.2) + 60; const solid = d - a.R < G.sight * 4.6; for (const c of b.children) if (c.userData.tall) c.visible = solid; if (a.lamps) for (const l of a.lamps) { l.on = d < a.tall + 420; if (l.on) l.at.set(...a.world(l.p, l.bone)); } }
         pose(dt); const hook = mode === 'walk' && dw.hook && G.dwarf.b.visible; if (hook) { const p = dw.now(dw.hook), a = dw.p, s = dw.yaw; fx.line([a[0] - cos(s) * 0.1 + sin(s) * 0.16, a[1] + 1.45, a[2] + sin(s) * 0.1 + cos(s) * 0.16], p, dw.mode === 'line' ? 1 : 0.6); } else fx.line(null); fx.jets(dw.p, dw.yaw, mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0); sound.jet(mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0);
-        fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); country.follow(eye, mode === 'walk' ? V(...dw.p) : null, [1, 0.75, 0.5, 0.25][look.ease]);
+        look.u.uTime.value = Land.time; fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); country.follow(eye, mode === 'walk' ? V(...dw.p) : null, [1, 0.75, 0.5, 0.25][look.ease]);
         let hum = 0; for (const a of life.all) if (a.tall > 20) { const d = max(0, away(a) - a.tall * 0.5); hum = max(hum, clamp(1 - d / (a.tall * 1.6 + 60), 0, 1)); } const high = clamp((eye.y - Land.at(eye.x, eye.z)) / 400, 0, 1); sound.air({ wind: clamp(0.25 + high * 0.6 + speed / 120, 0, 1), height: high, cave: air.cave, hum, motor: mode === 'drive' ? 0.4 + abs(truck.speed) / 30 : 0 });
         if ((horn -= step) < 0 && mode !== 'title') { horn = 45 + Math.random() * 70; const c = life.all.filter((a) => a.tall > 100 && away(a) < 4500); if (c.length) { const a = c[floor(Math.random() * c.length)]; sound.horn(away(a), clamp(260 / a.tall, 0.55, 1.4)); } }
         readouts(dt);
       }
       if (!draw) return; const f = facing(), e = eye.clone(); if (shake > 0.002) { const q = shake; e.x += sin(t * 61) * q * 0.5; e.y += sin(t * 73 + 1) * q; e.z += cos(t * 57) * q * 0.5; shake *= exp(-dt * 3.2); }
       const push = mode === 'fly' ? clamp(speed / 900, 0, 0.4) : mode === 'walk' ? clamp((abs(dw.v[1]) - 22) / 60, 0, 0.5) : 0, fov = 72 + push * 14; wide += (fov - wide) * (1 - exp(-dt * 4));
-      look.frame({ eye: e, aim: e.clone().add(f), fov: wide, time: t, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3, casts: soft ? 1 : look.ease > 1 ? 2 : 4 }); look.hurry = false;
+      look.frame({ eye: e, aim: e.clone().add(f), fov: wide, time: Land.time, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3, casts: soft ? 1 : look.ease > 1 ? 2 : 4 }); look.hurry = false;
     }, loop = kit.loop(signal, (dt, now) => frame(dt, now));
     loading.remove(); title(); loop.start();
     if (DEBUG) window.__hobnail = { G, H, GO, look, life, dw, S, truck, eye, get mode() { return mode; }, get paused() { return paused; }, get screen() { return screen; }, set(o) { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('dusk' in o) { dusk = duskTo = o.dusk; } if ('t' in o) t = o.t; }, get view() { return { yaw, pitch, wide, scale, mean, sight: G.sight, stats: look.stats }; }, aim(x, y, z) { lookAt(x, y, z); }, zoom(l) { camBack = l; }, land, toFly, drop, loop, frame, begin, machines, pause, title, yard, get yardOpen() { return yardOpen; } };

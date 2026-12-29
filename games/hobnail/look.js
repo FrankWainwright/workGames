@@ -309,9 +309,12 @@
   const AIRS = {
     paper: { top: '#5d86b8', mid: '#a9c6dc', haze: '#e9e9ea', glow: '#ffffff', dim: [0.72, 0.69, 0.78], deep: [0.5, 0.46, 0.6], thick: 1e7, high: 1e5, floor: 0, cloud: '#e9e9ea' },
     snow: { top: '#56667a', mid: '#94a2ae', haze: '#b9c2c9', glow: '#efe6d6', dim: [0.6, 0.66, 0.78], deep: [0.36, 0.41, 0.54], thick: 430, high: 120, floor: 0, cloud: '#aeb7bf' },
-    sea: { top: '#3d5062', mid: '#76899a', haze: '#9fb0ba', glow: '#e6dcc4', dim: [0.55, 0.62, 0.74], deep: [0.32, 0.38, 0.52], thick: 400, high: 110, floor: 0, cloud: '#98a5ae' },
+    sea: { top: '#3d5062', mid: '#76899a', haze: '#9fb0ba', glow: '#e6dcc4', dim: [0.55, 0.62, 0.74], deep: [0.32, 0.38, 0.52], thick: 560, high: 120, floor: 0, cloud: '#98a5ae' },
     canyon: { top: '#5b6470', mid: '#a89684', haze: '#c0a88e', glow: '#f0d9b0', dim: [0.66, 0.56, 0.6], deep: [0.4, 0.32, 0.4], thick: 700, high: 190, floor: 0, cloud: '#c3b29d' },
     forest: { top: '#4a5e66', mid: '#879a92', haze: '#9eae9f', glow: '#e9e3bd', dim: [0.5, 0.59, 0.6], deep: [0.29, 0.36, 0.4], thick: 420, high: 130, floor: 0, cloud: '#a3b0a6' },
+    heath: { top: '#4f6276', mid: '#929e9f', haze: '#b1b4a7', glow: '#f3e3b8', dim: [0.58, 0.61, 0.68], deep: [0.35, 0.37, 0.46], thick: 620, high: 150, floor: 0, cloud: '#a9afa9' },
+    cinder: { top: '#3a3d48', mid: '#726a68', haze: '#8b7d76', glow: '#e79a63', dim: [0.56, 0.52, 0.6], deep: [0.32, 0.29, 0.38], thick: 470, high: 170, floor: 0, cloud: '#6f6664' },
+    pit: { top: '#40405a', mid: '#84748e', haze: '#a592a2', glow: '#eccbc6', dim: [0.58, 0.54, 0.7], deep: [0.34, 0.29, 0.46], thick: 560, high: 140, floor: 0, cloud: '#9c8c9b' },
     dusk: { top: '#1d2635', mid: '#3a4656', haze: '#566371', glow: '#c98e58', dim: [0.5, 0.56, 0.7], deep: [0.28, 0.32, 0.46], thick: 380, high: 120, floor: 0, cloud: '#3f4a58' },
     cave: { top: '#241630', mid: '#4a2450', haze: '#74386a', glow: '#d08a9c', dim: [0.56, 0.44, 0.64], deep: [0.32, 0.23, 0.44], thick: 620, high: 2000, floor: -300, cloud: '#74386a' },
   };

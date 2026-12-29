@@ -71,7 +71,10 @@
     // underfoot
     const chip = (seed) => S.rock(0.5, { seed: 'p' + seed, detail: 0, rough: 0.3, squash: 0.6 }).flat().paint((x, y, z, nx, ny) => (ny > 0.5 ? '#9a9a9c' : '#6b6b72'));
     const fern = (seed) => { const d = R('f' + seed), out = []; for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + d.range(-0.3, 0.3), l = d.range(0.6, 1), m = S.mesh(), c = WorkGames.library.colour.rgb(i % 2 ? '#64785a' : '#4c5f49').map((v) => v / 255), x = cos(a), z = sin(a), w = 0.11; const v = (r, y, s) => m.vert(x * r - z * s, y, z * r + x * s, 0, 1, 0, 0, 0, i % 2 ? '#64785a' : '#4c5f49'); const p = [v(0.04, 0, 0.02), v(0.04, 0, -0.02), v(l * 0.5, 0.42, w), v(l * 0.5, 0.42, -w), v(l, 0.26, 0)]; m.quad(p[0], p[2], p[3], p[1]); m.tri(p[2], p[4], p[3]); void c; out.push(m); } return join(out); };
-    return { tree, spire, berg, boulder, crystal, pole, chip, fern, stump, ropeway };
+        const tuft = (seed) => { const d = R('g' + seed), out = []; for (let i = 0; i < 9; i++) { const a = d() * TAU, l = d.range(0.35, 0.8), q = d() * 0.16, m = S.mesh(), c = d() < 0.75 ? ['#8b8152', '#9d9160'][i % 2] : '#6d5563', v = (x, y, z) => m.vert(x, y, z, 0, 1, 0, 0, 0, c); v(cos(a) * q - sin(a) * 0.05, 0, sin(a) * q + cos(a) * 0.05); v(cos(a) * q + sin(a) * 0.05, 0, sin(a) * q - cos(a) * 0.05); v(cos(a) * (q + l * 0.5), l, sin(a) * (q + l * 0.5)); m.tri(0, 1, 2); out.push(m); } return join(out); };
+    /** A stone that somebody set on end, long ago. */
+    const stone = (seed, near) => S.loft(Array.from({ length: near ? 6 : 3 }, (_, i, n = near ? 5 : 2) => { const d = R('s' + seed + i), k = i / n, w = 0.62 * (1 - 0.35 * k * k) * d.range(0.9, 1.08); return Array.from({ length: 7 }, (_, j) => { const a = (j / 7) * TAU; return [cos(a) * w * 0.8 + k * 0.2, k * 3.4 * (i === n ? 1 + 0.05 * cos(a) : 1), sin(a) * w * 0.45]; }); }), { closed: true, caps: true, flat: true, colour: '#74757a' }).paint((x, y, z, nx, ny) => (ny > 0.5 ? '#8d8f86' : y < 0.5 ? '#5e6152' : '#74757a'));
+    return { tree, spire, berg, boulder, crystal, pole, chip, fern, stump, ropeway, tuft, stone };
   }
 
   const VERT = `in vec3 position; in vec3 aNor, aCol; in vec4 aAt; in vec2 aHow; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform float uSize, uSway; out vec3 vPos, vNor, vCol; flat out float vWho; flat out float vBig;
@@ -110,18 +113,21 @@
     herd(Land.scatter('spires'), { make: SH.spire, kinds: 2, size: 150, tile: 1400, whole: 900, solid: 0.15, tall: 1 });
     herd(Land.scatter('bergs'), { make: SH.berg, kinds: 1, size: 60, tile: 1600, whole: 700, solid: 0.24, tall: 0.8 });
     const rocks = some(Land.scatter('rocks'), 1), at = (k, a) => rocks.filter((r) => { const w = Land.mix(r[0], r[2]); return w.indexOf(max(...w)) === k && a; });
-    [[0, [0.8, 0.82, 0.85, 0.9]], [1, [0.72, 0.77, 0.8, 0.8]], [2, [0.6, 0.45, 0.34, 0.95]], [3, [0.36, 0.41, 0.28, 0.85]]].forEach(([k, cap]) => { const L = at(k, true); if (L.length) herd(L, { make: SH.boulder, size: k === 2 ? 3.4 : 2.6, tile: 800, whole: 130, gone: 3200, cap, casts: 7, solid: 0.42, tall: 0.5 }); });
+    [[0, [0.8, 0.82, 0.85, 0.9]], [1, [0.72, 0.77, 0.8, 0.8]], [2, [0.6, 0.45, 0.34, 0.95]], [3, [0.36, 0.41, 0.28, 0.85]], [4, [0.46, 0.45, 0.3, 0.8]], [5, [0.2, 0.19, 0.2, 0.9]], [6, [0.42, 0.24, 0.4, 0.8]]].forEach(([k, cap]) => { const L = at(k, true); if (L.length) herd(L, { make: SH.boulder, size: k === 2 ? 3.4 : 2.6, tile: 800, whole: 130, gone: 3200, cap, casts: 7, solid: 0.42, tall: 0.5 }); });
+    herd(Land.scatter('stones'), { make: SH.stone, kinds: 2, size: 1.5, tile: 600, whole: 170, gone: 3000, casts: 7, solid: 0.36, tall: 3.2 });
     herd(Land.scatter('crystals'), { make: SH.crystal, kinds: 2, size: 4.4, tile: 600, whole: 160, gone: 3500, glow: 0.5, casts: 7, solid: 0.12, tall: 0.9 });
     // ------------------------------------------------------------ marked ways: from the camp to each country, a lamp every 55 m
     // the biggest crystals light what is round them
     Land.scatter('crystals').slice().sort((a, b) => b[3] - a[3]).slice(0, 46).forEach((r) => look.lamps.push({ at: new THREE.Vector3(r[0], r[1] + r[3] * 2.2, r[2]), r: 9 + r[3] * 5, colour: new THREE.Vector3(1.0, 0.42, 0.78), on: true }));
-    const poles = []; for (const way of H.WAYS) { let d = 0; for (let i = 0; i + 1 < way.length; i++) { const [a, b] = [way[i], way[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); for (; d < L; d += 55) { const x = a[0] + ((b[0] - a[0]) * d) / L + cos(yaw) * 4, z = a[1] + ((b[1] - a[1]) * d) / L - sin(yaw) * 4; poles.push([x, Land.at(x, z) - 0.05, z, 1, yaw, 0]); } d -= L; } }
+    const poles = []; for (const w of Land.ways) for (let u = 30, k = 0; u < w.L; u += 58, k++) { const p = w.at(u), side = (w.id === 'haul' ? 9.5 : 7.5) * (k % 2 ? 1 : -1), x = p.x + cos(p.yaw) * side, z = p.z - sin(p.yaw) * side; if (Land.town(x, z, -30)) continue; poles.push([x, Land.at(x, z) - 0.05, z, 1, p.yaw, 0]); }
+    // over the ice there is no road, only the lamps: from Thaw to where the Lamplighters walk
+    { const a = H.PLACES.town('thaw'); for (let i = 0; i < 26; i++) { const x = a.x + 130 + i * 52, z = a.z - 60 - 210 * sin(i * 0.16); poles.push([x, Land.at(x, z) - 0.05, z, 1, 1.4, 0]); } }
     herd(poles, { make: SH.pole, kinds: 1, size: 1, tile: 700, whole: 60, gone: 900, casts: 3 });
     all.add(look.halos(poles.map((p) => [p[0], p[1] + 3.42, p[2], 0.1]), '#ffc27a'));
 
     // ------------------------------------------------------------ underfoot: chips and ferns on a grid that goes with whoever walks
-    const G = 2.1, N = 34, small = [['chip', 3, 0.16, 0.95], ['fern', 2, 0.55, 0.9]].map(([what, kinds, size]) => {
-      const un = { uSize: { value: 1 }, uSway: { value: what === 'fern' ? 0.02 : 0 }, uCap: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlows: { value: 0 } }, main = look.own(V, F, un, { side: THREE.DoubleSide }), depth = look.own(V, 'precision highp float; out vec4 o; void main() { o = vec4(1.0); }', un, { side: THREE.DoubleSide }), s = row(SH[what](1)), g = new THREE.InstancedBufferGeometry(); void kinds;
+    const G = 2.1, N = 34, small = [['chip', 3, 0.16, 0.95], ['fern', 2, 0.55, 0.9], ['tuft', 2, 0.6, 0.9]].map(([what, kinds, size]) => {
+      const un = { uSize: { value: 1 }, uSway: { value: what === 'chip' ? 0 : 0.03 }, uCap: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlows: { value: 0 } }, main = look.own(V, F, un, { side: THREE.DoubleSide }), depth = look.own(V, 'precision highp float; out vec4 o; void main() { o = vec4(1.0); }', un, { side: THREE.DoubleSide }), s = row(SH[what](1)), g = new THREE.InstancedBufferGeometry(); void kinds;
       for (const k of ['position', 'aNor', 'aCol']) g.setAttribute(k, s[k]); g.setIndex(s.index); const A = new THREE.InstancedBufferAttribute(new Float32Array(N * N * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(N * N * 2), 2); g.setAttribute('aAt', A); g.setAttribute('aHow', B); g.instanceCount = 0;
       const m = new THREE.Mesh(g, main); m.frustumCulled = false; m.matrixAutoUpdate = false; m.userData = { main, depth, tall: 1e9, always: true, casts: 1 }; all.add(m); return { m, g, A, B, what, size };
     });
@@ -129,8 +135,8 @@
     function feet(x, z) {
       const i0 = floor(x / G), j0 = floor(z / G); if (i0 === ci && j0 === cj) return; ci = i0; cj = j0; for (const s of small) s.n = 0;
       for (let j = j0 - N / 2; j < j0 + N / 2; j++) for (let i = i0 - N / 2; i < i0 + N / 2; i++) {
-        const a = dice(i, j, 1); if (a < 0.45) continue; const px = (i + dice(i, j, 2)) * G, pz = (j + dice(i, j, 3)) * G, w = Land.mix(px, pz), b = dice(i, j, 4), wood = w[3] > 0.5 && hypot(px, pz) > 560, s = small[wood && b < 0.75 ? 1 : 0]; if (!wood && a < 0.45 + 0.3 * w[0] + 0.25 * w[1]) continue;
-        const k = s.n++; s.A.setXYZW(k, px, Land.at(px, pz) - 0.02, pz, s.size * (0.5 + b * 1.5)); s.B.setXY(k, dice(i, j, 5) * TAU, dice(i, j, 6));
+        const a = dice(i, j, 1); if (a < 0.45) continue; const px = (i + dice(i, j, 2)) * G, pz = (j + dice(i, j, 3)) * G, w = Land.mix(px, pz), b = dice(i, j, 4), wood = w[3] > 0.5, moor = w[4] > 0.5, s = small[wood && b < 0.75 ? 1 : moor && b < 0.9 ? 2 : 0]; if (!wood && !moor && a < 0.45 + 0.3 * w[0] + 0.25 * w[1]) continue; const gh = Land.at(px, pz), r = Math.abs(Land.road(px, pz)); if (gh < 0.25 || (gh < 3 && s !== small[0]) || (s !== small[0] ? r < 7.5 : r < 4 && a < 0.8) || Land.town(px, pz, s === small[0] ? -30 : -5)) continue;
+        const k = s.n++; s.A.setXYZW(k, px, gh - 0.02, pz, s.size * (0.5 + b * 1.5)); s.B.setXY(k, dice(i, j, 5) * TAU, dice(i, j, 6));
       }
       for (const s of small) { s.g.instanceCount = s.n; s.A.needsUpdate = s.B.needsUpdate = true; }
     }
@@ -144,6 +150,4 @@
       solid(x, z, y, r) { const L = solids.get(floor(x / 60) + ',' + floor(z / 60)); if (!L) return null; for (const [a, b, c, q, h] of L) { const dx = x - a, dz = z - c, d = hypot(dx, dz); if (d < q + r && y < b + h && y > b - 30) return [dx / (d || 1), dz / (d || 1), q + r - d]; } return null; },
     };
   };
-  /** The marked ways, from the camp outward. */
-  H.WAYS = [[[-40, -470], [-300, -900], [-900, -1050], [-1500, -1600], [-2100, -2350]], [[60, -480], [500, -950], [1250, -1500], [2100, -2200]], [[440, 200], [900, 700], [1500, 1650]], [[-440, 220], [-900, 700], [-1700, 1500], [-2300, 2700]]];
 })();

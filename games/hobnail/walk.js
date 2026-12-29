@@ -4,6 +4,8 @@
 //   d.put(x, z)  or  d.aboard(actor, seat)
 //   life.step(dt); d.step(dt, { x, y, yaw, jump, line, aim: { from, way } });
 //
+// Water carries him: in the deep he floats with his chest in it, and wades more slowly the deeper it is.
+//
 // What stands on a machine goes with it: the place under his feet is remembered in the metres of the bone he stands on, and
 // looked up again after everything has moved. So a leg that swings takes him along, and he keeps that speed when he lets go.
 // d.mode: 'walk', 'fall', 'climb' (a ladder), 'line' (being reeled in), 'hang' (at the end of the line). d.events: what happened.
@@ -16,7 +18,7 @@
     constructor(solids, { solid = null } = {}) { Object.assign(this, { S: solids, solid, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, mode: 'fall', on: null, hook: null, tank: TANK, gone: 0, pace: 0, events: [], coyote: 0, held: {}, ladder: null, still: 0, high: 0 }); }
 
     // ------------------------------------------------------------ where he is
-    put(x, z, y = null) { this.let(); this.mode = 'fall'; this.p = [x, y === null ? H.Land.at(x, z) + 0.05 : y, z]; this.v = [0, 0, 0]; }
+    put(x, z, y = null) { this.let(); this.mode = 'fall'; this.p = [x, y === null ? H.Land.foot(x, z) + 0.05 : y, z]; this.v = [0, 0, 0]; }
     aboard(actor, seat) { const p = actor.world(seat.at, seat.bone); this.put(p[0], p[2], p[1] + 0.4); this.S.near(this.p, 60); let f = null; for (const up of [0.2, 0.9, 3]) if (!f || f.n[1] < 0.6) f = this.floor(this.p, up, 1.5) || f; if (f) this.stand(f); }
     let() { this.on = null; this.hook = null; this.ladder = null; }
     /** Remember a place on something that moves. */
@@ -26,8 +28,8 @@
 
     /** The floor under p: no more than `up` above it and `down` below. Land or machine, whichever is higher. */
     floor(p, up = STEP, down = 0.4) {
-      const g = H.Land.at(p[0], p[2]), hit = this.S.ray([p[0], p[1] + up, p[2]], [0, -1, 0], up + down); let f = null;
-      if (g <= p[1] + up + 0.4 && g >= p[1] - down) { const n = H.Land.lie(p[0], p[2], 0.6); f = { y: g, n, who: null }; }
+      const g = H.Land.foot(p[0], p[2]), hit = this.S.ray([p[0], p[1] + up, p[2]], [0, -1, 0], up + down); let f = null;
+      if (g <= p[1] + up + 0.4 && g >= p[1] - down) { const n = H.Land.slope(p[0], p[2]); f = { y: g, n, who: null }; }
       if (hit && (!f || hit.at[1] > f.y)) f = { y: hit.at[1], n: hit.n, who: hit.who, bone: hit.bone, name: hit.name };
       return f;
     }
@@ -40,7 +42,7 @@
       if (line) this.shoot(input.aim);
       if (!input.line && this.hook && this.mode === 'line') { this.hook = null; this.mode = 'fall'; this.events.push({ kind: 'let' }); }
       const n = Math.ceil(dt / 0.017); for (let i = 0; i < n; i++) this[this.mode](dt / n, input, jump && i === 0);
-      const v = hypot(this.v[0], this.v[2]); if (this.mode === 'walk') { this.gone += v * dt; this.pace = v; } this.high = this.p[1] - H.Land.at(this.p[0], this.p[2]); this.still = v < 0.2 && this.mode === 'walk' ? this.still + dt : 0;
+      const v = hypot(this.v[0], this.v[2]); if (this.mode === 'walk') { this.gone += v * dt; this.pace = v; } this.high = this.p[1] - H.Land.foot(this.p[0], this.p[2]); this.still = v < 0.2 && this.mode === 'walk' ? this.still + dt : 0;
       return this.events;
     }
     /** Everything has moved since the last step; go with what he stands on, climbs or hangs from. */
@@ -55,7 +57,7 @@
     want(input) { const a = sin(input.yaw), b = cos(input.yaw), l = max(1, hypot(input.x, input.y)); return [(-b * input.x + a * input.y) / l, (a * input.x + b * input.y) / l]; }
 
     walk(dt, input, jump) {
-      const w = this.want(input), go = hypot(...w), k = 1 - exp(-dt * 11), speed = RUN * (input.fast ? 1.85 : 1); this.v[0] += (w[0] * speed - this.v[0]) * k; this.v[2] += (w[1] * speed - this.v[2]) * k; if (go > 0.05) this.turn(atan2(w[0], w[1]), dt);
+      const w = this.want(input), go = hypot(...w), k = 1 - exp(-dt * 11), wet = this.on ? 0 : min(1, H.Land.wet(this.p[0], this.p[2])), speed = RUN * (input.fast ? 1.85 : 1) * (1 - 0.6 * wet); this.wet = wet; this.v[0] += (w[0] * speed - this.v[0]) * k; this.v[2] += (w[1] * speed - this.v[2]) * k; if (go > 0.05) this.turn(atan2(w[0], w[1]), dt);
       this.tank = min(TANK, this.tank + dt * 1.6);
       if (jump) { this.leave(); this.v[1] += JUMP; this.events.push({ kind: 'jump' }); return this.fall(dt, input, false); }
       const was = [...this.p]; this.p[0] += this.v[0] * dt; this.p[2] += this.v[2] * dt; this.clear();
@@ -73,14 +75,14 @@
       if (hypot(...w) > 0.05) { const a = 9 * dt, x = v[0] + w[0] * a, z = v[2] + w[1] * a, l = hypot(x, z), cap = max(sp, RUN * (input.fast ? 2.4 : 1.5)); v[0] = l > cap ? (x / l) * cap : x; v[2] = l > cap ? (z / l) * cap : z; this.turn(atan2(w[0], w[1]), dt, 5); }
       v[1] -= G * dt; if (burn) { v[1] += BURN * dt * (v[1] < 9 ? 1 : 0.4); this.tank -= dt; }
       // the boots brake by themselves: nobody dies of falling here
-      let under = this.p[1] - H.Land.at(this.p[0], this.p[2]); if (v[1] < -9) { const hit = this.S.ray([this.p[0], this.p[1] + 0.5, this.p[2]], [0, -1, 0], REACH); if (hit) under = min(under, this.p[1] - hit.at[1]); const safe = -Math.sqrt(2 * 34 * max(under - 0.8, 0) + 49); if (v[1] < safe) { v[1] = safe; this.brake = true; } else this.brake = false; } else this.brake = false;
+      let under = this.p[1] - H.Land.foot(this.p[0], this.p[2]); if (v[1] < -9) { const hit = this.S.ray([this.p[0], this.p[1] + 0.5, this.p[2]], [0, -1, 0], REACH); if (hit) under = min(under, this.p[1] - hit.at[1]); const safe = -Math.sqrt(2 * 34 * max(under - 0.8, 0) + 49); if (v[1] < safe) { v[1] = safe; this.brake = true; } else this.brake = false; } else this.brake = false;
       this.burn = burn || this.brake; v[1] = max(v[1], -FALL); const drag = exp(-dt * (sp > 14 ? 0.35 : 0.05)); v[0] *= drag; v[2] *= drag;
       const from = this.p[1], d = [v[0] * dt, v[1] * dt, v[2] * dt], l = len(d);
       if (l > 0.2) { const c = [this.p[0], this.p[1] + 0.8, this.p[2]], hit = this.S.ray(c, d.map((q) => q / l), l + WIDE); if (hit && hit.n[1] < 0.5) { const k = max(0, hit.t - WIDE) / l; d[0] *= k; d[1] *= k; d[2] *= k; const s = v[0] * hit.n[0] + v[1] * hit.n[1] + v[2] * hit.n[2]; if (s < 0) for (let c2 = 0; c2 < 3; c2++) v[c2] -= hit.n[c2] * s; } }
       this.p[0] += d[0]; this.p[1] += d[1]; this.p[2] += d[2]; this.clear(true);
       if (v[1] > 0) { const up = this.S.ray([this.p[0], this.p[1] + 0.5, this.p[2]], [0, 1, 0], TALL - 0.4); if (up) { this.p[1] = up.at[1] - TALL - 0.02; v[1] = min(0, v[1]); } }
-      if (v[1] <= 0.5) { const f = this.floor(this.p, max(0.3, from - this.p[1] + 0.3), 0.06); if (f && f.n[1] > 0.45) { this.stand(f); return; } if (f) { this.p[1] = max(this.p[1], f.y); v[0] += f.n[0] * 8 * dt; v[2] += f.n[2] * 8 * dt; const g = H.Land.at(this.p[0], this.p[2]); if (!f.who && this.p[1] <= g + 0.02) v[1] = max(v[1], -4); } }
-      const g = H.Land.at(this.p[0], this.p[2]); if (this.p[1] < g) { this.p[1] = g; if (v[1] < 0) { const n = H.Land.lie(this.p[0], this.p[2], 0.6); if (n[1] > 0.42) this.stand({ y: g, n, who: null }); else v[1] = -3; } }
+      if (v[1] <= 0.5) { const f = this.floor(this.p, max(0.3, from - this.p[1] + 0.3), 0.06); if (f && f.n[1] > 0.45) { this.stand(f); return; } if (f) { this.p[1] = max(this.p[1], f.y); v[0] += f.n[0] * 8 * dt; v[2] += f.n[2] * 8 * dt; const g = H.Land.foot(this.p[0], this.p[2]); if (!f.who && this.p[1] <= g + 0.02) v[1] = max(v[1], -4); } }
+      const g = H.Land.foot(this.p[0], this.p[2]); if (this.p[1] < g) { this.p[1] = g; if (v[1] < 0) { const n = H.Land.slope(this.p[0], this.p[2]); if (n[1] > 0.42) this.stand({ y: g, n, who: null }); else v[1] = -3; } }
       if (hypot(...w) > 0.3) this.grab(w);
     }
 
@@ -97,7 +99,7 @@
     squash(dt) {
       if (this.mode !== 'walk') return; const c = this.S.ray([this.p[0], this.p[1] + 0.3, this.p[2]], [0, 1, 0], 1.0); if (!c || (this.on && this.on.who === c.who && this.on.bone === c.bone)) return;
       const h = this.S.here.find((q) => q.a.actor === c.who && q.i === c.bone), m = h ? h.mid : [c.who.x, 0, c.who.z]; let x = this.p[0] - m[0], z = this.p[2] - m[2]; const l = hypot(x, z) || 1; x /= l; z /= l; if (l < 0.5) x = 1;
-      for (let i = 0; i < 60; i++) { this.p[0] += x * 1.5; this.p[2] += z * 1.5; this.p[1] = H.Land.at(this.p[0], this.p[2]); if (!this.S.ray([this.p[0], this.p[1] + 0.3, this.p[2]], [0, 1, 0], 2.2)) break; }
+      for (let i = 0; i < 60; i++) { this.p[0] += x * 1.5; this.p[2] += z * 1.5; this.p[1] = H.Land.foot(this.p[0], this.p[2]); if (!this.S.ray([this.p[0], this.p[1] + 0.3, this.p[2]], [0, 1, 0], 2.2)) break; }
       this.let(); this.mode = 'fall'; this.v = [x * 9, 6, z * 9]; this.events.push({ kind: 'blown', who: c.who }); void dt;
     }
 
@@ -128,8 +130,8 @@
 
     // ------------------------------------------------------------ the line
     aimed(aim) { // what the line would catch
-      const o = aim.from, d = aim.way, hit = this.S.ray(o, d, REACH + 8); let best = hit; let t = 0, last = o[1] - H.Land.at(o[0], o[2]);
-      for (let i = 0; i < 90; i++) { const s = t + clamp(last * 0.6, 0.6, 12); if (s > (best ? best.t : REACH + 8)) break; const h = o[1] + d[1] * s - H.Land.at(o[0] + d[0] * s, o[2] + d[2] * s); if (h < 0) { const k = t + ((s - t) * last) / (last - h), x = o[0] + d[0] * k, z = o[2] + d[2] * k; best = { t: k, at: [x, H.Land.at(x, z), z], n: H.Land.lie(x, z), who: null }; break; } t = s; last = h; }
+      const o = aim.from, d = aim.way, hit = this.S.ray(o, d, REACH + 8); let best = hit; let t = 0, last = o[1] - H.Land.foot(o[0], o[2]);
+      for (let i = 0; i < 90; i++) { const s = t + clamp(last * 0.6, 0.6, 12); if (s > (best ? best.t : REACH + 8)) break; const h = o[1] + d[1] * s - H.Land.foot(o[0] + d[0] * s, o[2] + d[2] * s); if (h < 0) { const k = t + ((s - t) * last) / (last - h), x = o[0] + d[0] * k, z = o[2] + d[2] * k; best = { t: k, at: [x, H.Land.foot(x, z), z], n: H.Land.lie(x, z), who: null }; break; } t = s; last = h; }
       if (!best) return null; const far = hypot(best.at[0] - this.p[0], best.at[1] - this.p[1] - 1, best.at[2] - this.p[2]); return far > REACH || far < 1.6 ? null : { ...best, far };
     }
     shoot(aim) {
@@ -144,7 +146,7 @@
       const s = l < fast * dt * 1.2 || l < 0.5; this.p = s ? [...to] : this.p.map((q, i) => q + v[i] * dt); void input;
       if (!s && h.t > 0.5) { // round corners rather than through them
         const o = this.S.push([this.p[0], this.p[1] + 0.8, this.p[2]], 0.4); if (o) for (let i = 0; i < 3; i++) this.p[i] += o.n[i] * o.deep; }
-      const g = H.Land.at(this.p[0], this.p[2]); if (this.p[1] < g) this.p[1] = g;
+      const g = H.Land.foot(this.p[0], this.p[2]); if (this.p[1] < g) this.p[1] = g;
       if (s) this.arrive(at);
     }
     arrive(at) {
