@@ -89,16 +89,17 @@ def hauler():
     t.number((3.55, 6.1, -17), 1.5, '308', about(Y, 90) @ about(X, -17), True, tip)
     # a heap of ore with something in it that shines
     rng = np.random.default_rng(12)
-    rock = t.tray('ore', 'paint', '#4b4350', tip)
+    lo = t.load('load', (0, 4.2, -17.6), 'ore', tip, heap=True)
+    rock = t.tray('ore', 'paint', '#4b4350', lo)
     heap = [(z, w, y) for z, w, y in ((-11.2, 1.6, 7.4), (-13.0, 2.9, 8.2), (-16, 3.2, 8.9), (-19, 3.2, 8.7), (-22, 3.0, 8.1), (-24.2, 2.0, 7.3))]
-    t.put(lofted(ribs([(z, [(0.05, 6.0), (w, 6.0), (w, 6.9), (w * 0.55, y - 0.35), (0.05, y)]) for z, w, y in heap])), front(), '#4b4350', tip, 'ore', 'paint', 20)
+    t.put(lofted(ribs([(z, [(0.05, 6.0), (w, 6.0), (w, 6.9), (w * 0.55, y - 0.35), (0.05, y)]) for z, w, y in heap])), front(), '#4b4350', lo, 'ore', 'paint', 20)
     for _ in range(46):
         z, x = rng.uniform(-23.6, -11.8), rng.uniform(-2.6, 2.6)
         y = np.interp(-z, [-q[0] for q in heap], [q[2] for q in heap]) - abs(x) * 0.42
         r = rng.uniform(0.18, 0.55)
         rock.cube((x, y, z), (r, r * 0.8, r * 0.9), about(unit(rng.normal(size=3)), rng.uniform(0, 180)))
         if rng.random() < 0.28:
-            t.light('ore light', 'magenta' if False else '#c45aa0', tip, False).cube((x + 0.3, y + 0.2, z), (r * 0.35, r * 0.7, r * 0.3), about(unit(rng.normal(size=3)), rng.uniform(0, 90)))
+            t.light('ore light', '#c45aa0', lo, False).cube((x + 0.3, y + 0.2, z), (r * 0.35, r * 0.7, r * 0.3), about(unit(rng.normal(size=3)), rng.uniform(0, 90)))
     t.piston(p, (0, 2.6, -13.2), tip, (0, 3.6, -15.8), 0.24, near=(0, 3.2, -24.4)) if False else None
     for sx in (1, -1):
         t.light('tail lamps', 'signal', p, False).cube((1.5 * sx, 2.5, -25.05), (0.24, 0.14, 0.05))

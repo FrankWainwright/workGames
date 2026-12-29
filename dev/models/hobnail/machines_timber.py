@@ -240,7 +240,7 @@ def longhorn():
         for s in (1, -1):
             name = f'{n} {"left" if s > 0 else "right"}'
             hip, knee, ank = V(3.9 * s, 6.5, z), V(8.6 * s, 10.3, z + (zf - z) * 0.65), V(10.9 * s, 1.3, zf)
-            y, h, k, f, out, across = t.leg(name, hip, knee, ank, 'base', (-42, 42), (-46, 46), (-52, 56), 1.3, ph if s > 0 else (ph + 0.5) % 1)
+            y, h, k, f, out, across = t.leg(name, hip, knee, ank, 'base', (-42, 42), (-54, 46), (-52, 56), 1.3, ph if s > 0 else (ph + 0.5) % 1)
             t.metal('turrets', K, y).lathe([[0, -1.25], [0.85, -1.25], [0.95, -1.05], [0.95, -0.7], [0, -0.7]], hip, Y, 16).lathe([[0, 0.7], [0.95, 0.7], [0.95, 0.95], [0.75, 1.15], [0, 1.15]], hip, Y, 16)
             t.light('dim motor rings', DIM, y, False).hoop(hip + Y * 0.98, Y, 0.92, 0.035, 18, 5)
             F = np.column_stack([out, Y, np.cross(out, Y)])

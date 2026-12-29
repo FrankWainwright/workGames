@@ -23,6 +23,8 @@
     beacon: { box: [-11.2, -11.2, 11.2, 11.2], round: 11.2, spots: [[0, 13]] },
     logs: { box: [-36.5, -21, 44, 21], spots: [[46, -4], [30, 23], [-20, 23]] },
     pier: { box: [-15.5, 0, 15.5, 97], spots: [], deck: true },
+    felled: { box: [-82, -22, 82, 22], spots: [[-60, 25], [-20, 25], [30, 25], [70, 25], [-40, -25], [20, -25]] },
+    stock: { box: [-15.4, -10.4, 15.4, 10.4], spots: [[-1.2, 12.6], [9, 12.6]] },
   };
   BOX.terraceb = BOX.terracea;
 
@@ -46,6 +48,7 @@
         on(E, 64, 330, 60), on(E, 88, 332, 60), on(E, 118, 332, 60), on(E, 146, 345, 60), on(E, 214, 344, 60),
       ],
     },
+    topple: { people: 22, porters: 4, seed: 97, at: [['felled', 45, 32, 0], [D, 22, -42, 0], [S, 66, -34, 0], ['stock', 104, -30, 90], [L, 74, -76, 0]] },
     // the floor of the open mine: Graveyard Shift goes round, everything else keeps to the middle
     cut: { mine: true, people: 16, porters: 6, seed: 83, at: [on(D, 146, 139), on(A, 62, 136), on(B, 200, 136), on(W, 252, 137)] },
   };
@@ -66,6 +69,9 @@
       boxes.push({ is, x, z, c, s, b, y: o.y, at: [[b.box[0], b.box[1]], [b.box[2], b.box[1]], [b.box[2], b.box[3]], [b.box[0], b.box[3]]].map(at) }); for (const p of b.spots) spots.push([...at(p), yaw]); return at;
     };
     for (const [is, x, z, a] of P.at) put(is, t.x + x, t.z + z, a * RAD);
+    // heaps of goods with room for the lifters beside them, and the Stage of the ropeway: nobody walks through those either
+    const bare = (is, x, z, yaw, box) => { const c = cos(yaw), k = sin(yaw), at = (p) => [x + p[0] * c + p[1] * k, z - p[0] * k + p[1] * c]; boxes.push({ is, x, z, c, s: k, b: { box }, y: Land.plain(x, z), at: [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]].map(at), bare: true }); };
+    if (H.packOf) { let first = true; for (const o of H.PLACES.stores) if (o.town === id) { const h = H.packOf(o.good, o.cap).half, l = first ? max(h[1], 9.6) : h[1]; bare('heap', t.x + o.x, t.z + o.z, o.turn * RAD, [-h[0], -l, h[0] + (first ? 4.4 + 6.4 * ceil(H.BASES[id].lifters / 3) : 0), l]); first = false; } const W = H.wood(); for (const o of W.stores) if (o.town === id) { const h = H.packOf('log', o.cap).half; bare('heap', o.x, o.z, o.yaw, [-h[0], -h[1], h[0], h[1]]); } if (id === 'topple') { const q = W.stage('east'); bare('stage', q.x, q.z, q.yaw, [-14, -20, q.foot + 4, 20]); } }
     if (t.port) for (const side of P.piers || [0]) { const q = shore(t, side), at = put('pier', q.x, q.z, q.yaw, 0); piers.push(q); for (const p of [[-1.8, 34], [1.6, 60], [0.6, 77], [-6, 91]]) spots.push([...at(p), q.yaw]); decks.push({ ...q, c: cos(q.yaw), s: sin(q.yaw) }); }
     return (plans[id] = { id, town: t, things, boxes, spots, decks, piers, people: P.people, porters: P.porters, seed: P.seed });
   }
@@ -92,6 +98,8 @@
     works: [['pipes', -30, 24, 90], ['reel', -21, 23.6, 0], ['tank', 35, 12, 0], ['tank', 35.4, 5, 0], ['barrow', 1, 24, 40], ['barrow', 11, 23.8, -20], ['barrow', 18, 24.6, 170], ['cargo', 35.5, -8, 0], ['crates', -34, -19, 0], ['fence', -8, 22.6, 0], ['kegs', 29.4, 23.8, 0]],
     windmill: [['kegs', 4.6, 12, 0], ['reel', -10, 12.4, 20], ['crates', 14, 12.6, 0]],
     beacon: [['bench', -5.4, 13.6, 0], ['crates', 6.2, 13, 0], ['kegs', 13, 4, 0]],
+    felled: [...[-66, -44, -10, 14, 52].map((x) => [YARD, x, 25.6, 0]), ...[-52, 0, 44].map((x) => [FRONT, x, -26, 180])],
+    stock: [['barrow', -10, 13, 20], ['kegs', 5, 13.4, 0], ['crates', 17.6, -4, 90]],
     logs: [['reel', 47.6, 6, 90], ['barrow', 47.4, -11, 0], ['pipes', 4, 24, 90], ['crates', 13, 23.6, 0], ['tank', -32, 25, 0], ['cargo', -39.6, 6, 0]],
     pier: [['crates', 11, -5, 0], ['kegs', -10.6, -4.6, 0], ['cargo', 18.4, -9, 0], ['cargo', 21.5, -9, 0], ['reel', -14.6, -6, 90], ['fence', 6.4, -2.6, 0], ['fence', -6.4, -2.6, 0]],
   };
@@ -106,12 +114,13 @@
     const all = [], cells = new Map(), key = (x, z) => floor(x / 16) * 4096 + floor(z / 16), L = H.Land, home = H.PLACES.home.truck, near = [];
     // what moves about on the squares needs its way free, and boats need theirs down
     for (const a of life ? life.all : []) { if (a.town || a.road || !a.path) continue; if (a.boat) { if (a.model.boat.dry) for (const s of a.stops) { const q = a.path.at(s.u); near.push([q.x, q.z, 15]); } } else if (a.tall < 60) for (let u = 0; u < a.path.L; u += 5) { const q = a.path.at(u); near.push([q.x, q.z, a.model.box[1][0] + 3]); } }
+    const onLogs = L.ways.filter((w) => H.PLACES.roads.find((q) => q.id === w.id).logs).flatMap((w) => Array.from({ length: Math.ceil(w.L / 8) + 1 }, (_, i) => w.at(min(w.L, i * 8)))), logRoad = (x, z) => { let d = 1e9; for (const q of onLogs) d = min(d, hypot(q.x - x, q.z - z)); return d; };
     const circles = (o) => { const [l, r] = SMALL[o.is], n = l ? 3 : 1, z = LONG_Z[o.is]; return Array.from({ length: n }, (_, i) => { const k = n > 1 ? (i - 1) * l : 0; return z ? [o.x + sin(o.yaw) * k, o.z + cos(o.yaw) * k, r] : [o.x + cos(o.yaw) * k, o.z - sin(o.yaw) * k, r]; }); };
     for (const p of ids().map(townPlan)) {
       const rnd = dice(p.seed * 7 + 5); p.small = [];
       const put = (is, x, z, yaw) => {
         const o = { is, x, z, y: L.plain(x, z), yaw, dye: 0, town: p.id, seed: all.length + 1 }, C = circles(o), wide = p.id === 'cut' || p.id === 'rimside' ? 10 : 7.5;
-        for (const [a, b, r] of C) { if (L.plain(a, b) < 2.4 || abs(L.plain(a, b) - o.y) > 0.35 || abs(L.road(a, b)) < wide + r || hypot(a - home[0], b - home[1]) < 16 + r || p.boxes.some((q) => inBox(q, a, b, r)) || p.spots.some((q) => hypot(q[0] - a, q[1] - b) < r + 1.5) || near.some((q) => hypot(q[0] - a, q[1] - b) < q[2] + r)) return; }
+        for (const [a, b, r] of C) { if (L.plain(a, b) < 2.4 || abs(L.plain(a, b) - o.y) > 0.35 || logRoad(a, b) < 34 + r || abs(L.road(a, b)) < wide + r || hypot(a - home[0], b - home[1]) < 16 + r || p.boxes.some((q) => inBox(q, a, b, r)) || p.spots.some((q) => hypot(q[0] - a, q[1] - b) < r + 1.5) || near.some((q) => hypot(q[0] - a, q[1] - b) < q[2] + r)) return; }
         for (const q of p.small) if (C.some(([a, b, r]) => q.C.some((e) => hypot(e[0] - a, e[1] - b) < r + e[2] + (is === 'cargo' && q.is === 'cargo' ? 0.1 : 0.9)))) return;
         if (SMALL[is][3]) o.dye = rnd() < 0.3 ? 0 : 0.08 + rnd() * 0.9; o.C = C; p.small.push(o); all.push(o); for (const [a, b, r] of C) for (const k of new Set([key(a - r - 1, b - r - 1), key(a + r + 1, b - r - 1), key(a - r - 1, b + r + 1), key(a + r + 1, b + r + 1)])) { if (!cells.has(k)) cells.set(k, []); cells.get(k).push([a, b, r, o.y + SMALL[is][2]]); }
       };
@@ -128,10 +137,11 @@
   /** The ground of a town in squares of 2 m: 0 closed, 1 free, more where one would rather not go. */
   function floorOf(p) {
     const L = H.Land, t = p.town, far = p.decks.length ? max(...p.decks.map((q) => hypot(q.x - t.x, q.z - t.z))) + 104 : t.r + 20, n = ceil(far / CELL) * 2, x0 = t.x - (n * CELL) / 2, z0 = t.z - (n * CELL) / 2, G = new Uint8Array(n * n), home = H.PLACES.home.truck, mine = p.id === 'cut' ? H.PLACES.mine : null;
+    const logs = []; for (const w of L.ways) if (H.PLACES.roads.find((q) => q.id === w.id).logs) for (let u = 0; u <= w.L; u += 6) { const q = w.at(u); if (hypot(q.x - t.x, q.z - t.z) < far + 40) logs.push(q); }
     const high = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) high[j * n + i] = L.plain(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL);
     for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
       const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL; if (hypot(x - t.x, z - t.z) > far) continue; const deck = p.decks.some((q) => onDeck(q, x, z)); if (deck) { G[j * n + i] = 1; continue; }
-      const c = j * n + i, h = high[c]; if (h < 2.2 || p.boxes.some((q) => inBox(q, x, z, 0.9)) || (mine && hypot(x - t.x, z - t.z) > t.r) || (hypot(x - home[0], z - home[1]) < 13)) continue;
+      const c = j * n + i, h = high[c]; if (logs.length && logs.some((q) => abs(q.x - x) < 46 && abs(q.z - z) < 46 && hypot(q.x - x, q.z - z) < 33)) continue; if (h < 2.2 || p.boxes.some((q) => inBox(q, x, z, 0.9)) || (mine && hypot(x - t.x, z - t.z) > t.r) || (hypot(x - home[0], z - home[1]) < 13)) continue;
       if (abs(high[c + 1] - high[c - 1]) + abs(high[c + n] - high[c - n]) > 1.6) continue; const r = abs(L.road(x, z)); G[j * n + i] = r < (p.id === 'rimside' || mine ? 10 : 6) ? 5 : 1;
     }
     for (const o of p.small || []) for (const [a, b, r] of o.C) { const m = r + 1.25; for (let j = floor((b - m - z0) / CELL); j <= (b + m - z0) / CELL; j++) for (let i = floor((a - m - x0) / CELL); i <= (a + m - x0) / CELL; i++) if (i >= 0 && j >= 0 && i < n && j < n && hypot(x0 + (i + 0.5) * CELL - a, z0 + (j + 0.5) * CELL - b) < m) G[j * n + i] = 0; }

@@ -269,4 +269,24 @@ def ore():
     return t
 
 
-ALL += [log, boards, pigs, ore]
+def lifter():
+    """What loads the boats: a frame with four fans that comes down over a stack, shuts its hooks and carries it off. Its hooks are at y = 0."""
+    t = thing('lifter', 'Lifter', 3.2)
+    t.paint('frames', 'cream').block((0, 1.75, 0), (0.75, 0.3, 1.5), 0.1)
+    t.paint('noses', 'bottle').block((0, 1.85, 1.35), (0.55, 0.26, 0.5), 0.1)
+    t.metal('spines', K).cube((0, 2.1, -0.2), (0.3, 0.12, 1.2))
+    for sx in (1, -1):
+        for z in (-1.75, 1.75):
+            c = V(1.95 * sx, 2.0, z)
+            t.metal('arms', K).bar(V(0.6 * sx, 1.8, z * 0.6), c, 0.11, 0.02, 6)
+            t.paint('fan rings', 'signal').hoop(c, Y, 0.95, 0.09, 14, 5)
+            t.metal('fan hubs', 'iron').bar(c - Y * 0.14, c + Y * 0.12, 0.16, 0.03, 8)
+            for a in (20, 80, 140):
+                t.metal('fan blades', 'iron').cube(c, (0.86, 0.02, 0.09), about(Y, a) @ about(X, 14))
+            t.metal('hooks', K).pipe([V(0.7 * sx, 1.6, z * 0.6), V(1.22 * sx, 1.25, z * 0.6), V(1.26 * sx, 0.2, z * 0.6), V(1.0 * sx, 0.0, z * 0.6)], 0.07, 6)
+    t.light('dim eyes', '#4f9db2', 'base', False).cube((0, 1.9, 1.86), (0.34, 0.05, 0.02))
+    t.light('tail lights', 'signal', 'base', False).cube((0, 1.8, -1.52), (0.3, 0.05, 0.02))
+    return t
+
+
+ALL += [log, boards, pigs, ore, lifter]

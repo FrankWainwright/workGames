@@ -61,16 +61,33 @@
       { id: 'pass', half: 20, cut: true, way: [[4160, 790], [4180, 300], [4340, -180], [4600, -660], [4720, -1050], [4700, -1240], [4600, -1310], [4475, -1326]] },
       { id: 'cold', half: 18, way: [[-430, -1800], [-560, -1430], [-1020, -1330], [-1430, -1700], [-1640, -2180], [-2080, -2230], [-2390, -1840], [-2430, -1420], [-2420, -1130], [-2334, -893]] },
       { id: 'skid', half: 38, steep: 0.2, ends: [166, 10], logs: true, way: [[-2855, 2425], [-2855, 2335], [-2815, 2272], [-2740, 2250], [-2690, 2250], [-2600, 2228], [-2480, 2172], [-2402, 2072], [-2440, 1962], [-2520, 1880], [-2486, 1790], [-2385, 1765], [-2300, 1830]] },
-      { id: 'drag', half: 40, steep: 0.14, ends: [131, 126], logs: true, way: [[-4300, 2322], [-4307, 2400], [-4275, 2437], [-4225, 2446], [-4130, 2446]] },
+      { id: 'drag', half: 40, steep: 0.14, ends: [136, 126], logs: true, way: [[-4300, 2322], [-4307, 2400], [-4275, 2437], [-4225, 2446], [-4085, 2446]] },
     ],
     /** Where the camper stands, and where he stands on the title page. */
     home: { truck: [392, -1452], yaw: 2.5, stand: [401, -1461] },
     /** Sea bed that has to be deep enough, or shallow enough, for something that is not a town: [x, z, r, soft, lowest, highest]. */
-    beds: [[3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126]],
+    beds: [[3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126], [-4340, 2396, 24, 50, 133, 133]],
     /** The wood that is worked in Tallwood. stages: where the ropeway takes logs up and puts them down, near this place, and whether the
-     *  chain goes down to its other side. boughs: the middle of each grafted bough, which way it runs, and where its Dawdle puts logs
+     *  chain goes down to its other side. heaps: where logs lie; turn: which way they point, in degrees (0 is north to south). boughs: the middle of each grafted bough, which way it runs, and where its Dawdle puts logs
      *  down, in metres along it. */
-    wood: { stages: [{ id: 'east', near: [-2957, 2362], flip: true }, { id: 'west', near: [-4405, 2415] }], boughs: [{ x: -4235, z: 2440, yaw: 0, drop: 30 }, { x: -4125, z: 2440, yaw: 0, drop: 30 }, { x: -2700, z: 2243, yaw: Math.PI, drop: 30 }] },
+    /** Heaps of goods in the towns, from the middle of each: turn in degrees, cap: how many fit, first: how many lie there on the first day.
+     *  The first one of a town has the lifters beside it. chain.js says who brings and who takes. */
+    stores: [
+      { id: 'rootfast boards', town: 'rootfast', good: 'boards', x: 149, z: -57, turn: 90, cap: 18, first: 7 },
+      { id: 'coldharbour boards', town: 'coldharbour', good: 'boards', x: 33, z: 166, turn: 180, cap: 18, first: 7 },
+      { id: 'rimside ore', town: 'rimside', good: 'ore', x: 134, z: -66, turn: 180, cap: 8, first: 3 },
+      { id: 'rimside pigs', town: 'rimside', good: 'pigs', x: 167, z: -21, turn: 90, cap: 24, first: 10 },
+      { id: 'cut boards', town: 'cut', good: 'boards', x: 1, z: -126, turn: 0, cap: 12, first: 5 },
+      { id: 'cut pigs', town: 'cut', good: 'pigs', x: -11, z: -114, turn: 0, cap: 16, first: 6 },
+      { id: 'cut ore', town: 'cut', good: 'ore', x: -26, z: -111, turn: 0, cap: 8, first: 3 },
+      { id: 'clinker ore', town: 'clinker', good: 'ore', x: -155, z: 10, turn: 0, cap: 8, first: 3 },
+      { id: 'clinker pigs', town: 'clinker', good: 'pigs', x: -188, z: 1, turn: 90, cap: 24, first: 10 },
+      { id: 'clinker boards', town: 'clinker', good: 'boards', x: -155, z: 28, turn: 90, cap: 18, first: 7 },
+      { id: 'bellows boards', town: 'bellows', good: 'boards', x: 246, z: -291, turn: 135, cap: 18, first: 7 },
+      { id: 'bellows pigs', town: 'bellows', good: 'pigs', x: 264, z: -312, turn: 135, cap: 24, first: 10 },
+    ],
+    wood: { stages: [{ id: 'east', near: [-2957, 2362], flip: true }, { id: 'west', near: [-4405, 2415] }], boughs: [{ x: -4235, z: 2440, yaw: 0, drop: 30, heap: 'west 1' }, { x: -4125, z: 2440, yaw: 0, drop: 30, heap: 'west 2' }, { x: -2700, z: 2243, yaw: Math.PI, drop: 30, heap: 'east 1' }],
+      heaps: [{ id: 'west 1', bough: 0, turn: 90, cap: 15, first: 5 }, { id: 'west 2', bough: 1, turn: 90, cap: 15, first: 4 }, { id: 'east 1', bough: 2, turn: 90, cap: 15, first: 5 }, { id: 'west', at: [-4327, 2396], turn: -3, cap: 21, first: 9 }, { id: 'topple', town: 'topple', at: [-2892, 2366], turn: 0, cap: 21, first: 12 }, { id: 'yard', town: 'rootfast', at: [-2276, 1802], turn: 52, cap: 21, first: 9 }] },
   };
   H.PLACES.town = (id) => H.PLACES.towns.find((t) => t.id === id);
   H.PLACES.oval = oval;

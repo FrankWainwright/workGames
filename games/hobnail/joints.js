@@ -2,7 +2,7 @@
 //
 //   const rig = Hobnail.rigOf(model);      model: one of HobnailModels (written by dev/models/hobnail/build_machines.py)
 //   rig.set('boom', 20);                   degrees for a hinge, metres for a slide or a track, turns for a wheel; kept within its limits
-//   rig.set('log', 0);                     something it carries: 0 gone, 1 there; a heap can be half full
+//   rig.set('log', 0);                     something it carries: 0 gone, 1 there; a heap can be half full, and what grows half grown
 //   rig.plant(0, [x, y, z]);               puts the foot of leg 0 there (the machine's own metres); yaw, thigh and shin follow
 //   rig.pose();                            works out every bone: rig.m is 16 numbers for each, column by column, like three.js
 //   rig.at('bucket', [x, y, z])            where a point that hangs on a bone is now, given where it is at rest
@@ -152,7 +152,7 @@
         else if (j.kind === 'track' || j.kind === 'roll') this.bone[i].set(up);
         else if (j.kind === 'load') { // what it carries: gone at 0; a heap sinks onto its floor as it gets less
           if (v <= 0.001) { this.bone[i].fill(0); this.bone[i][15] = 1; for (let c = 0; c < 3; c++) this.bone[i][12 + c] = point(up, j.at)[c]; }
-          else { for (let c = 0; c < 16; c++) A[c] = c % 5 ? 0 : 1; if (j.heap) { A[5] = v; A[13] = j.at[1] * (1 - v); } mul(this.bone[i], up, A); }
+          else { for (let c = 0; c < 16; c++) A[c] = c % 5 ? 0 : 1; if (j.heap) { A[5] = v; A[13] = j.at[1] * (1 - v); } if (j.grows) { A[10] = v; A[14] = j.at[2] * (1 - v); } mul(this.bone[i], up, A); }
         }
         else if (j.kind === 'ball') {
           // a foot goes where the leg takes it, but does not lean with it

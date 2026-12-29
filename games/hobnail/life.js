@@ -73,15 +73,16 @@
     local(p) { return point(this.inv, p); }
     step(dt, events) { if (this.free || (this.still && !this.do && !this.spins.length)) return; this.t += dt; if (this.still) { if (this.do) this.do(this, this.t, dt); else for (const [k, r] of this.spins) this.rig.set(k, (this.t * r) % 1); this.rig.pose(); return; } if (this.path) this.u += (this.stops || this.road ? this.along(dt) : this.speed) * dt; this.go(dt, events); this.rig.pose(); if (this.do) this.do(this, this.t, dt); this.rig.pose(); }
     go(dt, events) {
-      if (this.gait) this.walk(dt, events); else if (this.boat) this.sail(dt); else if (this.rope) this.hang(dt); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie && !dt) this.sit(1); this.place(); }
+      const M = H.WORK && H.WORK.MOVE[this.id]; if (M) M(this, dt); else if (this.gait) this.walk(dt, events); else if (this.boat) this.sail(dt); else if (this.rope) this.hang(dt); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie && !dt) this.sit(1); this.place(); }
     }
 
     /** How fast it goes now: slower into a bend, and to a halt where it has something to do. stops: [{ u, wait }] in order. */
     along(dt) {
       if (this.wait > 0) { this.wait -= dt; return (this.pace = 0); } const soft_ = this.brake || 1.2; let most = this.speed;
-      for (const s of this.stops || []) { let d = s.u - this.u; d -= Math.floor(d / this.path.L) * this.path.L; if (d < 0.6 && s !== this.left) { this.wait = s.wait; this.left = s; this.stop = s; this.down = true; return (this.pace = 0); } if (s !== this.left || d > 30) most = min(most, Math.sqrt(2 * soft_ * max(0, d - 0.4)) + 0.35); }
+      for (const s of this.stops || []) { let d = s.u - this.u; d -= Math.floor(d / this.path.L) * this.path.L; if (d < 0.6 && s !== this.left) { this.wait = s.wait; this.left = s; this.stop = s; this.down = this.fresh = true; return (this.pace = 0); } if (s !== this.left || d > 30) most = min(most, Math.sqrt(2 * soft_ * max(0, d - 0.4)) + 0.35); }
       if (this.left) { let d = this.u - this.left.u; d -= Math.floor(d / this.path.L) * this.path.L; if (d > 4 && d < this.path.L - 4) this.left = null; }
       if (this.road) { const a = this.path.at(this.u).yaw; for (const e of [6, 16, 30]) most = min(most, 3 + Math.sqrt((this.road * e) / max(0.02, abs(wrap(this.path.at(this.u + e).yaw - a))))); }
+      if (this.train) for (const o of this.train) { if (o === this) continue; const d = o.u - this.u, e = d - Math.floor(d / this.path.L) * this.path.L; if (e < 400) most = min(most, Math.sqrt(2 * soft_ * max(0, e - this.gap))); } // on one cable, or on one road for logs
       if (this.minds) most = min(most, this.clear()); if (this.boat && this.berths) most = min(most, this.berth());
       this.pace += clamp(most - this.pace, -soft_ * 2.2 * dt, soft_ * dt); return this.pace;
     }
@@ -98,11 +99,13 @@
     /** What is in the way: somebody on the road, whoever drives in front, or, for a boat, the leg of a giant. */
     clear() {
       const s = sin(this.yaw), c = cos(this.yaw), nose = this.model.box[1][2], half = this.model.box[1][0], room = (this.pace * this.pace) / (2 * (this.brake || 1.2)); let most = 1e9;
-      for (const o of this.minds()) { if (o.who === this) continue; const x = o.x - this.x, z = o.z - this.z, f = x * s + z * c - nose - (o.r || 0), q = abs(x * c - z * s) - half - (o.r || 0); if (f < -nose || f > room + 26 || q > (o.r > 6 ? 14 : 0.7)) continue; most = min(most, f < 3 ? 0 : Math.sqrt(2 * (this.brake || 1.2) * (f - 3))); }
+      for (const o of this.minds()) { if (o.who === this || (this.train && this.train.includes(o.who))) continue; const x = o.x - this.x, z = o.z - this.z, f = x * s + z * c - nose - (o.r || 0), q = abs(x * c - z * s) - half - (o.w ?? o.r ?? 0); if (f < -nose || f > room + 26 || q > (o.r > 6 ? 14 : 0.7)) continue; most = min(most, f < 3 ? 0 : Math.sqrt(2 * (this.brake || 1.2) * (f - 3))); }
       return most;
     }
 
     // ------------------------------------------------------------ on legs
+    /** Where leg k is in its stride, 0 to 1. With gait.stride (metres) that follows from how far it has gone, so it can stop and go on. */
+    phase(k) { const g = this.gait, q = (g.stride ? this.u / g.stride : this.t / g.T) + this.order(k); return q - floor(q); }
     /** gait: { T: seconds for a step of every leg, down: share of it that a foot stands, lift: metres, drop: how far it crouches, wide: how far out the feet are, shift: metres forward } */
     home(k, p) { // where foot k wants to be when the body is at p
       const l = this.rig.legs[k], g = this.gait, w = g.wide || 1, x = l.pivot[0] + (l.ankle[0] - l.pivot[0]) * w + (g.out || 0) * Math.sign(l.ankle[0]), z = l.pivot[2] + (l.ankle[2] - l.pivot[2]) * w + (g.shift || 0), a = cos(p.yaw), b = sin(p.yaw);
@@ -112,7 +115,7 @@
     order(k) { const n = this.rig.legs.length; return (this.gait.order || [0, 0.5, 0.75, 0.25])[k] ?? k / n; }
     stand() {
       const g = this.gait, here = this.path ? this.path.at(this.u) : this;
-      this.feet = this.rig.legs.map((l, k) => { const q = (((this.t / g.T + this.order(k)) % 1) + 1) % 1, travel = this.speed * g.T, p = this.path ? this.path.at(this.u + travel * (g.down / 2 - min(q, g.down))) : here, [x, z] = this.home(k, p); return { x, y: this.sole(x, z), z, yaw: p.yaw, up: false, from: null, to: null }; });
+      this.feet = this.rig.legs.map((l, k) => { const q = this.phase(k), travel = g.stride || this.speed * g.T, p = this.path ? this.path.at(this.u + travel * (g.down / 2 - min(q, g.down))) : here, [x, z] = this.home(k, p); return { x, y: this.sole(x, z), z, yaw: p.yaw, up: false, from: null, to: null }; });
       this.base = this.under();
     }
     under() { let s = 0; for (const f of this.feet) s += f.y; return s / this.feet.length; }
@@ -120,11 +123,11 @@
       const g = this.gait, still = g.still; if (this.path) this.put(this.path.at(this.u));
       let sway = 0, sum = 0, tip = 0;
       this.feet.forEach((f, k) => {
-        const q = (((this.t / g.T + this.order(k)) % 1) + 1) % 1, l = this.rig.legs[k];
+        const q = this.phase(k), l = this.rig.legs[k];
         if (still) { sum += f.y; return; }
         if (q >= g.down) {
           if (!f.up) { // off the ground: where it will come down is known already, because the way is
-            const next = this.path.at(this.u + this.speed * g.T * (1 - q + g.down / 2)), [x, z] = this.home(k, next);
+            const next = this.path.at(this.u + (g.stride || this.speed * g.T) * (1 - q + g.down / 2)), [x, z] = this.home(k, next);
             f.up = true; f.from = [f.x, f.y, f.z, f.yaw]; f.to = [x, this.sole(x, z), z, next.yaw];
           }
           const s = (q - g.down) / (1 - g.down), e = soft((s - 0.08) / 0.84), hop = sin(PI * clamp(s * 1.02, 0, 1)) ** 0.8, a = f.from, b = f.to;
@@ -139,7 +142,7 @@
       const n = this.feet.length, base = sum / n, late = 1 - Math.exp((-dt * 5) / g.T); this.base += (base - this.base) * late;
       let sx = 0, sz = 0, nx = 0, nz = 0; this.feet.forEach((f, k) => { const l = this.rig.legs[k], y = (f.low ?? f.y) - base; sx += l.ankle[0] * y; nx += l.ankle[0] ** 2; sz += (l.ankle[2] - (this.rig.mid ??= this.rig.legs.reduce((a, q) => a + q.ankle[2], 0) / n)) * y; nz += (l.ankle[2] - this.rig.mid) ** 2; }); this.hill = this.hill || [0, 0]; this.hill[0] += (atan2(sz, nz || 1) * 0.85 - this.hill[0]) * late; this.hill[1] += (atan2(sx, nx || 1) * 0.85 - this.hill[1]) * late; // it leans with the slope it stands on
       this.lean = (this.lean || 0) + (sway - (this.lean || 0)) * late; this.nod = (this.nod || 0) + (tip - (this.nod || 0)) * late;
-      this.y = this.base - (g.drop || 0) - (g.bob || 0) * (0.5 + 0.5 * cos(this.t / g.T * TAU * n)); this.roll = -this.lean * (g.lean ?? 0.014) + this.hill[1]; this.pitch = this.nod * (g.lean ?? 0.014) * 0.7 - this.hill[0];
+      this.y = this.base - (g.drop || 0) - (g.bob || 0) * (0.5 + 0.5 * cos((g.stride ? this.u / g.stride : this.t / g.T) * TAU * n)); this.roll = -this.lean * (g.lean ?? 0.014) + this.hill[1]; this.pitch = this.nod * (g.lean ?? 0.014) * 0.7 - this.hill[0];
       this.place();
       const F = this.rig.flat || (this.rig.flat = H.math.one()), c = cos(this.yaw), s = sin(this.yaw), I = this.inv; // the machine's lean, undone
       for (let i = 0; i < 3; i++) { F[i] = I[i] * c + I[8 + i] * -s; F[4 + i] = I[4 + i]; F[8 + i] = I[i] * s + I[8 + i] * c; }
@@ -194,16 +197,15 @@
     lamplighter(a, t) { const o = a.o || 0; set(a.rig, { 'neck turn': wave(t, 41, -40, 44, o), 'neck low': wave(t, 29, -4, 10, o), 'neck high': wave(t, 23, -8, 8, o), 'lamp turn': wave(t, 17, -30, 30, o), 'lamp tilt': wave(t, 26, 30, 50, o), tail: wave(t, 19, -10, 10) }); },
     halfmoon(a, t) { set(a.rig, { radar: t * 0.12, beam: t * 0.07, drill: wave(t, 60, -9, 30), 'drill turn': t * 0.4, lift: shuttle(t, 70, 0, 50.6), 'fore crane': 40 + wave(t, 80, -50, 50), 'fore crane jib': wave(t, 37, -5, 30), 'fore crane hook': wave(t, 53, -8, 12), 'aft crane': -70 + wave(t, 95, -40, 40), 'aft crane jib': wave(t, 41, 0, 35) }); },
     basker(a, t) { set(a.rig, { 'drum 1': t * 0.09, 'drum 2': -t * 0.12, radar: t * 0.1, 'fin left': wave(t, 21, -8, 16), 'fin right': wave(t, 21, -8, 16, 0.5), tail: wave(t, 26, -16, 16), crane: 150 + wave(t, 90, -60, 60), 'crane jib': wave(t, 35, -5, 30), 'crane hook': wave(t, 49, -6, 14) }); },
-    graveyard(a, t) { set(a.rig, { town: wave(t, 170, -26, 26), boom: wave(t, 74, -4, 12), 'bucket wheel': t * 0.045, chute: wave(t, 90, -8, 12), 'roof crane': 60 + wave(t, 100, -70, 70), 'roof crane jib': wave(t, 43, -10, 35) }); },
+    graveyard(a, t, dt) { set(a.rig, { town: wave(t, 170, -26, 26), boom: wave(t, 74, -4, 12), 'bucket wheel': (a.dig = (a.dig || 0) + dt * 0.05 * (a.life && a.life.chain ? a.life.chain.digs : 1)), chute: wave(t, 90, -8, 12), 'roof crane': 60 + wave(t, 100, -70, 70), 'roof crane jib': wave(t, 43, -10, 35) }); },
     longshanks(a, t) { const s = clamp(-(a.bend || 0) * 60, -18, 18); set(a.rig, { 'engine front left': 14 + wave(t, 9, -2, 2), 'engine front right': -14, 'engine back left': 12, 'engine back right': -12, 'engine front left lean': 10 + s, 'engine front right lean': 10 - s, 'engine back left lean': 10 + s, 'engine back right lean': 10 - s, 'engine front left fan': t * 1.7, 'engine front right fan': -t * 1.7, 'engine back left fan': -t * 1.6, 'engine back right fan': t * 1.6, 'rudder left': s, 'rudder right': s, radar: t * 0.15, crane: 150 }); },
     plumbline(a, t) { a.roll = wave(t, 19, -0.03, 0.03); a.pitch = wave(t, 23, -0.025, 0.025); a.place(); set(a.rig, { radar: t * 0.1, hose: wave(t, 80, 6, 34), 'thruster 1': wave(t, 11, -20, 20), 'thruster 2': wave(t, 13, -20, 20), 'thruster 3': wave(t, 12, -20, 20) }); },
     millstone() {},
     gannet(a, t) { a.rig.set('crane', 40 + (a.wait > 0 ? wave(t, 21, 0, 95) : 0)); a.rig.set('crane jib', wave(t, 17, -4, 22)); },
-    hauler(a, t, dt) { const w = a.stop && a.wait > 0 && a.stop.tip ? 1 : 0; a.tip = (a.tip || 0) + clamp(w - (a.tip || 0), -dt * 0.18, dt * 0.18); a.rig.set('tip', a.tip * 46); },
     sleeper(a, t) { const b = a.model.breath; set(a.rig, { [b.joint]: wave(t, b.time, -b.deg * 0.4, b.deg), 'yard crane': 60 + wave(t, 130, -40, 60), 'yard crane jib': wave(t, 61, -6, 24), 'yard crane hook': wave(t, 83, -10, 10), 'head crane': 200 + wave(t, 97, -50, 50), 'quay crane': 150 + wave(t, 71, -80, 40), 'quay crane jib': wave(t, 43, -4, 26) }); },
     depot(a, t) { set(a.rig, { gantry: shuttle(t, 64, -8, 22, 0.1), trolley: shuttle(t, 43, -6, 9, 0.12), hook: wave(t, 32, -3.2, 3.2) }); },
     pier(a, t) { set(a.rig, { crane: wave(t, 58, -20, 120), 'crane jib': wave(t, 37, -4, 24), 'crane hook': wave(t, 29, -4, 5) }); },
-    logs(a, t) { set(a.rig, { saw: wave(t, 90, -14, 32), blade: wave(t, 45, 1.8, -5.5), 'blade turn': (t * 1.3) % 1 }); },
+    logs(a, t, dt) { const w = a.town === 'rootfast' && a.life && a.life.chain ? a.life.chain.nodes.saw : null, on = !w || w.on ? 1 : 0; a.on = (a.on ?? on) + clamp(on - (a.on ?? on), -dt * 0.4, dt * 0.4); a.sawn = (a.sawn || 0) + dt * a.on; set(a.rig, { saw: wave(a.sawn, 90, -14, 32), blade: 1.8 + (wave(a.sawn, 45, 1.8, -5.5) - 1.8) * a.on, 'blade turn': (a.sawn * 1.3) % 1 }); }, // it stands still when there is nothing to saw
     mudlark(a, t) { set(a.rig, { slew: wave(t, 23, 0, 0.09), boom: wave(t, 11, -8, 24), stick: wave(t, 13, -20, 20), beak: wave(t, 7, -20, 30) }); },
     skillet(a, t) { const o = a.o || 0; set(a.rig, { 'pan tilt': wave(t, 7, -12, 14, o), 'pan roll': wave(t, 9, -9, 9, o), neck: wave(t, 5, -30, 30, o), eye: wave(t, 3.7, -34, 34, o), proboscis: max(0, sin(t * 0.7 + o * 9)) * 0.4, bit: t * 2 }); },
     fiddler(a, t) { const o = a.o || 0; set(a.rig, { 'stalk left': wave(t, 6, -5, 5, o), 'eye left': wave(t, 4, -50, 50, o), 'great shoulder': wave(t, 9, -26, 14, o), 'great arm': wave(t, 8, -18, 14, o), 'great elbow': wave(t, 7, -10, 40, o), 'great jaw': wave(t, 3, 0, 36, o), 'small shoulder': wave(t, 5, -20, 20, o), 'small elbow': wave(t, 4, -20, 20, o) }); },
@@ -212,8 +214,15 @@
   /** Who lives here. at or path says where; o keeps two of a kind from doing the same thing at the same time. */
   const step4 = { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 }, step3 = { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 };
   const lamp = { T: 20, down: 0.74, lift: 15, drop: 3, bob: 1.4, foot: 8, shift: 14 }, moon = { T: 15, down: 0.72, lift: 5, drop: 5, bob: 0.6, foot: 5, wide: 1, out: 10, order: [0, 0.5, 0.66, 0.16, 0.33, 0.83] };
+  /** Longhorns on a road for logs: there and back, with a stop beside each heap on their left. A stop is where all six feet are down. */
+  const TO = { yard: 'Rootfast', west: 'the ropeway' };
+  function logRoad(id, side, r, heaps, many, speed) {
+    const path = lane(id, 0, undefined, side, r), stride = path.L / Math.round(path.L / 4.4), S = H.wood().stores, stops = heaps.map(([at, load]) => { const h = S.find((s) => s.id === at), u = path.near(h.x, h.z) + 2, k = (u / stride) * 2; return { u: (Math.round(k - 0.12) / 2 + 0.06) * stride + 0.59, at, load, wait: 1, name: TO[at] }; }).sort((a, b) => a.u - b.u);
+    stops.forEach((s, i) => { s.more = s.load && stops[(i + 1) % stops.length].load; }); // there is another heap to go to
+    return Array.from({ length: many }, (_, i) => { const u = path.L * ((i + 0.45) / many), next = stops.find((s) => s.u > u) || stops[0]; return { is: 'longhorn', path, stops, u, speed, brake: 0.7, road: 1, minds: 'road', gap: 46, girth: [21, 12], has: next.load ? 0 : 3, t: i * 7, gait: { stride, T: stride / speed, down: 0.62, lift: 1.4, drop: 0.4, bob: 0.08, foot: 1.4, lean: 0.01, order: [0, 0.5, 0.5, 0, 0, 0.5] } }; });
+  }
   const WHO = () => {
-    const PL = H.PLACES, port = (id) => { const t = PL.town(id).port; return [t.x, t.z]; }, M = PL.mine,
+    const PL = H.PLACES, W = H.wood(), port = (id) => { const t = PL.town(id).port; return [t.x, t.z]; }, M = PL.mine,
       // where a boat comes to rest: beyond the end of the pier, along the shore
       berth = (id, k = 0) => { const q = H.townPlan(id).piers[k]; return { at: q.berth, yaw: q.yaw + PI / 2 + k * 0.36, wait: 26 }; }, pad = (id, x, z, yaw) => { const t = id === 'cut' ? M : PL.town(id), a = [t.x + x, t.z + z]; return { at: a, y: H.Land.at(...a) + 0.12, yaw, wait: 15 }; },
       sound = hop([berth('rimside'), berth('thaw'), { via: [2200, -4000] }, berth('clinker'), { via: [2900, -1300] }]), west = hop([berth('coldharbour'), { via: [-1900, 300] }, berth('rootfast'), { via: [-1250, 900] }, { via: [-1700, -300] }], { up: 90, clear: 205 }), east = hop([berth('bellows'), { via: [900, 5400] }, { via: [-1300, 4300] }, berth('rootfast'), { via: [-1500, 600] }, { via: [200, 1500] }, { via: [600, 3200] }], { up: 90, clear: 205 }), coast = hop([berth('bellows', 1), { via: [3300, 4700] }, { via: [5300, 3700] }, { via: [6300, 700] }, { via: [6100, -900] }, berth('clinker'), { via: [2800, -500] }, { via: [1300, 1400] }, { via: [1100, 3300] }], { up: 100, clear: 190 }),
@@ -233,11 +242,13 @@
       ...[0, 1, 2, 3, 4].map((i) => ({ is: 'longshanks', path: trade, u: (trade.L * (i + 0.12)) / 5, speed: 24, high: 62 + ((i * 17) % 40) })),
       { is: 'plumbline', path: ring(2150, -2600, 300, 210, 1), u: 0, speed: 1.6, high: 128 },
       { is: 'plumbline', path: ring(-3700, 2400, 420, 360, -1), u: 0, speed: 1.8, high: 230, t: 9 },
-      { is: 'ropewalk', path: H.rope(), rope: true, u: 1500, speed: 4.2 },
-      { is: 'ropewalk', path: H.rope(), rope: true, u: 3880, speed: 4.2, t: 8 },
-      ...many('gannet', sound, 3, { speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', west, 1, { speed: 32, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', east, 2, { speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', coast, 2, { speed: 36, boat: true, brake: 2.4, minds: 'legs' }),
-      ...many('skimmer', hops, 3, { speed: 17, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', north, 3, { speed: 22, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', south, 4, { speed: 21, boat: true, dry: true, brake: 3, minds: 'legs' }),
-      ...many('hauler', { path: haul, stops: [{ u: haul.ends[0], wait: 24, tip: true }, { u: haul.ends[1], wait: 20 }].sort((a, b) => a.u - b.u) }, 4, { speed: 9, road: 1.6, lie: [2.4, 4.6], minds: 'road' }),
+      ...[0, 1, 2, 3].map((i) => ({ is: 'ropewalk', path: H.rope(), rope: true, u: (H.rope().L * (i + 0.55)) / 4, speed: 6, brake: 0.5, gap: 80, t: i * 8, has: [3, 3, 0, 0][i], stops: W.stages.map((q) => ({ u: q.u + 0.59, wait: 1, at: q.id, load: q.id === 'west' })).sort((a, b) => a.u - b.u) })),
+      // the wood: what stands there, what hangs there, and what walks between
+      ...W.stages.map((q) => ({ is: 'stage', stage: q, at: [q.x, q.z], y: q.y, yaw: q.yaw, still: true, town: 'topple' })), ...W.boughs.map((q) => ({ is: 'bough', at: [q.x, q.z], y: q.y, yaw: q.yaw, still: true, town: 'topple' })),
+      ...W.boughs.map((q, i) => ({ is: 'dawdle', bough: q, heap: q.heap, spot: [-9, 21, 6][i], has: [0, 1, 1][i], t: i * 40 })), ...logRoad('skid', 17, 17, [['topple', true], ['east 1', true], ['yard', false]], 5, 3.2), ...logRoad('drag', 4, 14, [['west 1', true], ['west 2', true], ['west', false]], 2, 2.6),
+      ...many('gannet', sound, 3, { line: 'sound', speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', west, 1, { line: 'west', speed: 32, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', east, 2, { line: 'east', speed: 34, boat: true, brake: 2.4, minds: 'legs' }), ...many('gannet', coast, 2, { line: 'coast', speed: 36, boat: true, brake: 2.4, minds: 'legs' }),
+      ...many('skimmer', hops, 3, { line: 'hops', speed: 17, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', north, 3, { speed: 22, boat: true, dry: true, brake: 3, minds: 'legs' }), ...many('skimmer', south, 4, { speed: 21, boat: true, dry: true, brake: 3, minds: 'legs' }),
+      ...many('hauler', { path: haul, stops: [{ u: haul.ends[0], wait: 1, tip: true }, { u: haul.ends[1], wait: 1 }].sort((a, b) => a.u - b.u) }, 4, { speed: 9, road: 1.6, lie: [2.4, 4.6], minds: 'road' }),
       ...Object.entries(drives).flatMap(([k, path], i) => many('tick', { path }, { west: 3, moor: 5, gorge: 3, pass: 2, cold: 3, quay: 1 }[k], { speed: 10 + (i % 3) * 1.5, road: 2.4, lie: [0.98, 1.3], brake: 2.6, minds: 'road' })),
       { is: 'sleeper', at: [3760, -1960], y: 0, yaw: 0.72, still: true },
       ...H.townThings().map((o, i) => ({ is: o.is, at: [o.x, o.z], y: o.y, yaw: o.yaw, town: o.town, still: true, t: i * 7.7 })),
@@ -247,10 +258,13 @@
       { is: 'burrow', at: PL.home.truck, yaw: PL.home.yaw, lie: [0.9, 2.2], parked: true },
     ];
   };
-  H.makeLife = (models, who = WHO()) => {
-    const all = [], life = { all, events: [], t: 0, step(dt) { life.t += dt; H.Land.time = life.t; life.events.length = 0; life.mind(); for (const a of all) a.step(dt, life.events); return life.events; }, find: (id) => all.find((a) => a.id === id) };
-    const legs = () => all.flatMap((a) => (a.tall > 150 && a.feet ? a.feet.map((f) => ({ x: f.x, z: f.z, r: (a.gait.foot || 5) + 12 })) : [])), MIND = { legs: () => life.legs, road: () => life.onRoad }; life.near = []; life.legs = []; const berths = new Map(); life.onRoad = []; life.mind = () => { life.legs = legs(); life.onRoad = [...all.filter((a) => a.minds && a.road).map((a) => ({ x: a.x, z: a.z, r: a.model.box[1][2] * 0.4, who: a })), ...life.near]; }; // near: { x, z, r } of the people on the roads, set by the game
-    const n = {}; for (const w of who) { const M = models[w.is]; if (!M) continue; n[w.is] = (n[w.is] || 0) + 1; const a = new Actor(M, { do: DO[w.is], ...w, minds: w.minds && MIND[w.minds], berths: w.boat ? berths : null, stance: w.parked ? M.parked : w.stance }); a.rig.pose(); a.key = w.is + (n[w.is] > 1 ? ' ' + n[w.is] : ''); all.push(a); }
+  H.makeLife = (models, who = WHO(), saved) => {
+    const all = [], life = { all, events: [], t: 0, step(dt) { life.t += dt; H.Land.time = life.t; life.events.length = 0; life.mind(); for (const a of all) a.step(dt, life.events); if (life.chain) life.chain.step(dt); return life.events; }, find: (id) => all.find((a) => a.id === id) };
+    const legs = () => all.flatMap((a) => (a.tall > 150 && a.feet ? a.feet.map((f) => ({ x: f.x, z: f.z, r: (a.gait.foot || 5) + 12 })) : [])), MIND = { legs: () => life.legs, road: () => life.onRoad }; life.near = []; life.legs = []; const berths = new Map(); life.onRoad = []; life.mind = () => { life.legs = legs(); life.onRoad = [...all.filter((a) => a.minds && a.road).map((a) => ({ x: a.x, z: a.z, r: a.girth ? a.girth[0] : a.model.box[1][2] * 0.4, w: a.girth ? a.girth[1] : undefined, who: a })), ...life.near]; }; // near: { x, z, r } of the people on the roads, set by the game
+    const n = {}; for (const w of who) { const M = models[w.is]; if (!M) continue; n[w.is] = (n[w.is] || 0) + 1; const a = new Actor(M, { do: DO[w.is] || H.WORK.DO[w.is], ...w, minds: w.minds && MIND[w.minds], berths: w.boat ? berths : null, stance: w.parked ? M.parked : w.stance }); a.rig.pose(); a.key = w.is + (n[w.is] > 1 ? ' ' + n[w.is] : ''); all.push(a); }
+    // who works with whom
+    for (const a of all) { a.life = life; if (a.gap) a.train = all.filter((o) => o.id === a.id && o.path === a.path); if (a.id === 'ropewalk') { for (const s of a.stops) s.of = all.find((o) => o.id === 'stage' && o.stage.id === s.at); } if (a.id === 'dawdle') a.tree = all.find((o) => o.id === 'bough' && o.x === a.bough.x && o.z === a.bough.z); if (a.id === 'hauler') a.has = a.u < Math.max(...a.stops.map((s) => (s.tip ? s.u : 0))) ? 1 : 0; }
+    if (who.length > 60) life.chain = H.makeChain(life, saved); // the whole world, and not a few machines for a test
     return life;
   };
   Object.assign(H, { loopOf, wayOf, ring, lane, hop, Actor, WHO });

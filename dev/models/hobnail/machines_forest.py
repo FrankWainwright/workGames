@@ -108,6 +108,15 @@ def bough():
         a = q.uniform(0.3, 2.84)
         n = V(math.cos(a), math.sin(a), 0)
         t.paint('rubbed bark', '#86725a' if q.random() < 0.6 else '#74634f').block(p + n * r * 0.955, (0.5, 0.14, q.uniform(0.7, 1.9)), 0.1, about(Z, math.degrees(a) - 90))
+    # the limb that grows back: straight, level, as deep under the bough as the tongs of a Dawdle hang. It takes 22 m of it at a time
+    x, deep = bough_at(-14)[0][0], bough_at(-14)[0][1] - 39.35
+    tube(t, [V(x + 1.2, deep - 1.2, -HALF), V(x + 0.3, deep - 0.3, -52), V(x, deep, -44), V(x, deep, -35.8)], [2.1, 1.35, 1.1, 1.0], BARK, name='limbs', sides=11, seed=402, cut=(False, True))
+    lb = t.load('limb', V(x, deep, -36), 'log', grows=True)
+    tube(t, [V(x, deep, z) for z in (-36, -29, -21, -14)], [1.0, 1.0, 0.98, 0.98], '#6a5a4c', lb, name='limbs', sides=11, seed=402)
+    for z, a in ((-15.2, 60), (-18, 200), (-23, 320), (-28, 110)):  # new shoots on it
+        d = V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0.4)
+        t.paint('shoots', '#7a6a52', lb).bar(V(x, deep, z) + d * 0.8, V(x, deep, z) + d * 2.4, 0.09, 0.05, 5)
+        t.tray('leaves', 'leaf', TOP, lb).lathe([[0, -0.5], [0.75, 0], [0, 0.6]], V(x, deep, z) + d * 2.5, unit(d), 6)
     for z in (-4.6, 0, 4.6):  # the graft: three iron bands, and wedges
         p, r = bough_at(z)
         t.metal('graft bands', K).lathe([[r * 1.0, -0.42], [r * 1.05, -0.42], [r * 1.05, 0.42], [r * 1.0, 0.42]], p, Z, 18)
@@ -157,6 +166,7 @@ def bough():
     folk.figure(t, 'base', cc + V(-2.6, 0, 9.6), -20, 'rust', 'hard', None, {})
     t.lamp(cc + V(6.5, 2.9, 7.4), V(0, -1, 0), 0.3, 'glow')
     t.metal('lamp posts', K).bar(cc + V(6.5, 0, 7.4), cc + V(6.5, 3.1, 7.4), 0.07, 0, 6)
+    t.info['limb'] = [round(float(v), 3) for v in (x, deep, -14)]
     t.info['way'] = [[round(float(v), 3) for v in (z, *bough_at(z)[0][:2], bough_at(z)[1])] for z in np.linspace(-60, 60, 61)]
     t.info['cut'] = 9
     t.seat('landing', cc + V(0.6, 0.05, 9.4))
