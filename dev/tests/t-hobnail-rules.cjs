@@ -1,8 +1,9 @@
 // Hobnail's rules in Node, no page: every joint keeps to its travel, a foot on the ground never slides, a dwarf stays on
 // whatever he stands on while it walks, falling is safe, the line gun and the ladders take him up, the tram stays on its
-// cable, and the truck drives, bends at both pivots and stops at a tree.
+// cable, the truck drives, bends at both pivots and stops at a tree, and in the towns nothing stands on a road, in the water or
+// in anybody's way: walkers, trucks, giants and flying boats.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about half a minute)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, towns, boats
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -13,10 +14,11 @@ const { fork } = require('child_process');
 const AT = path.resolve(__dirname, '../../games/hobnail');
 const load = (name) => vm.runInThisContext(fs.readFileSync(path.join(AT, `${name}.js`), 'utf8'), { filename: `${name}.js` });
 globalThis.window = globalThis;
-['joints', 'models', 'land', 'rope', 'life', 'solid', 'walk', 'drive'].forEach(load);
+['joints', 'models', 'places', 'land-data', 'land', 'rope', 'life', 'towns', 'solid', 'walk', 'drive'].forEach(load);
 const H = globalThis.Hobnail;
 const { hypot, max, min, abs } = Math;
-const IDS = [...new Set(H.WHO().map((w) => w.is))];
+let IDS = [];
+const ready = async () => { await H.Land.load(); IDS = [...new Set(H.WHO().map((w) => w.is))]; };
 const say = (...a) => console.log('[hobnail-rules]', ...a);
 const far = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const STILL = { x: 0, y: 0, yaw: 0, jump: false, line: false, aim: null };
@@ -110,7 +112,7 @@ const PARTS = {
     const { life, dwarf, go } = await planet();
     const done = new Set();
     for (const a of life.all) {
-      if (done.has(a.id) || !(a.model.seats || []).length || a.tall < 20) continue;
+      if (done.has(a.id) || !(a.model.seats || []).length || a.tall < 20 || a.town) continue;
       done.add(a.id);
       const s = a.model.seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || a.model.seats[0];
       dwarf.aboard(a, s);
@@ -143,7 +145,7 @@ const PARTS = {
     });
     assert.strictEqual(dwarf.mode, 'walk', 'he never landed');
     assert(hard > 3 && hard < 12, `he hit the ground at ${hard.toFixed(1)} m/s`);
-    dwarf.put(-900, -900);
+    dwarf.put(300, -1530);
     go(1);
     go(2.2, (i) => ({ ...STILL, jump: i > 2 }));
     assert(dwarf.high > 4, `the burners took him ${dwarf.high.toFixed(1)} m up`);
@@ -237,7 +239,7 @@ const PARTS = {
     const tree = [];
     const truck = H.makeDriver(a, { solid: (x, z, y, r) => { for (const [tx, tz, q] of tree) { const d = hypot(x - tx, z - tz); if (d < q + r) return [(x - tx) / d, (z - tz) / d, q + r - d]; } return null; } });
     const go = (s, i) => { let hits = 0; for (let k = 0; k < s * 60; k++) { life.step(1 / 60); for (const e of truck.step(1 / 60, i)) if (e.hard) hits++; } return hits; };
-    a.x = -620; a.z = -900; a.yaw = -1.2; a.place();
+    { const h = H.PLACES.home.truck; a.x = h[0] - 40; a.z = h[1] + 40; a.yaw = 2.6; a.place(); }
     truck.start();
     go(3, {});
     assert.strictEqual(a.rig.get('awning') || 0, 0, 'it packs up before it drives');
@@ -281,7 +283,11 @@ const PARTS = {
         if (!a.high) assert(r > 420, `${a.key} is in the Pit`);
         for (const b of big) {
           if (a === b || a.high || b.high) continue;
-          const d = hypot(a.x - b.x, a.z - b.z) - (a.R + b.R) * 0.5;
+          // the lower one may go between the legs of the taller one, but not where it treads
+          if (a.tall < b.tall) continue;
+          const room = [b.model.box[1][0], b.model.box[1][2]];
+          const from = (x, z) => { const u = (x - b.x) * Math.cos(b.yaw) - (z - b.z) * Math.sin(b.yaw); const v = (x - b.x) * Math.sin(b.yaw) + (z - b.z) * Math.cos(b.yaw); return hypot(max(0, abs(u) - room[0]), max(0, abs(v) - room[1])); };
+          const d = a.feet ? min(...a.feet.map((f) => from(f.x, f.z))) - (a.gait.foot || 5) * 0.5 : from(a.x, a.z) - hypot(a.model.box[1][0], a.model.box[1][2]);
           if (d < close) { close = d; pair = `${a.key} and ${b.key}`; }
         }
       }
@@ -293,12 +299,122 @@ const PARTS = {
     assert.deepStrictEqual(H.Land.scatter('trees').slice(0, 5), H.Land.scatter('trees').slice(0, 5), 'the planet is the same every time');
     say(`world: ${life.all.length} machines for ${(steps * 0.5) / 60 | 0} minutes, never closer than ${close.toFixed(0)} m to each other (${pair}), ${ms.toFixed(2)} ms a step`);
   },
+
+  // the towns: every piece has its ground, and everybody who goes anywhere gets there without going through a house
+  async towns() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const wrong = new Map(); // everything that is wrong, not only the first of it
+    const must = (ok, text) => { if (!ok) wrong.set(text, (wrong.get(text) || 0) + 1); };
+    const life = H.makeLife(globalThis.HobnailModels);
+    const streets = H.makeStreets(life);
+    const folk = H.makeFolk(streets);
+    const L = H.Land;
+    const boxes = H.TOWNS().flatMap((id) => H.townPlan(id).boxes.map((b) => ({ ...b, town: id })));
+    const name = (b) => `${b.is} in ${b.town}`;
+    // points all over a piece's ground
+    const over = (b, step = 3) => { const out = []; const r = b.b.box; for (let u = r[0]; u <= r[2]; u += step) for (let v = r[1]; v <= r[3]; v += step) { const x = b.x + u * b.c + v * b.s; const z = b.z - u * b.s + v * b.c; if (H.inBox(b, x, z)) out.push([x, z]); } return out; };
+    let nearest = 1e9;
+    for (const b of boxes) {
+      for (const [x, z] of over(b)) {
+        if (b.is !== 'pier') {
+          must(L.plain(x, z) > 2, `${name(b)} stands in the water`);
+          must(abs(L.plain(x, z) - b.y) < 1.1, `${name(b)}: its ground is ${(L.plain(x, z) - b.y).toFixed(1)} m off`);
+          const w = abs(L.road(x, z)) - (b.town === 'rimside' || b.town === 'cut' ? 10 : 7.5);
+          nearest = min(nearest, w);
+          must(w > 0, `${name(b)} stands on the road or too near it`);
+        }
+        for (const q of boxes) must(q === b || q.town !== b.town || !H.inBox(q, x, z), `${name(b)} and ${name(q)} stand in each other`);
+      }
+    }
+    for (const o of streets.all) {
+      for (const [x, z, r] of o.C) {
+        must(L.plain(x, z) > 2, `${o.is} in ${o.town} stands in the water`);
+        must(!boxes.some((b) => H.inBox(b, x, z, -0.2)), `${o.is} stands in a house in ${o.town}`);
+        must(abs(L.road(x, z)) > r + 5, `${o.is} stands on the road in ${o.town}`);
+      }
+      if (o.C.length) must(streets.solid(o.C[0][0], o.C[0][1], o.y + 0.3, 0.3), `${o.is} can be walked through`);
+    }
+    // whoever walks: round the houses, round the things, dry, and up to the piers
+    const kinds = new Set();
+    let quay = 0;
+    for (const w of folk.all) {
+      kinds.add(w.id);
+      let deck = false;
+      for (let u = 0; u < w.way.L; u += 1.5) {
+        const p = w.way.at(u);
+        const on = (w.decks || []).some((q) => H.onPier(q, p.x, p.z));
+        deck = deck || (w.decks || []).some((q) => H.onDeck(q, p.x, p.z));
+        if (on) continue;
+        must(L.plain(p.x, p.z) > 1.4, `${w.id} in ${w.town} walks into the water`);
+        for (const b of boxes) must(b.is === 'pier' || !H.inBox(b, p.x, p.z, -0.3), `${w.id} walks through ${name(b)}`);
+        const hit = streets.solid(p.x, p.z, L.at(p.x, p.z) + 0.3, 0.05);
+        must(!hit || hit[2] < 0.35, `${w.id} in ${w.town} walks through something`);
+      }
+      if (deck) quay++;
+    }
+    must(folk.all.length > 300 && kinds.size === 7, `${folk.all.length} people of ${kinds.size} kinds`);
+    must(quay > 12, `only ${quay} people go out on the piers`);
+    // ten minutes of everybody: nobody gets lost, and the step is cheap
+    const eye = [folk.all[0].x, 2, folk.all[0].z];
+    const from = folk.all.map((w) => w.gone);
+    const t0 = process.hrtime.bigint();
+    for (let i = 0; i < 3000; i++) folk.step(0.2, eye, []);
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 3000;
+    folk.all.forEach((w, i) => must(w.gone - from[i] > 60, `${w.id} in ${w.town} went ${(w.gone - from[i]).toFixed(0)} m in ten minutes`));
+    must(ms < 3, `a step of all the people takes ${ms.toFixed(2)} ms`);
+    // somebody in the way stops a walker, and a truck stops him at the kerb
+    const w = folk.all.find((q) => q.id === 'folk1');
+    w.wait = 0; w.u = 12; w.put(); w.step(0.1, [], true);
+    const p = w.way.at(w.u + 1.6);
+    for (let i = 0; i < 20; i++) w.step(0.1, [{ x: p.x, z: p.z }], true);
+    must(w.going < 0.2, 'he walks through whoever stands in his way');
+    assert(!wrong.size, `\n${[...wrong].slice(0, 25).map(([t, n]) => `  ${t} (${n} times)`).join('\n')}`);
+    say(`towns: ${boxes.length} pieces and ${streets.all.length} small things on their own ground, ${nearest.toFixed(1)} m from a road at least; ${folk.all.length} people, ${quay} of them out to the piers, ${ms.toFixed(2)} ms a step`);
+  },
+
+  // flying boats, trucks and giants, with the towns in the way
+  async boats() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const wrong = new Map(); // everything that is wrong, not only the first of it
+    const must = (ok, text) => { if (!ok) wrong.set(text, (wrong.get(text) || 0) + 1); };
+    const life = H.makeLife(globalThis.HobnailModels);
+    const boxes = H.TOWNS().flatMap((id) => H.townPlan(id).boxes.map((b) => ({ ...b, town: id, tall: globalThis.HobnailModels[b.is].tall })));
+    const seen = new Map();
+    for (let i = 0; i < 1500 * 4; i++) {
+      life.step(1 / 4);
+      for (const a of life.all) {
+        if (a.still || a.id === 'burrow') continue;
+        const s = seen.get(a) || seen.set(a, { from: a.u, halt: 0, most: 0, stops: 0, low: 1e9, air: 1e9 }).get(a);
+        if (a.boat || a.road) { if (a.pace < 0.2) { s.halt += 0.25; s.most = max(s.most, s.halt); } else { if (s.halt > 5) s.stops++; s.halt = 0; } }
+        const half = a.model.box[1][0];
+        const long = a.model.box[1][2];
+        if (a.boat) {
+          s.low = min(s.low, a.y - max(0, H.Land.at(a.x, a.z)));
+          for (const b of boxes) if (hypot(a.x - b.x, a.z - b.z) < 130) for (const [u, v] of [[0, 0], [half, 0], [-half, 0], [0, long], [0, -long]]) { const x = a.x + Math.cos(a.yaw) * u + Math.sin(a.yaw) * v; const z = a.z - Math.sin(a.yaw) * u + Math.cos(a.yaw) * v; if (H.inBox(b, x, z)) { const over = a.y + a.model.box[0][1] - (b.y + b.tall); s.air = min(s.air, over); must(over > 0, `${a.key} flies into the ${b.is} in ${b.town}`); } }
+        } else if (a.road) {
+          for (const v of [0, long]) for (const u of [-half, half]) { const x = a.x + Math.cos(a.yaw) * u + Math.sin(a.yaw) * v; const z = a.z - Math.sin(a.yaw) * u + Math.cos(a.yaw) * v; for (const b of boxes) if (abs(b.x - x) < 60 && H.inBox(b, x, z)) must(false, `${a.key} drives through the ${b.is} in ${b.town}`); }
+        } else if (a.feet) {
+          for (const f of a.feet) for (const b of boxes) if (!f.up && abs(b.x - f.x) < 110 && H.inBox(b, f.x, f.z, a.tall > 60 ? 4 : 0.3)) must(false, `${a.key} treads on the ${b.is} in ${b.town}`);
+        }
+      }
+    }
+    let stops = 0;
+    for (const [a, s] of seen) {
+      if (!a.boat && !a.road) continue;
+      must(a.u - s.from > 1500, `${a.key} got ${(a.u - s.from).toFixed(0)} m in 25 minutes`);
+      must(s.most < 60, `${a.key} stood still for ${s.most.toFixed(0)} s`);
+      if (a.boat) { must(s.stops >= 1, `${a.key} never came down`); must(s.low > -3 && s.low < 1.5, `${a.key} came down to ${s.low.toFixed(1)} m`); stops += s.stops; }
+    }
+    const air = min(...[...seen.values()].map((s) => s.air));
+    assert(!wrong.size, `\n${[...wrong].slice(0, 25).map(([t, n]) => `  ${t} (${n} times)`).join('\n')}`);
+    say(`boats: ${[...seen.keys()].filter((a) => a.boat).length} boats came down ${stops} times in 25 minutes, ${air < 1e8 ? `${air.toFixed(0)} m over the roofs at least` : 'never over a roof'}; trucks and giants keep out of the houses`);
+  },
 };
 
 const names = Object.keys(PARTS);
 const asked = process.argv.slice(2).filter((a) => names.includes(a));
 if (asked.length) {
-  (async () => { for (const n of asked) await PARTS[n](); })().catch((e) => { console.error(`[hobnail-rules] FAILED: ${e.message}\n${e.stack}`); process.exit(1); });
+  (async () => { await ready(); for (const n of asked) await PARTS[n](); })().catch((e) => { console.error(`[hobnail-rules] FAILED: ${e.message}\n${e.stack}`); process.exit(1); });
 } else {
   const queue = [...names];
   let left = queue.length;

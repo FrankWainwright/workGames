@@ -31,19 +31,19 @@
   /** On a ring round the middle, looking in: f degrees, 0 is north, 90 east. */
   const on = (is, f, r, out = 0) => [is, sin(f * RAD) * r, -cos(f * RAD) * r, out - f];
   const PLANS = {
-    rimside: { people: 44, porters: 7, seed: 11, at: [[B, -66, -47, 0], [A, 2, -45, 0], [B, 71, -57, 0], [A, -84, 50, -152], [M, -10, 52, 180], [S, 42, 24, 0], [D, 122, 22, 0], [L, 196, 34, 90]] },
-    coldharbour: { people: 32, porters: 5, seed: 23, at: [[A, -32, -76, 90], [B, 21, -76, -90], [B, 47, 62, -70], [A, -8, 74, 110], [D, -80, 12, 90], [D, 78, -20, 0], [L, 128, 118, 135]] },
+    rimside: { people: 44, porters: 7, seed: 11, at: [[B, -66, -47, 0], [A, 2, -45, 0], [B, 71, -57, 0], [A, -84, 50, -152], [M, -10, 52, 180], [S, 42, 24, 0], [D, 122, 22, 0], [L, 192, 28, 90]] },
+    coldharbour: { people: 32, porters: 5, seed: 23, at: [[A, -32, -76, 90], [B, 21, -76, -90], [B, 47, 62, -70], [A, -8, 74, 110], [D, -80, 12, 90], [D, 78, -20, 0], [L, 112, 102, 135]] },
     thaw: { people: 28, porters: 4, seed: 37, at: [[S, 0, 2, 0], [A, 0, -52, 0], [B, 58, 4, -90], [A, 6, 60, 180], [D, -84, -34, 60], [L, -128, 84, -120]] },
-    clinker: { people: 36, porters: 8, seed: 41, at: [[W, 72, -66, 0], [W, -10, -108, 0], [A, -22, 88, 90], [B, 48, 92, -90], [B, -76, -42, 0], [M, 66, 14, -90], [D, -98, 46, 90], [L, -206, 22, -90]] },
+    clinker: { people: 36, porters: 8, seed: 41, at: [[W, 72, -66, 0], [W, -10, -108, 0], [A, -33, 90, 90], [B, 48, 92, -90], [B, -76, -42, 0], [M, 66, 14, -90], [D, -98, 46, 90], [L, -206, 22, -90]] },
     ledge: { people: 28, porters: 6, seed: 53, at: [[W, -26, -78, 0], [A, 54, 0, -150], [B, -34, 64, -138], [D, 62, 78, 30], [S, -4, -36, 0]] },
     rootfast: { people: 32, porters: 7, seed: 67, at: [[A, 64, -40, 0], [B, 52, 36, 180], [T, -64, 74, 0], [D, -84, -8, 0], [S, 2, 34, 0], [L, 196, 36, 90]] },
     bellows: {
-      people: 150, porters: 22, seed: 71, piers: [0, 62], at: [
+      people: 150, porters: 22, seed: 71, piers: [0, 220], at: [
         [M, -6, 42, 180], [S, 50, 8, 0], [S, -46, 12, 0],
         on(A, 0, 91), on(B, 72, 90), on(A, 122, 90), on(B, 172, 92), on(A, 224, 90),
-        ...[-13.5, 13.5, 60, 87, 114, 141, 168, 195, 222, 249, 275].map((f, i) => on(i % 2 ? A : B, f, 153)), ...[13, 31.5, 56, 75, 94].map((f, i) => on(i % 2 ? B : A, f, 214)),
-        ...[176, 194, 212, 230, 246].map((f, i) => on(i % 2 ? A : B, f, 214)), ...[208, 222, 236].map((f, i) => on(i % 2 ? B : A, f, 284)), on(W, -22, 266), on(W, 1, 268), on(D, 112, 246), on(D, 131, 250), on(D, 153, 246), on(T, -98, 262),
-        on(E, 64, 330, 60), on(E, 88, 332, 60), on(E, 118, 332, 60), on(E, 176, 334, 60), on(E, 204, 334, 60),
+        ...[-13.5, 13.5, 60, 87, 114, 141, 168, 193, 218, 243].map((f, i) => on(i % 2 ? A : B, f, 153)), ...[13, 31.5, 56, 75, 94].map((f, i) => on(i % 2 ? B : A, f, 214)),
+        ...[176, 194, 212, 230, 248].map((f, i) => on(i % 2 ? A : B, f, 214)), ...[208, 222, 236].map((f, i) => on(i % 2 ? B : A, f, 284)), on(W, -22, 266), on(W, 1, 268), on(D, 112, 246), on(D, 131, 250), on(D, 153, 246), on(T, -98, 262),
+        on(E, 64, 330, 60), on(E, 88, 332, 60), on(E, 118, 332, 60), on(E, 146, 345, 60), on(E, 214, 344, 60),
       ],
     },
     // the floor of the open mine: Graveyard Shift goes round, everything else keeps to the middle
@@ -73,6 +73,8 @@
   const inBox = (q, x, z, more = 0) => { const dx = x - q.x, dz = z - q.z, a = dx * q.c - dz * q.s, b = dx * q.s + dz * q.c, r = q.b.box; return q.b.round ? hypot(dx, dz) < q.b.round + more : a > r[0] - more && a < r[2] + more && b > r[1] - more && b < r[3] + more; };
   /** The planks of a pier, where one may walk: past the crane, the hut and the crates. */
   const onDeck = (q, x, z) => { const dx = x - q.x, dz = z - q.z, a = dx * q.c - dz * q.s, b = dx * q.s + dz * q.c; return (b > -16 && b < 71 && abs(a) < 3.1) || (b >= 71 && b < 79 && abs(a) < 6.4) || (b >= 79 && b < 93.4 && a > -7.6 && a < -5.4) || (b > 90.6 && b < 94 && abs(a) < 13); };
+  /** The whole pier, from its ramp to its end. */
+  const onPier = (q, x, z) => { const dx = x - q.x, dz = z - q.z, a = dx * q.c - dz * q.s, b = dx * q.s + dz * q.c; return b > -16 && b < 97 && abs(a) < (b < 0 ? 5 : 15.5); };
   const ids = () => Object.keys(PLANS), all = () => ids().map(townPlan);
   const townThings = () => [...all().flatMap((p) => p.things.map((t) => ({ ...t, town: p.id }))), ...MOOR.map(([x, z], i) => ({ is: 'windmill', x, z, y: H.Land.at(x, z) - 1.2, yaw: 0.9 + sin(i * 5.1) * 0.12, town: 'moor' }))];
 
@@ -132,7 +134,7 @@
       const c = j * n + i, h = high[c]; if (h < 2.2 || p.boxes.some((q) => inBox(q, x, z, 0.9)) || (mine && hypot(x - t.x, z - t.z) > t.r) || (hypot(x - home[0], z - home[1]) < 13)) continue;
       if (abs(high[c + 1] - high[c - 1]) + abs(high[c + n] - high[c - n]) > 1.6) continue; const r = abs(L.road(x, z)); G[j * n + i] = r < (p.id === 'rimside' || mine ? 10 : 6) ? 5 : 1;
     }
-    for (const o of p.small || []) for (const [a, b, r] of o.C) { const m = r + 0.9; for (let j = floor((b - m - z0) / CELL); j <= (b + m - z0) / CELL; j++) for (let i = floor((a - m - x0) / CELL); i <= (a + m - x0) / CELL; i++) if (i >= 0 && j >= 0 && i < n && j < n && hypot(x0 + (i + 0.5) * CELL - a, z0 + (j + 0.5) * CELL - b) < m) G[j * n + i] = 0; }
+    for (const o of p.small || []) for (const [a, b, r] of o.C) { const m = r + 1.25; for (let j = floor((b - m - z0) / CELL); j <= (b + m - z0) / CELL; j++) for (let i = floor((a - m - x0) / CELL); i <= (a + m - x0) / CELL; i++) if (i >= 0 && j >= 0 && i < n && j < n && hypot(x0 + (i + 0.5) * CELL - a, z0 + (j + 0.5) * CELL - b) < m) G[j * n + i] = 0; }
     return { n, x0, z0, G, cell: (x, z) => { const i = floor((x - x0) / CELL), j = floor((z - z0) / CELL); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; }, spot: (c) => [x0 + ((c % n) + 0.5) * CELL, z0 + (floor(c / n) + 0.5) * CELL] };
   }
   const NEXT = [[1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 3], [1, -1, 3], [-1, 1, 3], [-1, -1, 3]];
@@ -157,7 +159,7 @@
   class Walker {
     constructor(o) { Object.assign(this, { u: 0, wait: 0, gone: 0, going: 0, dye: 0, size: 1 }, o); this.put(); }
     put() { const p = this.way.at(this.u); this.x = p.x; this.z = p.z; this.yaw = this.turn = p.yaw; this.y = this.floor(p.x, p.z); }
-    floor(x, z) { for (const q of this.decks || []) if (onDeck(q, x, z)) return max(2.6, H.Land.at(x, z)); return this.path ? H.Land.foot(x, z, 0.3) : max(H.Land.at(x, z), 0.2); }
+    floor(x, z) { for (const q of this.decks || []) if (onPier(q, x, z)) return max(2.6, H.Land.at(x, z)); return this.path ? H.Land.foot(x, z, 0.3) : max(H.Land.at(x, z), 0.2); }
     step(dt, others, near) {
       const L = this.way.L; let go = this.speed; if (this.wait > 0) { this.wait -= dt; go = 0; }
       if (near) for (const o of others) { // whoever stands in the way, and whatever comes along the road
@@ -187,5 +189,5 @@
     /** eye: only who is within 900 m of it is worked out in full. others: [{ x, z }] stands in the way, { x, z, fast, wide } drives. */
     return { all, step(dt, eye, others = []) { for (const w of all) { const d = hypot(w.x - eye[0], w.z - eye[2]); w.far = d; w.step(dt, others, d < 420); } } };
   }
-  Object.assign(H, { townPlan, townThings, makeStreets, makeFolk, inBox, onDeck, TOWNS: ids, MOOR });
+  Object.assign(H, { townPlan, townThings, makeStreets, makeFolk, inBox, onDeck, onPier, TOWNS: ids, MOOR });
 })();

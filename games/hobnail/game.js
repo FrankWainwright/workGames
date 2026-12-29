@@ -15,7 +15,7 @@ WorkGames.registerGame('hobnail', {
   async mount(root, { signal, storage, exit }) {
     const { kit, h } = WorkGames, at = 'games/hobnail/', THREE_ = () => window.THREE;
     const DEBUG = /[?&]debug\b/.test(location.search), H = (globalThis.Hobnail = globalThis.Hobnail || {}); H.debug = DEBUG;
-    const { sin, cos, tan, atan2, asin, hypot, exp, min, max, abs, round, floor, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = (a) => atan2(sin(a), cos(a)), calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const { sin, cos, tan, atan2, asin, hypot, exp, min, max, abs, round, floor, ceil, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = (a) => atan2(sin(a), cos(a)), calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const own = (...names) => names.reduce((p, n) => p.then(() => kit.script(`${at}${n}.js`)), Promise.resolve());
     const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'plumbline', 'ropewalk', 'sleeper', 'gannet', 'skimmer', 'hauler', 'tick', 'mudlark', 'skillet', 'fiddler', 'burrow'], BUILT = ['terracea', 'terraceb', 'moot', 'market', 'depot', 'works', 'windmill', 'beacon', 'pier', 'logs'], WALK = ['porter', 'longjohn', 'folk1', 'folk2', 'folk3', 'folk4', 'folk5'], THINGS = ['crates', 'kegs', 'cargo', 'reel', 'pipes', 'bench', 'barrow', 'garden', 'kiosk', 'tank', 'fence', 'pad'], ALL = [...MACHINES, ...BUILT, ...WALK, ...THINGS], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
     const prefs = { suit: 'visor', sound: 'on', graphics: 'auto', shake: 'on', hints: true, cam: 1, ...storage.get('prefs', {}) }; if (!SUITS[prefs.suit]) prefs.suit = 'visor'; const save = () => storage.set('prefs', prefs);
@@ -68,9 +68,9 @@ WorkGames.registerGame('hobnail', {
     const cross = h('div', { class: 'hb-cross' }), tag = h('div', { class: 'hb-tag', hidden: true }, h('b'), h('span')), tank = h('i'), tankBox = h('div', { class: 'hb-tank' }, tank), info = h('div', { class: 'hb-info' }), keys = h('div', { class: 'hb-keys' }), place = h('div', { class: 'hb-place' }), hint = h('div', { class: 'hb-hint', role: 'status' });
     const hud = h('div', { class: 'hb-hud', hidden: true }, cross, tag, tankBox, info, keys, place, hint); root.append(hud);
     const KEYS = {
-      fly: [['Mouse', 'look'], ['W A S D', 'fly'], ['Space C', 'up, down'], ['Shift', 'fast'], ['Wheel', 'speed'], ['F', 'become the dwarf'], ['M', 'machines'], ['N', 'day, dusk']],
-      walk: [['Mouse', 'look'], ['W A S D', 'walk'], ['Space', 'jump, hold to burn'], ['Click', 'hold: line gun'], ['Shift', 'run'], ['E', 'drive the truck'], ['V', 'camera'], ['F', 'fly'], ['M', 'machines'], ['N', 'day, dusk']],
-      drive: [['W S', 'drive, reverse'], ['A D', 'steer'], ['Space', 'brake'], ['E', 'get out'], ['V', 'camera'], ['F', 'fly'], ['M', 'machines']],
+      fly: [['Mouse', 'look'], ['W A S D', 'fly'], ['Space C', 'up, down'], ['Shift', 'fast'], ['Wheel', 'speed'], ['F', 'become the dwarf'], ['M', 'map'], ['N', 'day, dusk']],
+      walk: [['Mouse', 'look'], ['W A S D', 'walk'], ['Space', 'jump, hold to burn'], ['Click', 'hold: line gun'], ['Shift', 'run'], ['E', 'drive the truck'], ['V', 'camera'], ['F', 'fly'], ['M', 'map'], ['N', 'day, dusk']],
+      drive: [['W S', 'drive, reverse'], ['A D', 'steer'], ['Space', 'brake'], ['E', 'get out'], ['V', 'camera'], ['F', 'fly'], ['M', 'map']],
     };
     const listKeys = () => { keys.replaceChildren(...(prefs.hints && KEYS[mode] ? [...KEYS[mode], ['H', 'hide this']].map(([k, w]) => h('p', {}, h('kbd', {}, k), w)) : [])); }, metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : m >= 20 ? `${round(m / 5) * 5} m` : `${round(m)} m`), tallness = (a) => `${a.tall >= 10 ? round(a.tall).toLocaleString('en') : a.tall.toFixed(1)} m tall`;
     let hintLeft = 0; const say = (text, long = 4) => { hint.textContent = text; hint.classList.toggle('is-on', !!text); hintLeft = long; };
@@ -83,7 +83,7 @@ WorkGames.registerGame('hobnail', {
 
     // ================================================================ going places
     function drop(x, z, y = null) { mode = 'walk'; dw.put(x, z, y); dw.yaw = yaw; pitch = clamp(pitch, -0.6, 0.5); entered(); }
-    function entered() { G.dwarf.b.visible = mode === 'walk' || mode === 'drive'; vel.set(0, 0, 0); listKeys(); hud.hidden = bare; target = undefined; hurry(); }
+    function entered() { G.dwarf.b.visible = mode === 'walk' || mode === 'drive'; vel.set(0, 0, 0); hint.classList.remove('is-on'); listKeys(); hud.hidden = bare; target = undefined; hurry(); }
     /** After a jump to somewhere else: the ground under the eye first, and new shadows. */
     function hurry() { look.hurry = true; ground.follow(eye, 90); look.warm = 0; }
     function toFly(from = eye) { if (mode === 'drive') truck.stop(); if (mode === 'walk') eye.y += 0.5; mode = 'fly'; eye.copy(from); wheel = 1; entered(); }
@@ -99,7 +99,8 @@ WorkGames.registerGame('hobnail', {
         if (mode === 'drive') truck.stop(); const w = a.model.box[1][0], l = a.model.box[1][2]; let p; if (a.high) p = ahead(a, a.speed * 16 + 40, 14); else if (a.wheel) p = ahead(a, 170, w + 26); else if (a.gait) p = ahead(a, a.tall > 30 ? min(l * 1.25, 460) : 9, a.tall > 30 ? 6 : 3); else p = ahead(a, l * 0.6 + 6, w + 10);
         drop(p[0], p[1]); const m = middle(a), y = Land.at(p[0], p[1]); yaw = atan2(m[0] - p[0], m[2] - p[1]); pitch = clamp(atan2(m[1] - y, hypot(m[0] - p[0], m[2] - p[1])) * 0.8, 0.02, 0.62); dw.yaw = yaw; entered();
       },
-      on(a) { if (mode === 'drive') truck.stop(); const seats = a.model.seats || [], s = seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || seats[0]; mode = 'walk'; dw.aboard(a, s); yaw = a.yaw; pitch = 0.05; dw.yaw = yaw; entered(); say(`You are on ${a.name}. It keeps going, and so do you.`, 5); },
+      on(a) { if (mode === 'drive') truck.stop(); const seats = a.model.seats || [], s = seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || seats[0]; mode = 'walk'; dw.aboard(a, s); { // he looks where there is something to see, not at the nearest wall
+        const o = [dw.p[0], dw.p[1] + 1.3, dw.p[2]]; let far = -1; S.near(o, 260); yaw = a.yaw; for (let k = 0; k < 16; k++) { const q = a.yaw + ((k % 2 ? 1 : -1) * ceil(k / 2) * PI) / 8, h_ = S.ray(o, [sin(q), 0.02, cos(q)], 250), d = (h_ ? h_.t : 250) - k * 2; if (d > far) { far = d; yaw = q; } } } pitch = 0.05; dw.yaw = yaw; entered(); say(`You are on ${a.name}. It keeps going, and so do you.`, 5); },
       town(id) { // on its square, in front of the biggest thing there
         if (mode === 'drive') truck.stop(); const p = H.townPlan(id), b = p.things.reduce((m, o) => (HobnailModels[o.is].tall * (o.is === 'windmill' ? 0.1 : 1) > HobnailModels[m.is].tall ? o : m)), s = p.spots.filter((q) => { const d = hypot(q[0] - b.x, q[1] - b.z); return d > 30 && Land.at(q[0], q[1]) > 3; }).sort((q, r) => hypot(q[0] - b.x, q[1] - b.z) - hypot(r[0] - b.x, r[1] - b.z))[0];
         drop(s[0], s[1]); yaw = dw.yaw = atan2(b.x - s[0], b.z - s[1]); pitch = 0.12; entered();
@@ -119,7 +120,7 @@ WorkGames.registerGame('hobnail', {
       { id: 'shake', label: 'Shaking', value: prefs.shake, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.shake = v; save(); } },
     ];
     function begin() { paused = false; screen = ''; panel.hide(); hud.hidden = bare; sound.on(prefs.sound === 'on'); sound.hush(false); canvas.focus({ preventScroll: true }); lock(); }
-    function title() { mode = 'title'; paused = true; screen = 'title'; hud.hidden = true; G.dwarf.b.visible = true; panel.show({ kicker: 'Early build', title: 'Hobnail', text: 'You are 1.4 m tall. The machines are up to 1,000 m. Walk under them, climb them, or fly over the whole planet.', options: opts(), buttons: [{ label: 'Start as the dwarf', primary: true, onClick: () => { arrive(); begin(); } }, { label: 'Start flying', onClick: () => { toFly(V(burrow.x - 60, Land.at(burrow.x - 60, burrow.z + 40) + 55, burrow.z + 40)); lookOut(); begin(); } }, { label: 'Machines', onClick: () => machines('title') }, { label: 'Leave', onClick: exit }] }); }
+    function title() { mode = 'title'; paused = true; screen = 'title'; hud.hidden = true; G.dwarf.b.visible = true; panel.show({ kicker: 'Early build', title: 'Hobnail', text: 'You are 1.4 m tall. The machines are up to 1,000 m. Walk under them, climb them, or fly over the whole planet.', options: opts(), buttons: [{ label: 'Start as the dwarf', primary: true, onClick: () => { arrive(); begin(); } }, { label: 'Start flying', onClick: () => { toFly(V(burrow.x - 60, Land.at(burrow.x - 60, burrow.z + 40) + 55, burrow.z + 40)); lookOut(); begin(); } }, { label: 'Map', onClick: () => machines('title') }, { label: 'Leave', onClick: exit }] }); }
     /** The first look: the truck ahead to the right, and behind it Cloudwader, on its way past the camp. It is put there for that,
      *  unless it is close by already. */
     function arrive() {
@@ -238,7 +239,7 @@ WorkGames.registerGame('hobnail', {
       const w = Land.mix(eye.x, eye.z), i = w.indexOf(max(...w)), T = Land.town(eye.x, eye.z, 30), wet = Land.plain(eye.x, eye.z) < -25, name = T ? T.name : wet && hypot(eye.x - 2100, eye.z + 2400) < 2000 ? 'The Sound' : wet ? region : H.PLACES.NAMES[i]; if (name !== region && (T || wet || w[i] > 0.7) && !ride) { region = name; place.textContent = name; regionAt = t; place.classList.add('is-on'); } if (t - regionAt > 4) place.classList.remove('is-on');
       const a = seen(); if (a !== target) { target = a; tag.hidden = !a; if (a) tag.firstChild.textContent = a.name; } if (a) { const n = a.tall / 1.4; tag.lastChild.textContent = `${tallness(a)}, ${n >= 3 ? `${round(n)} dwarves` : 'about three of you'}. ${metres(max(0, away(a) - a.tall * 0.4))} away`; }
       const aim = mode === 'walk' && (floor(t * 12) !== readouts.at) ? ((readouts.at = floor(t * 12)), dw.aimed({ from: [eye.x, eye.y, eye.z], way: facing().toArray() })) : undefined; if (aim !== undefined) cross.classList.toggle('is-on', !!aim); cross.hidden = mode === 'drive';
-      tankBox.hidden = mode !== 'walk' || dw.tank > H.WALK.TANK - 0.01; tank.style.width = `${(dw.tank / H.WALK.TANK) * 100}%`; const high = eye.y - Land.at(eye.x, eye.z);
+      tankBox.hidden = mode !== 'walk' || dw.tank > H.WALK.TANK - 0.01; tank.style.width = `${(dw.tank / H.WALK.TANK) * 100}%`; const high = eye.y - max(0, Land.at(eye.x, eye.z));
       info.textContent = mode === 'fly' ? `${round(high)} m up, ${round(speed * 3.6)} km/h` : mode === 'drive' ? `${round(abs(truck.speed) * 3.6)} km/h` : dw.high > 3 ? `${round(dw.high)} m up` : '';
       if (mode === 'walk' && !hint.classList.contains('is-on') && hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) < 14 && !readouts.told) { readouts.told = true; say('E: drive the truck', 4); }
     }
