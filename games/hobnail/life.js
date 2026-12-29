@@ -206,7 +206,7 @@
     logs(a, t) { set(a.rig, { saw: wave(t, 90, -14, 32), blade: wave(t, 45, 1.8, -5.5), 'blade turn': (t * 1.3) % 1 }); },
     mudlark(a, t) { set(a.rig, { slew: wave(t, 23, 0, 0.09), boom: wave(t, 11, -8, 24), stick: wave(t, 13, -20, 20), beak: wave(t, 7, -20, 30) }); },
     skillet(a, t) { const o = a.o || 0; set(a.rig, { 'pan tilt': wave(t, 7, -12, 14, o), 'pan roll': wave(t, 9, -9, 9, o), neck: wave(t, 5, -30, 30, o), eye: wave(t, 3.7, -34, 34, o), proboscis: max(0, sin(t * 0.7 + o * 9)) * 0.4, bit: t * 2 }); },
-    fiddler(a, t) { const o = a.o || 0; set(a.rig, { 'stalk left': wave(t, 6, -12, 12, o), 'stalk right': wave(t, 7, -12, 12, o), 'eye left': wave(t, 4, -50, 50, o), 'eye right': wave(t, 4.6, -50, 50, o), 'great shoulder': wave(t, 9, -26, 14, o), 'great arm': wave(t, 8, -18, 14, o), 'great elbow': wave(t, 7, -10, 40, o), 'great jaw': wave(t, 3, 0, 36, o), 'small shoulder': wave(t, 5, -20, 20, o), 'small elbow': wave(t, 4, -20, 20, o) }); },
+    fiddler(a, t) { const o = a.o || 0; set(a.rig, { 'stalk left': wave(t, 6, -5, 5, o), 'eye left': wave(t, 4, -50, 50, o), 'great shoulder': wave(t, 9, -26, 14, o), 'great arm': wave(t, 8, -18, 14, o), 'great elbow': wave(t, 7, -10, 40, o), 'great jaw': wave(t, 3, 0, 36, o), 'small shoulder': wave(t, 5, -20, 20, o), 'small elbow': wave(t, 4, -20, 20, o) }); },
   };
 
   /** Who lives here. at or path says where; o keeps two of a kind from doing the same thing at the same time. */

@@ -1,53 +1,46 @@
-# What works round the camp: the Fiddler, a crab with one hand much too big, and the Skillet, a gold pan on three legs.
+# What works round the camp: the Fiddler, a loader with one arm much too big, and the Skillet, a gold pan on three legs.
 import math
 
 import numpy as np
 
 import organs
+import tech
 from castings import Forge, LineString, Point, Polygon, V, X, Y, Z, about, brick, cast, curve, ellipsoid, front, groove, limb, line, lofted, mirrored, place, plan, pockets, prism, rect, rounded, side, sink, span, tube, turn, union, unit
 
 
 def fiddler():
-    t = Forge('fiddler', 'Fiddler', 3.4, kind='tracks', about='A loader like a crab. One hand lifts boulders, the other does the fine work')
+    t = Forge('fiddler', 'Fiddler', 3.4, kind='tracks', about='A loader on tracks with two arms. The big one lifts boulders, the small one does the fine work, and the driver sits between them')
     C, D, K, L = 'coral', '#b93a3a', 'dark iron', 'cream'
-    T = turn(7, 0, 0)  # it carries its nose low
+    T = np.eye(3)
     at = V(0, 1.62, -0.1)
-    top = (T @ plan()[0], at)
-    # ------------------------------------------------------------ the shell
-    out = curve(mirrored([(0, 1.42), (0.4, 1.5), (0.62, 1.22, 1), (0.98, 1.16, 1), (1.18, 1.52, 1), (1.98, 1.62, 1), (1.9, 0.95), (1.62, 0.1), (1.28, -0.9), (0.95, -1.6, 1), (0.6, -1.5), (0.32, -2.12, 1), (0, -2.05)]))
-    H = lambda x, z: 1.0 - 0.1 * np.abs(x) ** 1.6 - 0.05 * z + 0.05 * np.cos(x * 5.2) * (np.abs(x) < 1.8)
-    roll = ((0, 0.07), (0.07, 0.24), (0.22, 0.45), (0.5, 0.74), (0.85, 0.93), (1.25, 1))
-    m = cast(out, H, roll, 0.2, 0.05)
-    hatch = curve(mirrored([(0, 0.35), (0.42, 0.28), (0.5, -0.3), (0.36, -0.72), (0, -0.78)]))
-    dist = lambda x, z: H(x, z) * np.interp(_edge(out, x, z), [r[0] for r in roll], [r[1] for r in roll])
-    for path in (list(hatch.exterior.coords), [(1.05, 1.6), (0.98, 0.6), (0.98, -0.5), (0.72, -1.8)], [(-1.05, 1.6), (-0.98, 0.6), (-0.98, -0.5), (-0.72, -1.8)]):
-        m = groove(m, path, dist, 0.022, 0.03, both=False, seg=2)
-    t.put(m, top, C, name='shell', crease=26)
-    # a lighter back plate, and the rim it all stands on
-    rim = out.buffer(0.05, join_style='mitre').buffer(-0.02)
-    t.put(cast(rim, 0.09, ((0, 0.4), (0.05, 1))), (top[0], at + T @ V(0, -0.08, 0)), D, name='shell rim')
-    under = curve(mirrored([(0, 1.25, 1), (0.9, 1.0, 1), (1.3, 0.3), (1.0, -0.9), (0.5, -1.6, 1), (0, -1.65)]))
-    t.put(cast(under, lambda x, z: 0.55 - 0.14 * x * x, ((0, 0.25), (0.15, 0.7), (0.4, 1)), 0.4, 0.05), (T @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float), at + T @ V(0, -0.12, 0)), L, name='belly', crease=26)
-    sh = lambda x, z, off=0.0: top[0] @ V(x, z, float(dist(np.array([x]), np.array([z]))[0]) + off) + at
-    organs_rim = [(x, z) for x, z in np.array(out.buffer(-0.13).exterior.coords)[::3]]
-    t.metal('rivets', 'dark red', 'base', True).bolts([sh(x, z) for x, z in organs_rim], T @ Y, 0.02, 0.012, sides=6)
-    h = t.hinge('hatch', sh(0, -0.78), T @ X, 0, 72, lid=False)
-    t.put(place(cast(hatch.buffer(-0.03), lambda x, z: dist(x, z) + 0.03, ((0, 0.985), (0.03, 1)), 0.2, lambda x, z: -dist(x, z) + 0.01), top), front(), D, h, 'hatch', crease=26)
-    t.grab(sh(-0.16, 0.18, 0.02), sh(0.16, 0.18, 0.02), (0, 0.08, 0.02), 0.016, h, K)
-    t.number(sh(0.0, -0.22, 0.06), 0.42, '9', T @ turn(-90, 0, 0) @ turn(4, 0, 0), bone=h)
-    # ------------------------------------------------------------ eyes on stalks, never level
-    for sx, hi, n in ((1, 0.95, 'left'), (-1, 0.72, 'right')):
-        foot = at + T @ V(0.8 * sx, 0.1, 1.12)
-        e = t.hinge('stalk ' + n, foot, Z, -35, 35)
-        a = foot + V(0.1 * sx, hi * 0.55, 0.16)
-        b = foot + V(0.06 * sx, hi, 0.3)
-        t.metal('stalks', K, e).pipe([foot, foot + V(0.08 * sx, hi * 0.3, 0.05), a, b], 0.055, 8)
-        for i in range(4):
-            q = foot + (a - foot) * (0.2 + i * 0.22)
-            t.metal('stalk rings', 'iron', e, True).hoop(q, unit(a - foot), 0.066, 0.016, 10, 5)
-        g = t.hinge('eye ' + n, b, Y, -70, 70, e)
-        t.put(place(cast(curve([(-0.2, -0.13, 1), (-0.26, 0.05), (-0.12, 0.2), (0.2, 0.22, 1), (0.13, -0.16, 1)]), 0.17, ((0, 0.6), (0.06, 1))), side(b + V(0, 0.1, 0.02))), front(), C, g, 'eye hoods')
-        t.lamp(b + V(0, 0.1, 0.16), V(0, -0.12, 1), 0.135, 'glow', g)
+    # ------------------------------------------------------------ the hull: plate with hard corners, an engine behind, the cab in front to the left
+    p = Polygon([(1.55, 1.05), (1.7, 1.35), (1.45, 1.72), (0.1, 1.78), (-0.2, 2.15), (-1.75, 2.2), (-2.15, 1.85), (-2.1, 1.25), (-1.7, 0.98), (1.2, 0.92)])
+    m = cast(p, 0.86, ((0, 0.86), (0.12, 1)))
+    m = sink(m, [Polygon([(-1.6, 1.35), (-0.45, 1.35), (-0.45, 1.95), (-1.6, 1.95)])], 0.86, 0.05, 0.03)
+    t.put(m, side(), C, name='hulls', crease=24)
+    for i in range(5):
+        for sx in (1, -1):
+            t.metal('louvres', K, fine=True).cube((0.83 * sx, 1.44 + i * 0.11, -1.02), (0.03, 0.025, 0.54), about(Z, -30 * sx))
+    t.metal('frames', K).cube((0, 0.98, -0.2), (0.7, 0.16, 1.5)).cube((0, 1.4, 1.42), (1.15, 0.24, 0.3))
+    tech.hazard(t, 'base', (0, 1.42, 1.735), 1.5, 0.24, None, 7)
+    t.number((0.868, 1.32, 0.55), 0.42, '9', about(Y, 90), True)
+    h = t.hinge('hatch', V(0, 2.2, -1.72), X, -72, 0)
+    t.paint('hatch', D, h).block((0, 2.22, -1.05), (0.62, 0.05, 0.68), 0.04)
+    t.grab(V(-0.16, 2.26, -0.6), V(0.16, 2.26, -0.6), (0, 0.08, 0.02), 0.016, h, K)
+    tech.reactor(t, 'base', (0, 1.55, -2.2), X, 0.3, 1.3, L, bars=8)
+    # the cab: one seat behind glass, off to one side so that the big arm has room
+    c = V(0.36, 1.72, 0.66)
+    tech.cab(t, 'base', c, (0.6, 0.84, 0.74), C, None, ('coat',), D, s=0.5, lamps=2)
+    # a mast with two cameras, for what the driver cannot see
+    foot = V(-0.55, 2.15, -0.35)
+    e = t.hinge('stalk left', foot, Z, -12, 12)
+    t.metal('camera masts', K, e).bar(foot, foot + Y * 0.95, 0.045, 0.01, 8)
+    g = t.hinge('eye left', foot + Y * 0.95, Y, -70, 70, e)
+    t.paint('cameras', L, g).block(foot + V(0, 1.08, 0.05), (0.2, 0.09, 0.15), 0.03)
+    for sx in (1, -1):
+        t.metal('lenses', K, g).bar(foot + V(0.1 * sx, 1.08, 0.18), foot + V(0.1 * sx, 1.08, 0.26), 0.06, 0.01, 12)
+    t.light('dim lenses', tech.DIM, g, False).lathe([[0.045, 0], [0, 0.01]], foot + V(0.1, 1.08, 0.262), Z, 10).lathe([[0.045, 0], [0, 0.01]], foot + V(-0.1, 1.08, 0.262), Z, 10)
+    t.lamp(foot + V(0, 1.22, 0), Y, 0.05, 'signal', g)
     # ------------------------------------------------------------ tracks on arms: they splay when it stands
     for sx, n in ((1, 'left'), (-1, 'right')):
         a = t.hinge('splay ' + n, (0.75 * sx, 1.12, -0.25), Z * sx, -8, 26)
@@ -81,21 +74,22 @@ def fiddler():
     r_ = t.spin('great roll', Wr, way_, 0, h_)
     t.metal('wrists', K, h_).ball(Wr, 0.32, 16, 10)
     F = span(Wr + way_ * 0.15, Wr + way_ * 1.6, up_)
-    palm = curve([(0.0, -0.3, 1), (-0.02, 0.32, 1), (0.35, 0.72), (0.95, 0.86), (1.36, 0.62, 1), (1.3, 0.12, 1), (1.05, -0.02, 1), (1.15, -0.5, 1), (0.75, -0.66), (0.3, -0.56)])
-    Wp = [(0, 0.27), (0.6, 0.42), (1.4, 0.26)]
-    rl = ((0, 0.45), (0.12, 0.8), (0.3, 0.95), (0.5, 1))
-    m = cast(palm, Wp, rl)
-    m = groove(m, [(0.32, -1), (0.42, 0.1), (0.28, 1)], Wp, 0.028, 0.03)
-    m = sink(m, pockets(palm.intersection(rect(0.5, 0.18, 1.12, 0.8)).buffer(-0.06), [], 0.05, 0.02, 0.05), Wp, 0.05, 0.03)
-    t.put(m, F, C, r_, 'great hands')
-    organs.rivets(t, palm, Wp, F, r_, 0.13, 0.26, 0.022, 0.9, 'dark red')
-    organs.patch(t, palm.intersection(rect(0.02, -1, 0.26, 1)), Wp, F, L, r_, rl, palm)
     f = lambda x, yy, z=0: F[0] @ V(x, yy, z) + F[1]
-    organs.pincer(t, r_, f(1.18, -0.36), way_, -up_, 1.45, 0.24, K, teeth=5, curl=0.9)
-    j = t.hinge('great jaw', f(1.22, 0.34), F[0][:, 2], -8, 48, r_)
-    organs.pincer(t, j, f(1.22, 0.42), unit(way_ + up_ * 0.3), up_, 1.55, 0.26, D, teeth=5, curl=1.05)
-    t.hub(f(1.22, 0.34), F[0][:, 2], 0.25, 0.33, j, L, K, 6)
-    t.piston(r_, f(0.18, 0.6), j, f(1.22, 0.34) + up_ * 0.42 - way_ * 0.1, 0.075, near=f(1.22, 0.34))
+    t.metal('great heads', 'iron', r_).bar(Wr + way_ * 0.12, Wr + way_ * 0.42, 0.36, 0.05, 16)
+    t.light('dim motor rings', tech.DIM, r_, False).hoop(Wr + way_ * 0.43, way_, 0.35, 0.018, 18, 5)
+    m = cast(Polygon([(0.25, -0.46), (0.25, 0.46), (0.62, 0.62), (1.0, 0.5), (1.12, 0.1), (1.12, -0.3), (0.8, -0.62)]), 0.42, ((0, 0.75), (0.08, 1)))
+    m = sink(m, [Polygon([(0.42, -0.28), (0.42, 0.3), (0.9, 0.3), (0.9, -0.28)])], 0.42, 0.06, 0.03)
+    t.put(m, F, C, r_, 'great heads')
+    lower = Polygon([(0.72, -0.34), (0.86, -0.66), (1.6, -0.86), (2.3, -0.62), (2.55, -0.12), (2.42, -0.1), (2.15, -0.42), (1.6, -0.56), (1.05, -0.32)])
+    upper = Polygon([(0.78, 0.36), (1.0, 0.8), (1.75, 0.98), (2.45, 0.66), (2.68, 0.06), (2.54, 0.06), (2.26, 0.42), (1.7, 0.66), (1.15, 0.42)])
+    j = t.hinge('great jaw', f(0.95, 0.34), F[0][:, 2], -8, 48, r_)
+    for o, bone, zs in ((lower, r_, (-0.3, 0, 0.3)), (upper, j, (-0.16, 0.16))):
+        for z in zs:
+            t.put(cast(o, 0.075, ((0, 0.55), (0.035, 1))), (F[0], f(0, 0, z)), D if bone == j else K, bone, 'grab plates')
+    for x, yy, bone, w_ in ((1.5, -0.7, r_, 0.38), (2.2, -0.5, r_, 0.38), (1.5, 0.8, j, 0.26), (2.25, 0.6, j, 0.26)):
+        t.metal('grab bars', 'iron', bone).bar(f(x, yy, -w_), f(x, yy, w_), 0.06, 0.01, 8)
+    t.hub(f(0.95, 0.34), F[0][:, 2], 0.2, 0.45, j, L, K, 6)
+    t.piston(r_, f(0.4, 0.62), j, f(1.35, 0.86), 0.07, near=f(0.95, 0.34))
     t.hose([E + V(-0.1, 0.42, 0), E + V(0.25, 0.75, 0.35), Wr + V(-0.35, 0.6, -0.1), Wr + V(-0.15, 0.34, 0.02)], 0.05, e, ribbed=9)
     # ------------------------------------------------------------ the small hand: long, thin, with a torch
     S, E, Wr = V(1.15, 1.35, 1.32), V(1.75, 1.85, 1.95), V(1.45, 1.05, 2.75)
@@ -114,7 +108,7 @@ def fiddler():
     for i, a in enumerate((0, 120, 240)):
         o = unit(about(w, a) @ unit(np.cross(w, X)))
         j = t.hinge(f'finger {i + 1}', Wr + w * 0.18 + o * 0.1, unit(np.cross(w, o)), -14, 40, r_)
-        organs.pincer(t, j, Wr + w * 0.18 + o * 0.1, w + o * 0.35, o, 0.5, 0.05, 'iron', teeth=3, curl=1.0)
+        t.put(cast(Polygon([(0, -0.05), (0.02, 0.06), (0.26, 0.17), (0.5, 0.02), (0.47, -0.02), (0.26, 0.09), (0.1, 0.0)]), 0.045, ((0, 0.6), (0.02, 1))), span(Wr + w * 0.18 + o * 0.1, Wr + w * 0.7 + o * 0.1, o), 'iron', j, 'fingers', 'metal')
     t.metal('torches', 'brass', e).bar(E + (Wr - E) * 0.45 + V(0.17, 0.02, 0.06), Wr + V(0.17, -0.12, 0.12), 0.035, 0.008, 8)
     # ------------------------------------------------------------ the back: a rack with what the day needs
     for sx in (1, -1):
@@ -128,7 +122,7 @@ def fiddler():
     t.metal('whips', 'iron', fine=True).pipe([at + T @ V(0.7, 0.8, -1.0), at + T @ V(0.75, 1.9, -1.25), at + T @ V(0.8, 2.6, -1.75)], 0.011, 5)
     t.grille(at + T @ V(0, 0.28, -2.02), 0.7, 0.32, T @ turn(20, 180, 0), 'base', 5)
     t.seat('hatch', at + T @ V(0, 0.75, -0.2))
-    t.info['stance'] = {'splay left': 13, 'splay right': 13, 'great shoulder': -6, 'great jaw': 14, 'eye left': -18, 'eye right': 14}
+    t.info['stance'] = {'splay left': 13, 'splay right': 13, 'great shoulder': -6, 'great jaw': 14, 'eye left': -18}
     return t
 
 

@@ -65,8 +65,8 @@
     if (glass < m.tris) { out.glass = shape(r, T.slice(glass * 3)); for (const k of Object.keys(out.solid.attributes)) out.glass.setAttribute(k, out.solid.attributes[k]); }
     // where the lamps are: every loose piece of 'light' is one
     const at4 = [], tint = [];
-    for (const [, mat, v0, nv, t0, nt, bone] of m.parts) {
-      if (mat !== 'light') continue;
+    for (const [name, mat, v0, nv, t0, nt, bone] of m.parts) {
+      if (mat !== 'light' || name.startsWith('dim ')) continue; // dim: a strip or a screen that glows by itself, and lights nothing up
       const up = Int32Array.from({ length: nv }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
       for (let i = t0 * 3; i < (t0 + nt) * 3; i += 3) { const a = top(T[i] - v0); up[top(T[i + 1] - v0)] = a; up[top(T[i + 2] - v0)] = a; }
       const box = new Map(); for (let i = 0; i < nv; i++) { const k = top(i), p = (v0 + i) * 3; let b = box.get(k); if (!b) box.set(k, (b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9, v0 + i])); for (let c = 0; c < 3; c++) { b[c] = Math.min(b[c], r.pos[p + c]); b[c + 3] = Math.max(b[c + 3], r.pos[p + c]); } }

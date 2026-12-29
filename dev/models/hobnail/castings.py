@@ -444,7 +444,7 @@ class Forge(Machine):
             f.ball(p, r * 1.12, 6, 4, both)
         return self
 
-    def chair(self, c, s=1.0, bone='base', colour='rust', yaw=0, both=False):
+    def chair(self, c, s=1.0, bone='base', colour='rust', yaw=0, both=False, screens=('azure', 'glow')):
         """A seat with a console, for anybody who looks in."""
         R = about(Y, yaw)
         c = np.asarray(c, float)
@@ -455,6 +455,6 @@ class Forge(Machine):
         k = self.metal('consoles', 'slate blue', bone)
         k.block(c + R @ V(0, 0.52, 0.62) * s, np.array([0.42, 0.05, 0.16]) * s, 0.03 * s, R @ turn(28, 0, 0), both)
         k.bar(c + R @ V(0, 0, 0.66) * s, c + R @ V(0, 0.5, 0.66) * s, 0.06 * s, 0.01 * s, 8, both)
-        self.light('screens', 'azure', bone, False).cube(c + R @ V(-0.16, 0.58, 0.6) * s, np.array([0.13, 0.006, 0.08]) * s, R @ turn(28, 0, 0), both)
-        self.light('screens', 'glow', bone, False).cube(c + R @ V(0.17, 0.58, 0.6) * s, np.array([0.09, 0.006, 0.07]) * s, R @ turn(28, 0, 0), both)
+        for x, w, col in ((-0.16, 0.13, screens and screens[0]), (0.17, 0.09, screens and screens[1])):
+            self.light('screens' if screens else 'dim screens', col or '#4f9db2', bone, False).cube(c + R @ V(x, 0.58, 0.6) * s, np.array([w, 0.006, 0.08]) * s, R @ turn(28, 0, 0), both)
         return self
