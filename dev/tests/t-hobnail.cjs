@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
-// truck, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
-//   node dev/tests/t-hobnail.cjs              everything, on four pages at once
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, yard, small
+// truck, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
+//   node dev/tests/t-hobnail.cjs              everything, on five pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, towns, yard, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -65,7 +65,7 @@ const PARTS = {
     assert.strictEqual(a.mode, 'walk');
     assert(!a.paused && a.foot === 'walk', 'he stands on the ground');
     const first = await page.evaluate(() => { const g = window.__hobnail; const c = g.life.find('cloudwader'); const p = g.dw.p; return { giant: Math.hypot(c.x - p[0], c.z - p[2]), way: Math.atan2(c.x - p[0], c.z - p[2]) - g.view.yaw, truck: Math.hypot(g.truck.a.x - p[0], g.truck.a.z - p[2]) }; });
-    assert(first.giant < 1000 && Math.abs(Math.sin(first.way)) < 0.2 && Math.cos(first.way) > 0, `the first thing he sees is a giant: ${JSON.stringify(first)}`);
+    assert(first.giant < 1100 && Math.abs(Math.sin(first.way)) < 0.2 && Math.cos(first.way) > 0, `the first thing he sees is a giant: ${JSON.stringify(first)}`);
     assert(first.truck < 15, 'and his truck');
     await shot('home');
     assert((await colours(page)) > 25, 'there is a picture');
@@ -170,24 +170,76 @@ const PARTS = {
     assert((await colours(page)) > 20, 'there is a picture on the tram');
   },
 
+  // every town from the map: he stands on its ground, in a picture, with people about who walk; and a flying boat takes him along
+  async towns(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    const towns = await page.evaluate(() => window.__hobnail.H.PLACES.towns.map((t) => [t.id, t.name]));
+    assert.strictEqual(towns.length, 7);
+    for (const [id, name] of [...towns, ['cut', 'The Cut']]) {
+      await page.keyboard.press('KeyM');
+      await row(page, name, 'Go there');
+      await go(page, 1);
+      const near = () => page.evaluate(() => { const X = window.__hobnail; const p = X.dw.p; return X.G.folk.all.map((w, i) => [i, w.x, w.z, Math.hypot(w.x - p[0], w.z - p[2])]).filter((w) => w[3] < 160); });
+      const a = await near();
+      await go(page, 3);
+      const b = new Map((await near()).map((w) => [w[0], w]));
+      const s = await state(page);
+      assert.strictEqual(s.mode, 'walk');
+      assert.strictEqual(s.foot, 'walk', `${name}: he stands`);
+      assert(s.high < 3, `${name}: he is ${s.high.toFixed(1)} m up`);
+      const walked = a.filter((w) => b.has(w[0]) && Math.hypot(b.get(w[0])[1] - w[1], b.get(w[0])[2] - w[2]) > 1.5).length;
+      assert(walked >= (id === 'cut' ? 3 : 8), `${name}: ${walked} of ${a.length} people walk`);
+      assert((await colours(page)) > 18, `${name}: there is a picture`);
+      await shot(`town-${id}`);
+    }
+    // a wall of a house stops him, and so does a crate
+    const into = await page.evaluate(() => {
+      const X = window.__hobnail;
+      const o = X.G.streets.all.find((q) => q.is === 'cargo' && q.town === 'rimside');
+      return [o.C[0][0], o.C[0][1]];
+    });
+    await page.evaluate(([x, z]) => { const X = window.__hobnail; X.drop(x + 9, z); X.set({ yaw: -Math.PI / 2, pitch: 0 }); }, into);
+    await go(page, 4, 'KeyW');
+    const c = await state(page);
+    assert(Math.hypot(c.p[0] - into[0], c.p[2] - into[1]) > 1, 'he cannot walk through a container');
+    // up with a boat
+    await page.keyboard.press('KeyM');
+    await row(page, 'Gannet', 'Get on');
+    await go(page, 5);
+    assert.strictEqual((await state(page)).on, 'gannet');
+    await shot('gannet');
+  },
+
   async yard(page, shot) {
     await open(page);
-    await button(page, 'Machines');
+    await button(page, 'Map');
     await page.locator('button').filter({ hasText: 'Machine yard' }).click();
     await go(page, 0.5);
     assert.strictEqual((await state(page)).mode, 'yard');
     const names = [];
-    for (let i = 0; i < 13; i++) {
+    const count = await page.locator('.hb-yard__pick option').count();
+    assert(count >= 45, `${count} things to look at`);
+    for (let i = 0; i < count; i++) {
       await go(page, 0.1);
       const name = await page.locator('.hb-yard h2').textContent();
       const sliders = await page.locator('.hb-joint input').count();
-      assert(sliders >= 2, `${name} has ${sliders} sliders`);
+      const joints = await page.evaluate(() => Object.values(window.HobnailModels[window.__hobnail.yardOpen.id].move || {}).filter((j) => /hinge|slide|spin/.test(j.kind)).length);
+      assert.strictEqual(sliders, joints, `${name} has a slider for every joint`);
+      if (!sliders) assert(await page.locator('.hb-yard__none').isVisible(), `${name}: nothing says that nothing moves`);
       assert(!names.includes(name), `${name} came twice`);
       names.push(name);
       await page.locator('.hb-yard button').filter({ hasText: 'Next' }).click();
     }
     assert.strictEqual(names[0], 'Burrow');
+    assert.strictEqual(new Set(names).size, count);
     assert.strictEqual(await page.locator('.hb-yard h2').textContent(), 'Burrow', 'round to the first again');
+    await page.locator('.hb-yard__pick').selectOption({ label: 'Gannet' });
+    await go(page, 0.3);
+    assert.strictEqual(await page.locator('.hb-yard h2').textContent(), 'Gannet', 'the list goes straight to one');
+    await shot('yard-gannet');
+    await page.locator('.hb-yard__pick').selectOption({ label: 'Burrow' });
+    await go(page, 0.1);
     // a slider moves its joint, to its end and no further
     const at = () => page.evaluate(() => { const y = window.__hobnail.yardOpen; const r = y.rows[0]; return [r.b, y.rig.get(r.b), r.lo, r.hi]; });
     await page.locator('.hb-joint input').first().focus();

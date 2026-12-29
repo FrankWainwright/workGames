@@ -76,6 +76,8 @@
 
 /* ---------- the yard ---------- */
 .hb-yard { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; width: min(360px, 46%); padding: 20px; background: rgba(23, 26, 32, 0.94); color: var(--hb-bone); }
+.hb-yard__pick { align-self: flex-start; max-width: 100%; margin-bottom: 14px; padding: 6px 10px; border: 0; background: #2b303a; color: var(--hb-bone); font: 1.05rem / 1.2 inherit; font-family: inherit; }
+.hb-yard__pick:focus-visible { outline: 3px solid var(--hb-hot); outline-offset: 2px; }
 .hb-yard h2 { margin: 0; font: 400 2.7rem / 0.95 var(--hb-big); }
 .hb-yard p { margin: 4px 0 10px; color: var(--hb-dim); font-size: 1.05rem; line-height: 1.3; }
 .hb-yard__top { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
