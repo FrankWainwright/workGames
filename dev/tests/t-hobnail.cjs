@@ -64,6 +64,9 @@ const PARTS = {
     const a = await state(page);
     assert.strictEqual(a.mode, 'walk');
     assert(!a.paused && a.foot === 'walk', 'he stands on the ground');
+    const first = await page.evaluate(() => { const g = window.__hobnail; const c = g.life.find('cloudwader'); const p = g.dw.p; return { giant: Math.hypot(c.x - p[0], c.z - p[2]), way: Math.atan2(c.x - p[0], c.z - p[2]) - g.view.yaw, truck: Math.hypot(g.truck.a.x - p[0], g.truck.a.z - p[2]) }; });
+    assert(first.giant < 1000 && Math.abs(Math.sin(first.way)) < 0.2 && Math.cos(first.way) > 0, `the first thing he sees is a giant: ${JSON.stringify(first)}`);
+    assert(first.truck < 15, 'and his truck');
     await shot('home');
     assert((await colours(page)) > 25, 'there is a picture');
     // walking, looking, jumping

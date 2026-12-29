@@ -28,7 +28,7 @@ const VIEWS = {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: which === 'all' ? 1 : 1.5 });
       page.on('pageerror', (e) => console.log('page error:', e.message));
       await page.addInitScript(() => localStorage.setItem('workgames:game:hobnail:prefs', JSON.stringify({ graphics: 'high', suit: 'snow', cam: 1, hints: false })));
-      await page.goto(`file://${ROOT}/index.html?debug#/play/hobnail`);
+      await page.goto(`file://${ROOT}/index.html?debug&fancy#/play/hobnail`);
       await page.waitForFunction(() => window.__hobnail && window.__hobnail.mode === 'title', null, { timeout: 90000 });
       await page.addStyleTag({ content: '.hb-hud, .kit-hud, .kit-overlay, .player__bar, .kit-toast { display: none !important }' });
       await page.evaluate(([id, far, way, high, side, dusk, wait, back]) => {

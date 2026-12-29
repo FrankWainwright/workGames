@@ -102,7 +102,7 @@ WorkGames.registerGame('hobnail', {
       home() { if (mode === 'drive') truck.stop(); const p = truck.door(); drop(p[0], p[2]); yaw = atan2(burrow.x - p[0], burrow.z - p[2]) + 0.5; dw.yaw = yaw; entered(); },
     };
     function truckKey() {
-      if (mode === 'walk') { if (hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) > 7 || abs(dw.p[1] - burrow.y) > 6) { say('The truck is not here. M, then Camp, takes you back to it.'); return; } mode = 'drive'; truck.start(); yaw = burrow.yaw; pitch = -0.12; entered(); say('Packing up. W drives.', 3); } else if (mode === 'drive') { const p = truck.door(); truck.stop(); mode = 'walk'; dw.put(p[0], p[2], p[1]); dw.yaw = yaw; entered(); }
+      if (mode === 'walk') { if (hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) > 15 || abs(dw.p[1] - burrow.y) > 6) { say('The truck is not here. M, then Camp, takes you back to it.'); return; } mode = 'drive'; truck.start(); yaw = burrow.yaw; pitch = -0.12; entered(); say('Packing up. W drives.', 3); } else if (mode === 'drive') { const p = truck.door(); truck.stop(); mode = 'walk'; dw.put(p[0], p[2], p[1]); dw.yaw = yaw; entered(); }
     }
 
     // ================================================================ menus
@@ -114,7 +114,13 @@ WorkGames.registerGame('hobnail', {
       { id: 'shake', label: 'Shaking', value: prefs.shake, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.shake = v; save(); } },
     ];
     function begin() { paused = false; screen = ''; panel.hide(); hud.hidden = bare; sound.on(prefs.sound === 'on'); sound.hush(false); canvas.focus({ preventScroll: true }); lock(); }
-    function title() { mode = 'title'; paused = true; screen = 'title'; hud.hidden = true; G.dwarf.b.visible = true; panel.show({ kicker: 'Early build', title: 'Hobnail', text: 'You are 1.4 m tall. The machines are up to 1,000 m. Walk under them, climb them, or fly over the whole planet.', options: opts(), buttons: [{ label: 'Start as the dwarf', primary: true, onClick: () => { GO.home(); lookOut(); begin(); } }, { label: 'Start flying', onClick: () => { toFly(V(burrow.x - 60, Land.at(burrow.x - 60, burrow.z + 40) + 55, burrow.z + 40)); lookOut(); begin(); } }, { label: 'Machines', onClick: () => machines('title') }, { label: 'Leave', onClick: exit }] }); }
+    function title() { mode = 'title'; paused = true; screen = 'title'; hud.hidden = true; G.dwarf.b.visible = true; panel.show({ kicker: 'Early build', title: 'Hobnail', text: 'You are 1.4 m tall. The machines are up to 1,000 m. Walk under them, climb them, or fly over the whole planet.', options: opts(), buttons: [{ label: 'Start as the dwarf', primary: true, onClick: () => { arrive(); begin(); } }, { label: 'Start flying', onClick: () => { toFly(V(burrow.x - 60, Land.at(burrow.x - 60, burrow.z + 40) + 55, burrow.z + 40)); lookOut(); begin(); } }, { label: 'Machines', onClick: () => machines('title') }, { label: 'Leave', onClick: exit }] }); }
+    /** The first look: the truck ahead to the right, and behind it Cloudwader, on its way past the camp. It is put there for that,
+     *  unless it is close by already. */
+    function arrive() {
+      const c = life.find('cloudwader'); GO.home(); if (away(c, V(burrow.x, burrow.y, burrow.z)) > 900) c.begin(470); hurry();
+      const a = atan2(c.x - burrow.x, c.z - burrow.z), f = [sin(a), cos(a)]; drop(burrow.x - f[0] * 9 + f[1] * 7, burrow.z - f[1] * 9 - f[0] * 7); yaw = dw.yaw = atan2(c.x - dw.p[0], c.z - dw.p[2]); pitch = 0.24; entered();
+    }
     /** Turned to the biggest thing in sight. */
     function lookOut() { let b = null, s = 0; for (const a of life.all) { const d = away(a, V(burrow.x, burrow.y, burrow.z)), k = a.tall / (d + 300); if (k > s && a.tall > 60) { s = k; b = a; } } if (b) { const m = middle(b); yaw = atan2(m[0] - eye.x, m[2] - eye.z); if (mode === 'walk') yaw = atan2(m[0] - dw.p[0], m[2] - dw.p[2]); pitch = 0.1; dw.yaw = yaw; } }
     function pause() { if (paused || mode === 'title') return; paused = true; screen = 'pause'; unlock(); sound.hush(true); panel.show({ kicker: mode === 'fly' ? 'Flying' : mode === 'drive' ? 'Driving' : 'On foot', title: 'Paused', options: opts(), buttons: [{ label: 'Go on', primary: true, onClick: begin }, { label: 'Machines', onClick: () => machines('pause') }, { label: 'Main menu', onClick: () => { if (mode === 'drive') truck.stop(); title(); } }, { label: 'Leave', onClick: exit }] }); }
@@ -215,7 +221,7 @@ WorkGames.registerGame('hobnail', {
       const aim = mode === 'walk' && (floor(t * 12) !== readouts.at) ? ((readouts.at = floor(t * 12)), dw.aimed({ from: [eye.x, eye.y, eye.z], way: facing().toArray() })) : undefined; if (aim !== undefined) cross.classList.toggle('is-on', !!aim); cross.hidden = mode === 'drive';
       tankBox.hidden = mode !== 'walk' || dw.tank > H.WALK.TANK - 0.01; tank.style.width = `${(dw.tank / H.WALK.TANK) * 100}%`; const high = eye.y - Land.at(eye.x, eye.z);
       info.textContent = mode === 'fly' ? `${round(high)} m up, ${round(speed * 3.6)} km/h` : mode === 'drive' ? `${round(abs(truck.speed) * 3.6)} km/h` : dw.high > 3 ? `${round(dw.high)} m up` : '';
-      if (mode === 'walk' && !hint.classList.contains('is-on') && hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) < 5 && !readouts.told) { readouts.told = true; say('E: drive the truck', 4); }
+      if (mode === 'walk' && !hint.classList.contains('is-on') && hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) < 14 && !readouts.told) { readouts.told = true; say('E: drive the truck', 4); }
     }
 
     // ---------------------------------------------------------------- how sharp the picture is: as sharp as the PC keeps up with

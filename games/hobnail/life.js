@@ -35,6 +35,8 @@
       this.y = this.high ? this.level(this.x, this.z) : H.Land.at(this.x, this.z);
       if (this.gait) this.stand(); this.go(0, []); this.place();
     }
+    /** To another place on its path, all at once. Only while nobody is looking. */
+    begin(u) { this.u = u; this.put(this.path.at(u)); this.y = this.high ? this.level(this.x, this.z) : H.Land.at(this.x, this.z); if (this.gait) this.stand(); this.go(0, []); this.place(); }
     put(p) { this.x = p.x; this.z = p.z; this.yaw = p.yaw; }
     /** Works out the matrix: first the roll, then the pitch, then the yaw. */
     place() {
@@ -144,9 +146,9 @@
 
   /** Who lives here. at or path says where; o keeps two of a kind from doing the same thing at the same time. */
   const WHO = () => [
-    { is: 'cloudwader', path: ring(-3150, -3350, 1250, 1150, 1), u: 900, speed: 6.4, gait: { T: 26, down: 0.74, lift: 62, drop: 8, bob: 4, foot: 40, shift: 12, order: [0, 0.5, 0.75, 0.25] } },
-    { is: 'basker', path: ring(-3500, -1080, 1650, 330, -1), u: 2600, speed: 2.2, lie: [30, 78], about: 'eats snow and rock, leaves gravel' },
-    { is: 'graveyard', path: ring(-1080, -1420, 380, 300, 1), u: 300, speed: 0.7, lie: [26, 56] },
+    { is: 'cloudwader', path: ring(-1170, -1800, 1060, 1180, 1), u: 470, speed: 6.4, gait: { T: 26, down: 0.74, lift: 62, drop: 8, bob: 4, foot: 40, shift: 12, order: [0, 0.5, 0.75, 0.25] } },
+    { is: 'basker', path: ring(-4250, -1080, 1300, 330, -1), u: 2600, speed: 2.2, lie: [30, 78], about: 'eats snow and rock, leaves gravel' },
+    { is: 'graveyard', path: ring(-1170, -1900, 300, 260, 1), u: 300, speed: 0.7, lie: [26, 56] },
     { is: 'millstone', path: rutLoop(), u: 1200, speed: 11, wheel: 210.5 },
     { is: 'lamplighter', path: ring(2500, -2700, 560, 480, 1), u: 100, speed: 3.6, o: 0, t: 3, gait: { T: 20, down: 0.74, lift: 15, drop: 3, bob: 1.4, foot: 8, shift: 14 } },
     { is: 'lamplighter', path: ring(4100, -2300, 520, 560, -1), u: 1700, speed: 3.6, o: 0.37, t: 11, gait: { T: 20, down: 0.74, lift: 15, drop: 3, bob: 1.4, foot: 8, shift: 14 } },
