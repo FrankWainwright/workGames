@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
 // truck, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
-//   node dev/tests/t-hobnail.cjs              everything, on five pages at once
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, towns, yard, small
+//   node dev/tests/t-hobnail.cjs              everything, on six pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, towns, work, yard, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -175,7 +175,7 @@ const PARTS = {
     await open(page);
     await button(page, 'Start as the dwarf');
     const towns = await page.evaluate(() => window.__hobnail.H.PLACES.towns.map((t) => [t.id, t.name]));
-    assert.strictEqual(towns.length, 7);
+    assert.strictEqual(towns.length, 8);
     for (const [id, name] of [...towns, ['cut', 'The Cut']]) {
       await page.keyboard.press('KeyM');
       await row(page, name, 'Go there');
@@ -211,6 +211,58 @@ const PARTS = {
     await shot('gannet');
   },
 
+  // the work in the wood: riding both machines, what they carry in words, a heap that is in the way, the page Work, and its stocks
+  // are still there the next time
+  async work(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    for (const [name, id] of [['Dawdle', 'dawdle'], ['Longhorn', 'longhorn']]) {
+      await page.keyboard.press('KeyM');
+      await row(page, name, 'Get on');
+      await go(page, 5);
+      const s = await state(page);
+      assert.strictEqual(s.on, id, `he stands on ${name}`);
+      assert(s.high > (id === 'dawdle' ? 25 : 3), `${name}: ${s.high.toFixed(1)} m up`);
+      await shot(`on-${id}`);
+      await page.keyboard.press('KeyM');
+      await row(page, name, 'Stand near');
+      await go(page, 1);
+      await page.evaluate((id) => { const X = window.__hobnail; const p = X.dw.p; const a = X.life.all.filter((q) => q.id === id).sort((u, v) => Math.hypot(u.x - p[0], u.z - p[2]) - Math.hypot(v.x - p[0], v.z - p[2]))[0]; X.aim(a.x, a.y + (id === 'dawdle' ? -30 : 8), a.z); }, id);
+      await go(page, 0.7);
+      const tag = await page.locator('.hb-tag').textContent();
+      assert(tag.includes(name) && /log|limb/.test(tag), `the label says what ${name} is doing: ${tag}`);
+      await shot(`near-${id}`);
+      assert((await colours(page)) > 18, `${name}: there is a picture`);
+    }
+    // a heap of logs stops him
+    const heap = await page.evaluate(() => { const X = window.__hobnail; const s = X.life.chain.stores.topple; X.drop(s.x + 13, s.z + 2); X.set({ yaw: -Math.PI / 2, pitch: 0 }); return [s.x, s.n]; });
+    assert(heap[1] > 5, 'there are logs at Topple');
+    await go(page, 5, 'KeyW');
+    const into = (await state(page)).p[0] - heap[0];
+    assert(into > 5, `he walked ${(6.2 - into).toFixed(1)} m into the heap`);
+    // the page Work
+    await page.keyboard.press('KeyM');
+    await button(page, 'The work');
+    await sleep(350);
+    assert.strictEqual((await state(page)).screen, 'work');
+    assert.strictEqual(await page.locator('.hb-work section').count(), 9);
+    const said = await page.locator('.hb-work').textContent();
+    for (const w of ['Tallwood', 'Topple', 'Rootfast', 'Clinker', 'The Sleeper', 'Logs', 'Heaps of ore', 'Percent built']) assert(said.includes(w), `the page does not say ${w}`);
+    await shot('work');
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).screen, 'machines', 'Esc leads back to the map');
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).paused, false, 'and then on');
+    // what is saved
+    const was = await page.evaluate(() => { const C = window.__hobnail.life.chain; C.nodes.sleeper.made = 450; C.stores.yard.set(17); return C.save(); });
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    const now = await page.evaluate(() => window.__hobnail.life.chain.save());
+    assert.strictEqual(now.built, 450, 'the Sleeper is as far as it was');
+    assert(Math.abs(now.stores.yard - was.stores.yard) <= 1, `${now.stores.yard} logs in the yard after ${was.stores.yard}`);
+  },
+
   async yard(page, shot) {
     await open(page);
     await button(page, 'Map');
@@ -224,8 +276,8 @@ const PARTS = {
       await go(page, 0.1);
       const name = await page.locator('.hb-yard h2').textContent();
       const sliders = await page.locator('.hb-joint input').count();
-      const joints = await page.evaluate(() => Object.values(window.HobnailModels[window.__hobnail.yardOpen.id].move || {}).filter((j) => /hinge|slide|spin/.test(j.kind)).length);
-      assert.strictEqual(sliders, joints, `${name} has a slider for every joint`);
+      const joints = await page.evaluate(() => Object.values(window.HobnailModels[window.__hobnail.yardOpen.id].move || {}).filter((j) => /hinge|slide|spin|load/.test(j.kind)).length);
+      assert.strictEqual(sliders, joints, `${name} has a slider for every joint and for all it carries`);
       if (!sliders) assert(await page.locator('.hb-yard__none').isVisible(), `${name}: nothing says that nothing moves`);
       assert(!names.includes(name), `${name} came twice`);
       names.push(name);
@@ -282,7 +334,7 @@ const PARTS = {
     await open(page);
     for (const [w, h] of [[390, 760], [800, 460], [1920, 1000]]) {
       await page.setViewportSize({ width: w, height: h });
-      for (const screen of ['title', 'machines', 'yard']) {
+      for (const screen of ['title', 'machines', 'work', 'yard']) {
         await page.evaluate((s) => { const X = window.__hobnail; if (s === 'yard') X.yard(); else X[s]('title'); X.frame(1 / 30, performance.now(), false); }, screen);
         await go(page, 0.1);
         const bad = await page.evaluate(() => {

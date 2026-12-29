@@ -95,7 +95,7 @@
     if (!a.has) {
       a.bound = ''; a.empty = 'It goes to the limb that has grown back'; yield* go(a, CUT); a.empty = 'It waits for the limb to grow'; while (tree.rig.get('limb') < 1) yield; a.empty = 'It cuts a limb';
       const [lx, ly, lz] = tree.model.limb, at = () => a.local(B.at(lx, ly, lz - 21.8)), up = (p, h) => [p[0], p[1] + h, p[2]]; yield* moveRing(a, up(at(), 4.6), 0, 1, 4); yield* moveRing(a, at(), 1, 1, 2.2); yield* over(a, 1.4, (k) => ring(a, at(), 1 - k)); yield* over(a, 1.5, (k) => tongs(a, k));
-      a.cutting = true; yield* over(a, 7, () => ring(a, at(), 0)); a.cutting = false; tree.rig.set('limb', 0); tree.cut = 0; const log = chain.log(), yaw = B.yaw, put = (z, h) => { const p = B.at(lx, ly - 1.05 + h, z); log.x = p[0]; log.y = p[1]; log.z = p[2]; log.yaw = yaw; }; put(lz - 11, 0); a.hot = B.at(lx, ly, lz - 22);
+      a.hot = B.at(lx, ly, lz - 22); a.cutting = true; yield* over(a, 7, () => ring(a, at(), 0)); a.cutting = false; tree.rig.set('limb', 0); tree.cut = 0; const log = chain.log(), yaw = B.yaw, put = (z, h) => { const p = B.at(lx, ly - 1.05 + h, z); log.x = p[0]; log.y = p[1]; log.z = p[2]; log.yaw = yaw; }; put(lz - 11, 0);
       const end = a.spot; yield* over(a, 1.6, (k) => ring(a, at(), k)); { const p = a.tip; yield* over(a, 5, (k) => { ring(a, up(p, 5 * soft(k * 2)).map((v, i) => v + (PARK[i] - v) * soft(k * 1.6 - 0.6)), 1 - k); const h = a.y - 40.4 - (B.y + ly - 1.05); put(lz - 11 + (end - lz + 11) * k, h * k); }); }
       yield* over(a, 1.2, (k) => tongs(a, 1 - k)); log.size = 0; a.has = 1; a.rig.set('log', 1);
     }

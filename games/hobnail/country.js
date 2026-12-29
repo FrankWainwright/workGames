@@ -16,19 +16,20 @@
       const p = m.pos; for (let i = 0; i < p.length; i += 3) { let x = p[i], y = p[i + 1] - 1, z = p[i + 2]; const k = 1 + 0.2 * sin(x * 3.1 + a[0]) * cos(z * 2.7 + a[1]) + 0.13 * sin(y * 5 + x * 4 + a[2]); x *= k; z *= k; y = y > 0 ? y * k : y * 0.3; p[i] = x * r; p[i + 1] = y * high; p[i + 2] = z * r; }
       return m.flat().paint((x, y, z, nx, ny) => (ny > 0.55 ? top : ny > 0.05 ? mixc(top, low, 0.55) : low));
     };
-    function tree(seed, near) {
+    /** cast: only what its shadow needs, the same tree with fewer corners; they lie on the same leaves, so it stays inside itself. */
+    function tree(seed, near, cast) {
       const d = R('tree' + seed), out = [], lean = [d.range(-0.05, 0.05), d.range(-0.05, 0.05)], bend = d.range(0, 6), at = (k) => [lean[0] * k + 0.018 * sin(k * 5 + bend), k * 0.86, lean[1] * k + 0.018 * cos(k * 4 + bend)], n = near ? 9 : 3;
       const bark = '#5b5148', dark = '#443c38', leafs = [['#6d8063', '#3f5247'], ['#7c8560', '#48533f'], ['#5f7a70', '#374b49']][seed % 3];
       const path = Array.from({ length: n + 1 }, (_, i) => at(i / n)), fat = (t) => 0.034 * (1 - t * 0.72) + 0.03 * Math.pow(1 - min(t * 5, 1), 2);
-      out.push(S.tube(path, fat, { sides: near ? 11 : 5, caps: false, colour: bark }));
-      if (near) for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + d.range(-0.3, 0.3), r = d.range(0.09, 0.15); out.push(S.tube([[cos(a) * 0.02, 0.085, sin(a) * 0.02], [cos(a) * 0.052, 0.035, sin(a) * 0.052], [cos(a + 0.2) * r * 0.75, 0.007, sin(a + 0.2) * r * 0.75], [cos(a + 0.35) * r, -0.01, sin(a + 0.35) * r]], (t) => 0.019 * (1 - t * 0.7), { sides: 6, caps: false, colour: dark })); }
+      out.push(S.tube(path, fat, { sides: cast ? 7 : near ? 11 : 5, caps: false, colour: bark }));
+      if (near) for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + d.range(-0.3, 0.3), r = d.range(0.09, 0.15); out.push(S.tube([[cos(a) * 0.02, 0.085, sin(a) * 0.02], [cos(a) * 0.052, 0.035, sin(a) * 0.052], [cos(a + 0.2) * r * 0.75, 0.007, sin(a + 0.2) * r * 0.75], [cos(a + 0.35) * r, -0.01, sin(a + 0.35) * r]], (t) => 0.019 * (1 - t * 0.7), { sides: cast ? 3 : 6, caps: false, colour: dark })); }
       const arms = near ? 8 : 5; for (let i = 0; i < arms; i++) {
         const k = 0.5 + 0.46 * (i / (arms - 1)), a = i * 2.4 + d.range(-0.4, 0.4), long = (0.24 - 0.1 * (i / arms)) * d.range(0.8, 1.15), p = at(k), q = [p[0] + cos(a) * long, p[1] + 0.05 + 0.05 * d(), p[2] + sin(a) * long];
-        if (near) out.push(S.tube([p, [p[0] + cos(a) * long * 0.45, p[1] + 0.008, p[2] + sin(a) * long * 0.45], q], (t) => 0.0125 * (1 - t * 0.55), { sides: 6, caps: false, colour: bark }));
-        out.push(crown((0.125 - 0.03 * (i / arms)) * d.range(0.85, 1.2) * (near ? 1 : 1.12), 0.058, seed * 50 + i, near ? 2 : 0, ...leafs).transform({ at: [q[0], q[1] - 0.004, q[2]] }));
-        if (near && i < 5) for (let j = 0; j < 2; j++) { const b = d() * TAU, r = 0.07 * d(), y = q[1] - 0.004; out.push(S.tube([[q[0] + cos(b) * r, y, q[2] + sin(b) * r], [q[0] + cos(b) * r + 0.004, y - d.range(0.05, 0.16), q[2] + sin(b) * r]], 0.0011, { sides: 3, caps: false, colour: leafs[1] })); }
+        if (near) out.push(S.tube([p, [p[0] + cos(a) * long * 0.45, p[1] + 0.008, p[2] + sin(a) * long * 0.45], q], (t) => 0.0125 * (1 - t * 0.55), { sides: cast ? 3 : 6, caps: false, colour: bark }));
+        out.push(crown((0.125 - 0.03 * (i / arms)) * d.range(0.85, 1.2) * (near ? 1 : 1.12), 0.058, seed * 50 + i, cast ? 1 : near ? 2 : 0, ...leafs).transform({ at: [q[0], q[1] - 0.004, q[2]] }));
+        if (near && !cast && i < 5) for (let j = 0; j < 2; j++) { const b = d() * TAU, r = 0.07 * d(), y = q[1] - 0.004; out.push(S.tube([[q[0] + cos(b) * r, y, q[2] + sin(b) * r], [q[0] + cos(b) * r + 0.004, y - d.range(0.05, 0.16), q[2] + sin(b) * r]], 0.0011, { sides: 3, caps: false, colour: leafs[1] })); }
       }
-      const p = at(1); out.push(crown(0.12 * (near ? 1 : 1.1), 0.1, seed * 50 + 40, near ? 2 : 0, ...leafs).transform({ at: [p[0], p[1] - 0.01, p[2]] }));
+      const p = at(1); out.push(crown(0.12 * (near ? 1 : 1.1), 0.1, seed * 50 + 40, cast ? 1 : near ? 2 : 0, ...leafs).transform({ at: [p[0], p[1] - 0.01, p[2]] }));
       return join(out);
     }
     /** A needle of canyon rock: a stack of slabs, hard ones that stick out and soft ones that the wind has eaten. */
@@ -92,12 +93,14 @@
 
   H.makeCountry = (look, { more = 1 } = {}) => {
     const all = new THREE.Group(), P = H.shaders, SH = shapes(), Land = H.Land, V = P.LIB + VERT, F = P.LIB + P.SHADOW + P.LAMP + P.OUT + P.PEN + FRAG, herds = [], solids = new Map();
-    const row = (m) => { const f = (a) => new THREE.BufferAttribute(new Float32Array(a), 3); return { position: f(m.pos), aNor: f(m.nor), aCol: f(m.col), index: new THREE.BufferAttribute(m.pos.length / 3 < 65536 ? new Uint16Array(m.idx) : new Uint32Array(m.idx), 1), r: Math.sqrt(m.pos.reduce((a, _, i) => (i % 3 ? a : max(a, m.pos[i] ** 2 + m.pos[i + 1] ** 2 + m.pos[i + 2] ** 2)), 0)) }; };
-    function herd(rows, { make, kinds = 3, size = 1, tile = 700, whole = 700, gone = 20000, sway = 0, cap = [0, 0, 0, 0], glow = 0, casts = 15, solid = 0, tall = 1 }) {
+    const row = (m) => { const f = (a) => new THREE.BufferAttribute(new Float32Array(a), 3); return { position: f(m.pos), aNor: f(m.nor), aCol: f(m.col), index: new THREE.BufferAttribute(m.pos.length / 3 < 65536 ? new Uint16Array(m.idx) : new Uint32Array(m.idx), 1), r: Math.sqrt(m.pos.reduce((a, _, i) => (i % 3 ? a : max(a, m.pos[i] ** 2 + m.pos[i + 1] ** 2 + m.pos[i + 2] ** 2)), 0)), seen: m.seen }; };
+    /** Two shapes in one: what is seen, and after it what its shadow is made of. */
+    const both = (seen, cast) => { const n = seen.pos.length / 3, on = (k) => [...seen[k], ...cast[k]]; return { pos: on('pos'), nor: on('nor'), col: on('col'), idx: [...seen.idx, ...Array.from(cast.idx, (i) => i + n)], seen: seen.idx.length }; };
+    function herd(rows, { make, kinds = 3, size = 1, tile = 700, whole = 700, gone = 20000, sway = 0, cap = [0, 0, 0, 0], glow = 0, casts = 15, solid = 0, tall = 1, lean = false }) {
       const un = { uSize: { value: size }, uSway: { value: sway }, uCap: { value: new THREE.Vector4(...cap) }, uGlows: { value: glow } }, main = look.own(V, F, un, { side: THREE.DoubleSide }), depth = look.own(V, 'precision highp float; out vec4 o; void main() { o = vec4(1.0); }', un, { side: THREE.DoubleSide });
-      const near = [], far = []; for (let k = 0; k < kinds; k++) { near.push(row(make(k, true))); far.push(row(make(k, false))); }
+      const near = [], far = []; for (let k = 0; k < kinds; k++) { near.push(row(lean ? both(make(k, true), make(k, true, true)) : make(k, true))); far.push(row(make(k, false))); }
       const lots = new Map(); rows.forEach((r, i) => { const id = [r[5], floor(r[0] / tile), floor(r[2] / tile)].join(); if (!lots.has(id)) lots.set(id, []); lots.get(id).push([...r, i]); });
-      const mesh = (s, at, how, n, ball) => { const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aNor', 'aCol']) g.setAttribute(k, s[k]); g.setIndex(s.index); g.setAttribute('aAt', at); g.setAttribute('aHow', how); g.instanceCount = n; g.boundingSphere = ball; const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts }; m.matrixAutoUpdate = false; m.visible = false; all.add(m); return m; };
+      const mesh = (s, at, how, n, ball) => { const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aNor', 'aCol']) g.setAttribute(k, s[k]); g.setIndex(s.index); g.setAttribute('aAt', at); g.setAttribute('aHow', how); g.instanceCount = n; g.boundingSphere = ball; const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts }; m.matrixAutoUpdate = false; m.visible = false; all.add(m); if (s.seen) m.onBeforeRender = (r_, sc, cam) => (cam.isOrthographicCamera ? g.setDrawRange(s.seen, Infinity) : g.setDrawRange(0, s.seen)); return m; };
       for (const [, L] of lots) {
         const n = L.length, at = new Float32Array(n * 4), how = new Float32Array(n * 2), mid = [0, 0, 0]; L.forEach((r, i) => { at.set([r[0], r[1], r[2], r[3]], i * 4); how.set([r[4], ((r[6] * 0.618) % 1) + 0.001], i * 2); for (let c = 0; c < 3; c++) mid[c] += r[c] / n; });
         let R = 0; for (const r of L) R = max(R, hypot(r[0] - mid[0], r[1] - mid[1], r[2] - mid[2]) + r[3] * size * near[L[0][5]].r); const ball = new THREE.Sphere(new THREE.Vector3(...mid), R), A = new THREE.InstancedBufferAttribute(at, 4), B = new THREE.InstancedBufferAttribute(how, 2), k = L[0][5];
@@ -106,10 +109,10 @@
       if (solid) for (const r of rows) { const rr = r[3] * size * solid, id = floor(r[0] / 60) + ',' + floor(r[2] / 60); if (rr < 0.4) continue; const q = [r[0], r[1], r[2], rr, r[3] * size * tall]; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const id2 = (floor(r[0] / 60) + a) + ',' + (floor(r[2] / 60) + b); void id; if (!solids.has(id2)) solids.set(id2, []); solids.get(id2).push(q); } }
     }
     const some = (list, k) => (more >= 1 ? list : list.filter((_, i) => (i * 0.618) % 1 < more * k));
-    herd(Land.scatter('trees'), { make: SH.tree, size: 175, whole: 620, sway: 0.004, solid: 0.05, tall: 0.9 });
+    herd(Land.scatter('trees'), { make: SH.tree, lean: true, size: 175, whole: 620, sway: 0.004, solid: 0.05, tall: 0.9 });
     herd(Land.scatter('stumps'), { make: SH.stump, size: 175, whole: 500, gone: 5000, solid: 0.045, tall: 0.03 });
     { const m = [0, 0, 0]; for (const t of H.rope().masts) for (let i = 0; i < 3; i++) m[i] += t.at[i] / H.rope().masts.length; herd([[...m, 1, 0, 0]], { make: (_, near) => SH.ropeway(m, near), kinds: 1, size: 10, tile: 1e5, whole: 700, casts: 7 }); for (const t of H.rope().masts) look.lamps.push({ at: new THREE.Vector3(t.at[0], t.at[1] + 4, t.at[2]), r: 26, colour: new THREE.Vector3(1, 0.72, 0.42), on: true }); all.add(look.halos(H.rope().masts.map((t) => [t.at[0] + t.inn[0] * 1.1, t.at[1] + 3.2, t.at[2] + t.inn[2] * 1.1, 0.5]), '#ffb060')); }
-    herd(some(Land.scatter('saplings'), 1), { make: SH.tree, size: 175, tile: 500, whole: 110, gone: 2600, sway: 0.01, casts: 7, solid: 0.03, tall: 0.9 });
+    herd(some(Land.scatter('saplings'), 1), { make: SH.tree, lean: true, size: 175, tile: 500, whole: 110, gone: 2600, sway: 0.01, casts: 7, solid: 0.03, tall: 0.9 });
     herd(Land.scatter('spires'), { make: SH.spire, kinds: 2, size: 150, tile: 1400, whole: 900, solid: 0.15, tall: 1 });
     herd(Land.scatter('bergs'), { make: SH.berg, kinds: 1, size: 60, tile: 1600, whole: 700, solid: 0.24, tall: 0.8 });
     const rocks = some(Land.scatter('rocks'), 1), at = (k, a) => rocks.filter((r) => { const w = Land.mix(r[0], r[2]); return w.indexOf(max(...w)) === k && a; });
