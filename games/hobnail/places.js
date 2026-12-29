@@ -91,12 +91,12 @@
      *  they are offered: near ones first. */
     slips: [
       { town: 'rimside', part: 'bearing', x: 84, z: 40, turn: 30, eats: { boards: 1, pigs: 3 } },
-      { town: 'coldharbour', part: 'drum', x: 30, z: 142, turn: 30, eats: { pigs: 6 } },
+      { town: 'coldharbour', part: 'drum', x: 26, z: 144, turn: 30, eats: { pigs: 6 } },
       { town: 'thaw', part: 'lens', x: -34, z: 70, turn: 180, eats: { boards: 1, pigs: 3 } },
-      { town: 'rootfast', part: 'ram', x: 124, z: -16, turn: 270, eats: { pigs: 6 } },
-      { town: 'ledge', part: 'rib', x: 22, z: -26, turn: 300, eats: { boards: 2 } },
-      { town: 'bellows', part: 'pump', x: 228, z: -268, turn: 330, eats: { boards: 1, pigs: 3 } },
-      { town: 'clinker', part: 'gyro', x: -120, z: -30, turn: 240, eats: { boards: 1, pigs: 5 } },
+      { town: 'rootfast', part: 'ram', x: 124, z: -20, turn: 270, eats: { pigs: 6 } },
+      { town: 'ledge', part: 'rib', x: 20, z: -30, turn: 300, eats: { boards: 2 } },
+      { town: 'bellows', part: 'pump', x: 224, z: -270, turn: 330, eats: { boards: 1, pigs: 3 } },
+      { town: 'clinker', part: 'gyro', x: -118, z: -34, turn: 240, eats: { boards: 1, pigs: 5 } },
     ],
     /** Where the parts are handed over: on the landing at the Sleeper's left boot, in his own metres; yaw: how they lie there. */
     landing: { at: [79, 3.22, 201.5], yaw: Math.PI / 2 },

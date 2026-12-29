@@ -185,7 +185,7 @@ WorkGames.registerGame('hobnail', {
     const pad = kit.pad(signal, () => (yardOpen || !play() ? { stick: 'menu' } : mode === 'fly' ? { stick: 'none', a: 'Space', b: 'KeyC', rt: 'ShiftLeft', y: 'KeyF', back: 'KeyM', rs: 'KeyN' } : mode === 'drive' ? { stick: 'none', a: 'Space', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV', lb: 'KeyQ', rb: 'KeyR', b: 'KeyG' } : { stick: 'none', a: 'Space', rt: 'Pad:line', lb: 'ShiftLeft', ls: 'ShiftLeft', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV', b: 'KeyN' }));
     const key = (k) => (pad && pad.on ? { Q: 'LB', R: 'RB', G: 'B', W: 'RT', E: 'X' }[k] : k);
     function craneKey(load) {
-      if (haul.busy) { haul.halt(); say('The crane stops when this piece is down', 2.5); return; } if (load ? haul.load() : haul.put()) { asked = null; return; } const l = haul.look();
+      if (haul.busy) { haul.halt(); say('The crane stops when this piece is down', 2.5); return; } if (load ? haul.load() : haul.put()) { asked = null; say(''); return; } const l = haul.look();
       say(abs(truck.speed) > 0.6 ? 'Stop first' : l.note || (load ? (l.load ? l.load.text : 'Nothing to load here. Stop beside a heap of boards or iron') : haul.bed.length ? 'There is no room to put it down here' : 'The bed is empty'), 3.5);
     }
     const isLocked = () => document.pointerLockElement === canvas; canvas.tabIndex = -1;

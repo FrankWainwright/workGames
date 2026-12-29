@@ -15,14 +15,16 @@
   /** How it stands when it is driven: everything folded away. */
   const PACKED = { 'pop-top': 0, 'house door': 0, steps: 0, 'forge roof': 0, counter: 0, awning: 0, 'jack front left': 0, 'jack front right': 0, 'jack back left': 0, 'jack back right': 0, 'crane arm': 0, 'crane elbow': 0 };
 
-  const TOW = [0, 1.12, -8.42]; // the hook at the tail of the forge
+  const LIFT = 38, TOW = [0, 1.12, -8.42]; // the hook at the tail of the forge
   const from = (p, w, z, x = 0) => [p[0] + sin(w) * z + cos(w) * x, p[1] + cos(w) * z - sin(w) * x], pull = (p, q, l) => { const x = q[0] - p[0], z = q[1] - p[1], r = hypot(x, z) || 1; return [p[0] + (x / r) * l, p[1] + (z / r) * l]; };
   /** Sets the wagon down on the ground where it is: wheels, bar and lean. truck: what it hangs on, if it does. */
   H.lieDray = (haul, dt, truck) => {
     const w = haul.a, R = w.rig, B = w.model.bed, floor = (z, x) => { const p = from([w.x, w.z], w.yaw, z, x); return H.Land.foot(p[0], p[1], DRAFT); }, k = dt ? 1 - exp(-dt * 9) : 1, [f, b] = B.wheels, F = 2.6, h = [floor(F, B.side), floor(F, -B.side), floor(f, B.side), floor(f, -B.side), floor(b, B.side), floor(b, -B.side)], back = (h[2] + h[3] + h[4] + h[5]) / 4, mid = (f + b) / 2, rise = clamp(((h[0] + h[1]) / 2 - back) / (F - mid), -0.6, 0.6);
     w.pitch += (-atan2(rise, 1) - w.pitch) * k; w.roll += (clamp(atan2((h[2] + h[4] - h[3] - h[5]) / 2, 2 * B.side), -0.4, 0.4) - w.roll) * k; w.y += (back - rise * mid - w.y) * k; w.place();
+    // over a sharp edge the bar gets to its end: then the hook lifts the wagon's nose, or holds it down
+    if (haul.hooked) { const e = truck.world(TOW, 'trailer')[1], over = e - w.world([0, 1.14, 4.3])[1], most = 1.82 * sin(LIFT * RAD + abs(w.pitch) * 0.5); if (abs(over) > most) { const was = w.pitch, y = w.y - sin(was) * mid; w.pitch = clamp(was - (over - Math.sign(over) * most) / (4.3 - mid), -0.9, 0.9); w.y = y + sin(w.pitch) * mid; w.place(); } }
     const q = haul.bounce || (haul.bounce = [0, 0, 0, 0]); [['front', f, 2], ['back', b, 4]].forEach(([n, z, i], j) => ['left', 'right'].forEach((side, e) => { const p = w.world([B.side * (e ? -1 : 1), 0, z]), v = clamp((h[i + e] - p[1]) / 0.62, -0.2, 0.2); q[j * 2 + e] += (v - q[j * 2 + e]) * (dt ? 1 - exp(-dt * 16) : 1); R.set(`${n} arm ${side}`, asin(q[j * 2 + e]) / RAD); }));
-    let bar = 26; if (haul.hooked) { const e = w.local(truck.world(TOW, 'trailer')); bar = -atan2(e[1] - 1.14, e[2] - 4.3) / RAD; } else { const p = w.world([0, 0, B.eye[2]]); bar = asin(clamp((1.14 - 0.12 - w.local([p[0], H.Land.foot(p[0], p[2], DRAFT), p[2]])[1]) / 1.82, -0.4, 0.4)) / RAD; } const was = R.get('drawbar'); R.set('drawbar', was + (bar - was) * k);
+    let bar = 26; if (haul.hooked) { const e = w.local(truck.world(TOW, 'trailer')); bar = -atan2(e[1] - 1.14, e[2] - 4.3) / RAD; } else { const p = w.world([0, 0, B.eye[2]]); bar = asin(clamp((1.14 - 0.12 - w.local([p[0], H.Land.foot(p[0], p[2], DRAFT), p[2]])[1]) / 1.82, -0.4, 0.4)) / RAD; } const was = R.get('drawbar'); R.set('drawbar', haul.hooked ? bar : was + (bar - was) * k); // on the hook it goes where the hook goes
   };
 
   H.makeDriver = (a, { S = null, solid = null, haul = null } = {}) => {

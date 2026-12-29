@@ -113,9 +113,10 @@
     }
 
     // ------------------------------------------------------------ the landing at his boot, and what happens there
+    const late = []; // the lifters work before the wagon does, so what they say waits for its turn
     const LAND = P.landing, deck = () => giant.world(LAND.at), up = (q) => { const p = giant.world(PARTS[q.is].at); return p; }, order = (is) => haul.orders.find((o) => o.part === is);
     /** For the lifters of Clinker: the part that waits on the landing goes up. */
-    haul.fetch = (town) => { const q = haul.landed; if (town !== 'clinker' || !q || q.way) return null; q.way = true; const h = sizeOf(q.is).h; return { good: q.is, thing: q, hook: h + 0.5, big: 1.7, a: { at: () => [q.x, q.y, q.z], yaw: q.yaw, done: () => { haul.landed = null; q.where = 'air'; } }, b: { at: () => up(q), yaw: giant.yaw, done: () => { q.way = false; gone(q); const o = order(q.is); o.state = 4; o.t = 0; o.item = null; haul.fit[q.is] = 0; haul.events.push({ kind: 'in', o }); } } }; };
+    haul.fetch = (town) => { const q = haul.landed; if (town !== 'clinker' || !q || q.way) return null; q.way = true; const h = sizeOf(q.is).h; return { good: q.is, thing: q, hook: h + 0.5, big: 1.7, a: { at: () => [q.x, q.y, q.z], yaw: q.yaw, done: () => { haul.landed = null; q.where = 'air'; } }, b: { at: () => up(q), yaw: giant.yaw, done: () => { q.way = false; gone(q); const o = order(q.is); o.state = 4; o.t = 0; o.item = null; haul.fit[q.is] = 0; late.push({ kind: 'in', o }); } } }; };
     Object.defineProperty(haul, 'fitted', { get: () => haul.orders.filter((o) => o.state === 4).length }); haul.awake = 0;
 
     // ------------------------------------------------------------ what can be lifted, and where to
@@ -194,7 +195,7 @@
     /** What is on the bed and on the hook goes with them. The truck asks for it too, after it has pulled the wagon along. */
     haul.settle = () => { for (const q of haul.bed) ride(q); if (haul.hook) carry(haul.hook); };
     haul.step = (dt) => {
-      haul.events.length = 0; crane.dt = dt; if (run && dt > 0) { if (run.next().done) run = null; crane.pose(); }
+      haul.events.length = 0; haul.events.push(...late.splice(0)); crane.dt = dt; if (run && dt > 0) { if (run.next().done) run = null; crane.pose(); }
       haul.settle(); for (const o of haul.orders) make(o, dt); if (haul.landed && !haul.landed.way) { const p = deck(); Object.assign(haul.landed, { x: p[0], y: p[1], z: p[2] }); }
       let all = 1; for (const o of haul.orders) if (o.state === 4) { o.t += dt; haul.fit[o.part] = min(1, o.t / FIT); all = min(all, haul.fit[o.part]); } else all = 0; if (all >= 1 && haul.awake < 1) { if (!haul.awake) haul.events.push({ kind: 'awake' }); haul.awake = min(1, haul.awake + dt / 12); }
     };

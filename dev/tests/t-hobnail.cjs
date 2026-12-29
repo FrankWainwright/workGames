@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
-// truck, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
-//   node dev/tests/t-hobnail.cjs              everything, on six pages at once
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, towns, work, yard, small
+// truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
+//   node dev/tests/t-hobnail.cjs              everything, on eight pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -52,6 +52,37 @@ const colours = async (page) => {
     return set.size;
   }, png);
 };
+
+/** For the jobs: parkAt in the page puts the whole train in a line with its crane beside a place, and what the test reads. */
+async function hauler(page) {
+  await page.evaluate(() => {
+    const { sin, cos } = Math;
+    window.parkAt = (x, z, yaw, side) => {
+      const X = window.__hobnail; // another one after the game was left
+      const H = X.H;
+      const t = X.truck.a;
+      const h = X.haul;
+      const f = [sin(yaw), cos(yaw)];
+      Object.assign(h.a, { yaw, x: x + f[1] * side - f[0] * 3.5, z: z - f[0] * side - f[1] * 3.5 });
+      t.yaw = yaw;
+      t.rig.set('hitch', 0).set('trailer', 0);
+      t.x = h.a.x + f[0] * 14.54;
+      t.z = h.a.z + f[1] * 14.54;
+      t.y = H.Land.foot(t.x, t.z, 0.85);
+      t.sit(1); t.place(); t.rig.pose();
+      h.bounce = null;
+      H.lieDray(h, 0, t);
+      h.a.rig.pose(); h.settle();
+      X.truck.stop(); X.truck.start();
+    };
+  });
+  const busy = () => page.evaluate(() => window.__hobnail.haul.busy);
+  return {
+    hud: async () => ({ goal: await page.locator('.hb-goal').textContent(), acts: await page.locator('.hb-acts').textContent() }),
+    bed: () => page.evaluate(() => window.__hobnail.haul.bed.map((q) => q.is)),
+    work: async (most = 120) => { for (let s = 0; s < most && (await busy()); s += 4) await go(page, 4); assert(!(await busy()), 'the crane folds up'); },
+  };
+}
 
 const PARTS = {
   async foot(page, shot) {
@@ -170,6 +201,147 @@ const PARTS = {
     assert((await colours(page)) > 20, 'there is a picture on the tram');
   },
 
+  // one job from the first load of iron to the landing at the Sleeper's boot, with the keys. The driving between is done in
+  // t-hobnail-rules.cjs; here the truck is put down where it has to go.
+  async cargo(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    const { hud, bed, work } = await hauler(page);
+    const a = await hud();
+    assert(/^Fetch 3 loads of iron/.test(a.goal), `the first goal: ${a.goal}`);
+    assert(await page.locator('.hb-pin span').isVisible(), 'a mark shows the way');
+    await page.keyboard.press('KeyQ');
+    await go(page, 0.2);
+    assert(/Nothing to load|Stop first/.test(await page.locator('.hb-hint').textContent()), 'Q says why nothing happens');
+    // the heap, the crane, the bed
+    await page.evaluate(() => { const X = window.__hobnail; const s = X.haul.nearest('pigs', 3).store; s.set(s.cap); parkAt(s.x, s.z, s.yaw, s.half[0] + 2.7); });
+    await go(page, 0.5);
+    assert.strictEqual((await hud()).acts, 'QLoad 3 loads of iron');
+    await page.keyboard.press('KeyQ');
+    await go(page, 9);
+    await shot('cargo-crane');
+    assert(/Loading iron/.test((await hud()).acts), 'it says what the crane does');
+    const still = await state(page);
+    await go(page, 1, 'KeyW');
+    assert(far([still.truck.x, still.truck.z], [(await state(page)).truck.x, (await state(page)).truck.z]) < 0.2, 'the truck waits for its crane');
+    await work();
+    assert.strictEqual((await bed()).length, 1, 'W stops the crane when the piece on the hook is down');
+    await page.keyboard.press('KeyQ');
+    await go(page, 1);
+    await work();
+    assert.deepStrictEqual(await bed(), ['pigs', 'pigs', 'pigs']);
+    assert(/^Fetch 1 stack of boards/.test((await hud()).goal), (await hud()).goal);
+    // it drives with them
+    const b = await state(page);
+    await go(page, 4, 'KeyW');
+    await go(page, 0.1);
+    const c = await state(page);
+    assert(Math.hypot(c.truck.x - b.truck.x, c.truck.z - b.truck.z) > 10, 'it drives with a load');
+    await shot('cargo-loaded');
+    // the page Jobs takes another one, and back again
+    await page.keyboard.press('KeyJ');
+    await sleep(350);
+    assert.strictEqual((await state(page)).screen, 'work');
+    assert.strictEqual(await page.locator('.hb-jobs .hb-row').count(), 7);
+    await shot('cargo-jobs');
+    await row(page, 'Keel rib', 'Take this job');
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.haul.job), 4);
+    await row(page, 'Shoulder bearing', 'Take this job');
+    await page.keyboard.press('Escape');
+    assert.strictEqual((await state(page)).paused, false);
+    // the workshop: iron off the wagon, boards from somebody else, and then it is built
+    await page.evaluate(() => { const o = window.__hobnail.haul.orders[0]; o.stock.boards.set(1); parkAt(o.a.x, o.a.z, o.a.yaw, 7.4); });
+    await go(page, 0.5);
+    assert(/^Bring it to Rimside/.test((await hud()).goal), (await hud()).goal);
+    assert.strictEqual((await hud()).acts, 'RGive the workshop 3 loads of iron');
+    await page.keyboard.press('KeyR');
+    await go(page, 1);
+    await work();
+    await go(page, 6);
+    assert(/Rimside builds the shoulder bearing/.test((await hud()).goal), (await hud()).goal);
+    await shot('cargo-workshop');
+    await go(page, 45);
+    assert(/^Load the shoulder bearing/.test((await hud()).goal), (await hud()).goal);
+    await page.keyboard.press('KeyQ');
+    await go(page, 1);
+    await work();
+    assert.deepStrictEqual(await bed(), ['bearing']);
+    // the map shows the way to him
+    await page.keyboard.press('KeyM');
+    assert(/The orange line is its way: Take the shoulder bearing to the Sleeper/.test(await page.locator('.hb-list .hb-row').first().textContent()));
+    await sleep(350);
+    await shot('cargo-map');
+    await page.keyboard.press('Escape');
+  },
+
+  // the other half: a part on the wagon, in the sea at his boot, and what comes after it
+  async landing(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    const { hud, bed, work } = await hauler(page);
+    await page.evaluate(() => {
+      const X = window.__hobnail;
+      const o = X.haul.orders[0];
+      const pass = (s) => { for (let i = 0; i < s * 20; i++) X.haul.step(0.05); };
+      for (const s of Object.values(o.stock)) s.set(s.cap);
+      pass(50);
+      parkAt(o.a.x, o.a.z, o.a.yaw, 7.4);
+      X.haul.load();
+      pass(50);
+    });
+    assert.deepStrictEqual(await bed(), ['bearing']);
+    // it is still there the next time
+    await page.evaluate(() => { const X = window.__hobnail; const G = X.life.find('sleeper'); const p = G.world(X.H.PLACES.landing.at); parkAt(p[0], p[2], G.yaw + Math.PI / 2, -8.6); });
+    await go(page, 0.5);
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    assert.deepStrictEqual(await bed(), ['bearing'], 'the part is still on the wagon');
+    assert(await page.evaluate(() => window.__hobnail.truck.a.y) > -1.5, 'and the truck still swims');
+    await button(page, 'Map');
+    await row(page, 'Your truck', 'Go to it');
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 1);
+    assert.strictEqual((await state(page)).mode, 'drive', 'he gets in from the water');
+    assert.strictEqual((await hud()).acts, 'RHand over the shoulder bearing');
+    await shot('cargo-landing');
+    await page.keyboard.press('KeyR');
+    await go(page, 1);
+    await work();
+    assert.deepStrictEqual(await bed(), []);
+    for (let s = 0; s < 120 && !(await page.evaluate(() => window.__hobnail.haul.fitted)); s += 6) await go(page, 6);
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.haul.fitted), 1, 'his crew fits it');
+    assert.notStrictEqual(await page.evaluate(() => window.__hobnail.haul.job), 0, 'and the next job is the nearest one');
+    // the wagon stays where it is unhooked
+    await page.keyboard.press('KeyG');
+    await go(page, 3, 'KeyW');
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.haul.hooked), false);
+    const gap = await page.evaluate(() => { const X = window.__hobnail; return Math.hypot(X.truck.a.x - X.haul.a.x, X.truck.a.z - X.haul.a.z); });
+    assert(gap > 17, `the truck drives off without it: ${gap.toFixed(1)} m`);
+    // what is written on the picture does not lie on top of something else, in any window
+    for (const [w, h] of [[390, 760], [800, 460], [1280, 720], [1920, 1000]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => { const X = window.__hobnail; const s = X.haul.nearest('pigs', 3).store; s.set(s.cap); X.haul.hooked = true; X.haul.follow(4); parkAt(s.x, s.z, s.yaw, s.half[0] + 2.7); X.aim(s.x, s.y + 1, s.z); });
+      await go(page, 0.5);
+      const clash = await page.evaluate(() => {
+        const L = ['.hb-goal', '.hb-tag', '.hb-acts', '.hb-keys', '.hb-info', '.hb-hint.is-on'].map((q) => [q, document.querySelector(q)]).filter(([, e]) => e && !e.hidden && e.textContent && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.1).map(([q, e]) => [q, e.getBoundingClientRect()]);
+        const out = [];
+        for (const [q, r] of L) if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(`${q} sticks out`);
+        L.forEach(([q, r], i) => L.slice(i + 1).forEach(([p, s]) => { if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) out.push(`${q} and ${p}`); }));
+        return out;
+      });
+      await shot(`cargo-${w}`);
+      assert.deepStrictEqual(clash, [], `${w} × ${h}`);
+    }
+  },
+
   // every town from the map: he stands on its ground, in a picture, with people about who walk; and a flying boat takes him along
   async towns(page, shot) {
     await open(page);
@@ -242,7 +414,7 @@ const PARTS = {
     assert(into > 5, `he walked ${(6.2 - into).toFixed(1)} m into the heap`);
     // the page Work
     await page.keyboard.press('KeyM');
-    await button(page, 'The work');
+    await button(page, 'Jobs');
     await sleep(350);
     assert.strictEqual((await state(page)).screen, 'work');
     assert.strictEqual(await page.locator('.hb-work section').count(), 9);
@@ -250,9 +422,7 @@ const PARTS = {
     for (const w of ['Tallwood', 'Topple', 'Rootfast', 'Clinker', 'The Sleeper', 'Logs', 'Heaps of ore', 'Percent built']) assert(said.includes(w), `the page does not say ${w}`);
     await shot('work');
     await page.keyboard.press('Escape');
-    assert.strictEqual((await state(page)).screen, 'machines', 'Esc leads back to the map');
-    await page.keyboard.press('Escape');
-    assert.strictEqual((await state(page)).paused, false, 'and then on');
+    assert.strictEqual((await state(page)).paused, false, 'Esc goes on with the game');
     // what is saved
     const was = await page.evaluate(() => { const C = window.__hobnail.life.chain; C.nodes.sleeper.made = 450; C.stores.yard.set(17); return C.save(); });
     await page.evaluate(() => (location.hash = '#/'));

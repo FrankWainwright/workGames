@@ -73,7 +73,7 @@ def cargo():
 
 
 def reel():
-    t = thing('reel', 'Cable Drum', 2.1)
+    t = thing('reel', 'Rope Reel', 2.1)
     for s in (1, -1):
         t.paint('reels', 'timber').lathe([[0, s * 0.55], [1.03, s * 0.55], [1.03, s * 0.66], [0, s * 0.66]][::s], (0, 1.03, 0), X, 18)
         t.metal('crate bands', K).lathe([[1.0, s * 0.53], [1.07, s * 0.6], [1.0, s * 0.68]][::s], (0, 1.03, 0), X, 18)

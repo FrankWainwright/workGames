@@ -152,7 +152,7 @@
 
     // ------------------------------------------------------------ on tracks, or standing: it lies as the ground does
     sit(k) {
-      const L = H.Land, [w, l] = this.lie, a = cos(this.yaw), b = sin(this.yaw), h = (x, z) => L.at(this.x + x * a + z * b, this.z - x * b + z * a), fl = h(w, l), fr = h(-w, l), bl = h(w, -l), br = h(-w, -l);
+      const L = H.Land, [w, l] = this.lie, a = cos(this.yaw), b = sin(this.yaw), h = (x, z) => L.foot(this.x + x * a + z * b, this.z - x * b + z * a, this.draft || 1e9), fl = h(w, l), fr = h(-w, l), bl = h(w, -l), br = h(-w, -l);
       const y = (fl + fr + bl + br) / 4, pitch = -atan2((fl + fr - bl - br) / 2, 2 * l), roll = atan2((fl + bl - fr - br) / 2, 2 * w); this.y += (y - this.y) * k; this.pitch += (pitch - this.pitch) * k; this.roll += (roll - this.roll) * k;
     }
     crawl(dt) {
@@ -264,7 +264,7 @@
       ...[[...by('rimside', -52, -112), 30, 14, -1], [...by('coldharbour', -62, 116), 24, 14, 1], [...by('clinker', -112, -112), 24, 14, 1], [M.x - 120, M.z + 235, 26, 18, 1], [...by('bellows', 238, -138), 20, 14, 1]].map(([x, z, a, b, w], i) => ({ is: 'fiddler', path: ring(x, z, a, b, w), u: i * 23, speed: 0.7, o: (i * 0.41) % 1, lie: [1.4, 1.5] })),
       ...PL.slips.map((q, i) => { const t = PL.town(q.town), a = [t.x + q.x, t.z + q.z]; return { is: 'slip', town: q.town, at: a, y: H.Land.plain(...a), yaw: q.turn * RAD, still: true, t: i * 3.1 }; }),
       { is: 'dray', at: PL.home.truck, yaw: PL.home.yaw, free: true }, // haul.js puts it behind the truck, or where it was left
-      { is: 'burrow', at: PL.home.truck, yaw: PL.home.yaw, lie: [0.9, 2.2], parked: true },
+      { is: 'burrow', at: PL.home.truck, yaw: PL.home.yaw, lie: [0.9, 2.2], draft: 0.85, parked: true },
     ];
   };
   H.makeLife = (models, who = WHO(), saved) => {

@@ -64,7 +64,7 @@ def dray():
             t.metal('guards', L).bar((1.34 * sx, y, -4.1), (1.34 * sx, y, -3.15), 0.035, 0.008, 6)
         t.metal('guards', K).bar((1.34 * sx, 0.68, -3.6), (1.34 * sx, 1.36, -3.6), 0.03, 0, 6)
     # ------------------------------------------------------------ the bar with its eye, which goes up and down with the ground
-    bar = t.hinge('drawbar', (0, 1.14, 4.3), X, -24, 24)
+    bar = t.hinge('drawbar', (0, 1.14, 4.3), X, -55, 55)
     for sx in (1, -1):
         t.metal('drawbars', 'dark iron', bar).bar((0.5 * sx, 1.14, 4.3), (0.1 * sx, 1.12, 5.95), 0.075, 0.01, 8)
         t.metal('drawbar eyes', 'iron').bar((0.36 * sx, 1.14, 4.3), (0.66 * sx, 1.14, 4.3), 0.12, 0.02, 12)

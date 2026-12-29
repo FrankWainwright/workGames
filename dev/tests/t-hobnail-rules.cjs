@@ -1,24 +1,21 @@
 // Hobnail's rules in Node, no page: every joint keeps to its travel, a foot on the ground never slides, a dwarf stays on
 // whatever he stands on while it walks, falling is safe, the line gun and the ladders take him up, the tram stays on its
 // cable, the truck drives, bends at both pivots and stops at a tree, and in the towns nothing stands on a road, in the water or
-// in anybody's way: walkers, trucks, giants and flying boats.
-//   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about half a minute)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, towns, wood, chain, boats
+// in anybody's way: walkers, trucks, giants and flying boats. The crane of the Dray gets to every heap, workshop and landing, and
+// a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
+//   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, towns, wood, chain, haul, jobs,
+//                                                 jobs2, boats
 const assert = require('assert');
-const fs = require('fs');
 const os = require('os');
-const path = require('path');
-const vm = require('vm');
 const { fork } = require('child_process');
+const { rules, load } = require('./hobnail-load.cjs');
+const { makeDriver } = require('./hobnail-driver.cjs');
 
-const AT = path.resolve(__dirname, '../../games/hobnail');
-const load = (name) => vm.runInThisContext(fs.readFileSync(path.join(AT, `${name}.js`), 'utf8'), { filename: `${name}.js` });
-globalThis.window = globalThis;
-['joints', 'models', 'places', 'land-data', 'land', 'rope', 'chain', 'work', 'life', 'towns', 'solid', 'walk', 'drive', 'models/bough'].forEach(load);
-const H = globalThis.Hobnail;
+let H = null;
 const { hypot, max, min, abs } = Math;
 let IDS = [];
-const ready = async () => { await H.Land.load(); IDS = [...new Set(H.WHO().map((w) => w.is))]; };
+const ready = async () => { H = await rules(); IDS = [...new Set(H.WHO().map((w) => w.is))]; };
 const say = (...a) => console.log('[hobnail-rules]', ...a);
 const far = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const STILL = { x: 0, y: 0, yaw: 0, jump: false, line: false, aim: null };
@@ -231,6 +228,127 @@ const PARTS = {
     assert(gap > 55, `two trams are ${gap.toFixed(0)} m apart; each is 52 m long`);
     say(`rope: ${(R.L / 1000).toFixed(1)} km of cable, ${low.toFixed(0)} m up at least, trunks ${trunk.toFixed(0)} m off, cars within ${off.toFixed(2)} m of it`);
   },
+
+  // the wagon and its crane: every heap and every workshop within reach from both sides, nothing jumps, and nothing is lost in a save
+  async haul() {
+    const { sin, cos, PI } = Math;
+    let life;
+    let h;
+    let t;
+    const open = (saved) => { life = H.makeLife(globalThis.HobnailModels, undefined, saved); h = life.haul; t = life.find('burrow'); };
+    open(null);
+    /** The whole train in a line, with its crane beside a place. */
+    const park = (x, z, yaw, side, on = 0) => {
+      const f = [sin(yaw), cos(yaw)];
+      const at = [x + f[1] * side + f[0] * on, z - f[0] * side + f[1] * on];
+      Object.assign(h.a, { yaw, x: at[0] - f[0] * 3.5, z: at[1] - f[1] * 3.5 });
+      t.yaw = yaw;
+      t.rig.set('hitch', 0).set('trailer', 0);
+      t.x = h.a.x + f[0] * 14.54;
+      t.z = h.a.z + f[1] * 14.54;
+      t.y = H.Land.foot(t.x, t.z, 0.85);
+      t.sit(1); t.place(); t.rig.pose();
+      h.hooked = true; h.bounce = null;
+      H.lieDray(h, 0, t);
+      h.a.rig.pose(); h.settle();
+    };
+    let fast = 0;
+    const run = (most = 200, all = false) => {
+      const dt = 1 / 30;
+      let s = 0;
+      while (s < most && (h.busy || all)) {
+        const was = h.things.map((q) => [q.x, q.y, q.z, q.size]);
+        life.chain.step(dt); h.step(dt); s += dt;
+        h.things.forEach((q, i) => { if (q.size && was[i][3]) fast = max(fast, far([q.x, q.y, q.z], was[i]) / dt); });
+      }
+      assert(s < most || all, `the crane never folds up: ${h.does}`);
+      return s;
+    };
+    const count = () => Object.values(life.chain.stores).reduce((n, s) => { n[s.good] = (n[s.good] || 0) + s.n; return n; }, {});
+    // every heap that the crane can take from, from both sides, and back again
+    let heaps = 0;
+    for (const s of Object.values(life.chain.stores)) {
+      if (s.slip || !H.LOADS[s.good]) continue;
+      for (const side of [1, -1]) {
+        s.set(s.cap);
+        h.follow(1 + (s.good === 'boards' ? 3 : 0));
+        const n = s.n;
+        park(s.x, s.z, s.yaw, side * (s.half[0] + 2.7));
+        assert(h.load(), `${s.id}: nothing to load from side ${side}`);
+        run();
+        const got = h.bed.length;
+        assert.strictEqual(got, s.good === 'boards' ? 2 : 6, `${s.id}: ${got} on the bed`);
+        assert(n - s.n >= got, `${s.id}: ${n - s.n} gone from the heap and ${got} on the bed`);
+        assert(!h.look().load || !h.look().load.can, 'a full bed takes no more');
+        s.set(Math.floor(s.cap / 2)); // others fill it too
+        assert(h.put(), `${s.id}: no place to put it back`);
+        run();
+        assert.strictEqual(h.bed.length, 0, `${s.id}: ${h.bed.length} left on the bed`);
+        heaps++;
+      }
+    }
+    assert(fast < 14, `something moved at ${fast.toFixed(0)} m/s`);
+    const crane = fast;
+    // every workshop, from both sides and three metres out either way, for what it eats and for what it makes
+    for (const o of h.orders) for (const [turn, side] of [[0, 7.4], [PI, -7.4]]) for (const on of [-2, 0, 2]) {
+      park(o.a.x, o.a.z, o.a.yaw + turn, side, on);
+      const clear = 3.62 - 4.72 + 1.5 + 0.25;
+      for (const [is, s] of Object.entries(o.stock)) for (const q of s.slots) assert(h.crane.can([q.x, q.y + H.LOADS[is].h + 0.67, q.z], clear + H.LOADS[is].h + 0.67), `${o.town}: the crane does not get to all the ${is}, ${on} m on, side ${side}`);
+      const p = o.a.world([-1.5, 0.92, 0]);
+      assert(h.crane.can([p[0], p[1] + H.PARTS[o.part].h + 0.67, p[2]], 3.2), `${o.town}: the crane does not get to the part`);
+    }
+    // one job with a save after every step of it: what is written down is what comes back
+    const again = () => { const s = JSON.parse(JSON.stringify({ ...life.chain.save(), haul: h.save() })); const n = count(); open(s); assert.deepStrictEqual(JSON.parse(JSON.stringify(h.save())), s.haul, 'the save changes when it is read'); assert.deepStrictEqual(count(), n, 'the heaps change when a save is read'); };
+    open(null);
+    h.follow(4);
+    const o = () => h.orders[4];
+    const heap = life.chain.stores['cut boards'];
+    heap.set(heap.cap);
+    park(heap.x, heap.z, heap.yaw, heap.half[0] + 2.7);
+    assert.strictEqual(h.look().load.text, 'Load 2 stacks of boards', 'it says what it will load');
+    h.load(); run(9, true); again(); // in the middle of it: the piece on the hook ends up on the bed
+    assert(h.bed.length >= 1, 'the piece on the hook is kept');
+    while (h.bed.length < 2) { park(heap.x, heap.z, heap.yaw, heap.half[0] + 2.7); assert(h.load(), 'it goes on loading'); run(); }
+    again();
+    park(o().a.x, o().a.z, o().a.yaw, 7.4);
+    assert.strictEqual(h.look().put.where, 'slip', 'it goes to the workshop and not on the ground');
+    h.put(); run(); again();
+    assert.strictEqual(o().state, 1, 'the workshop starts by itself');
+    run(20, true); again(); run(30, true);
+    assert.strictEqual(o().state, 2, 'the part is ready');
+    assert.strictEqual(o().stock.boards.n, 0, 'what it is made of is used up');
+    park(o().a.x, o().a.z, o().a.yaw, 7.4);
+    h.load(); run(); again();
+    assert.strictEqual(h.bed[0].is, 'rib', 'the part is on the bed');
+    assert(!h.look().load, 'nothing else fits on a bed with a part on it');
+    const G = life.find('sleeper');
+    const land = G.world(H.PLACES.landing.at);
+    park(land[0], land[2], G.yaw + PI / 2, -8.6);
+    again();
+    assert(t.y > -1.2 && abs(h.a.y - t.y) < 1, `saved in the sea, the truck is at ${t.y.toFixed(1)} m the next day and the wagon at ${h.a.y.toFixed(1)}`);
+    assert.strictEqual(h.look().put.where, 'landing', 'he hands it over');
+    h.put(); run(); again();
+    let told = 0;
+    for (let i = 0; i < 2100; i++) { life.chain.step(1 / 30); h.step(1 / 30); told += h.events.filter((e) => e.kind === 'in').length; }
+    assert.strictEqual(told, 1, 'one hears of it once that it is in');
+    again(); run(45, true);
+    assert.strictEqual(o().state, 4, 'the part is in him');
+    assert.strictEqual(h.fit.rib, 1, 'and his back is closed');
+    life.find('sleeper').do(life.find('sleeper'), 1, 0.1);
+    assert.strictEqual(life.find('sleeper').rig.get('fit rib'), 1, 'one can see it');
+    // seven of them wake him, once
+    let woke = 0;
+    for (const q of h.orders) { q.state = 4; q.t = 0; }
+    for (let i = 0; i < 1800; i++) { h.step(1 / 30); woke += h.events.filter((e) => e.kind === 'awake').length; }
+    assert(woke === 1 && h.awake === 1 && !h.goal(), 'he wakes, and there is nothing left to do');
+    again();
+    assert.strictEqual(h.awake, 1, 'he is still awake the next day');
+    say(`haul: the crane takes from ${heaps / 2} heaps and gets to 7 workshops from both sides, nothing faster than ${crane.toFixed(1)} m/s, and a save keeps all of it`);
+  },
+
+  // all seven jobs, the way a player does them. In two halves, so that they run side by side
+  async jobs() { await jobs(0, 4); },
+  async jobs2() { await jobs(4, 7); },
 
   // the truck
   async drive() {
@@ -529,6 +647,33 @@ const PARTS = {
     say(`boats: ${[...seen.keys()].filter((a) => a.boat).length} boats came down ${stops} times in 25 minutes, ${air < 1e8 ? `${air.toFixed(0)} m over the roofs at least` : 'never over a roof'}; trucks and giants keep out of the houses`);
   },
 };
+
+async function jobs(from, to) {
+  const life = H.makeLife(globalThis.HobnailModels);
+  const me = makeDriver(H, { life });
+  const long = [];
+  for (let n = from; n < to; n++) long.push(me.job(n));
+  const gap = me.gap;
+  assert(me.gap < 1, `the wagon is ${me.gap.toFixed(2)} m from its hook somewhere`);
+  assert(max(...long) < 45, `one job takes ${max(...long).toFixed(0)} minutes`);
+  assert.strictEqual(life.haul.fitted, to - from, 'every part is in him');
+  assert(me.stuck < 8, `he got stuck ${me.stuck} times`);
+  // the wagon stays where it is unhooked, and can be hooked on again
+  const { d, step } = me;
+  const w = life.haul.a;
+  const at = [w.x, w.z];
+  step({ x: 0, y: 0, brake: true });
+  assert.strictEqual(d.couple(), 'off');
+  for (let i = 0; i < 60; i++) step({ x: 0, y: 1 });
+  assert(hypot(w.x - at[0], w.z - at[1]) < 0.6, 'the wagon stays behind');
+  assert.strictEqual(d.couple(), 'far', 'it cannot be hooked on from far off');
+  for (let i = 0; i < 90; i++) step({ x: 0, y: 0, brake: true });
+  for (let i = 0; i < 900 && !d.canCouple(); i++) step({ x: 0, y: -0.4 });
+  assert.strictEqual(d.couple(), 'on', 'backwards, and on it goes');
+  for (let i = 0; i < 60; i++) step({ x: 0, y: 0, brake: true });
+  assert(me.hook() < 0.05, 'and it hangs on the hook');
+  say(`jobs ${from + 1} to ${to}: ${long.map((m) => m.toFixed(0)).join(', ')} minutes each, stuck ${me.stuck} times, the wagon within ${gap.toFixed(2)} m of its hook`);
+}
 
 const names = Object.keys(PARTS);
 const asked = process.argv.slice(2).filter((a) => names.includes(a));

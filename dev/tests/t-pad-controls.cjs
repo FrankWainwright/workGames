@@ -80,6 +80,16 @@ const CHECKS = {
     const i = await see();
     await pad.stick(0, 0);
     must(Math.hypot(i.truck[0] - h.truck[0], i.truck[1] - h.truck[1]) > 8, 'the stick should drive it');
+    // its wagon: LB asks the crane, B lets the wagon go
+    await pad.hold('a', 1);
+    await go(4);
+    await pad.hold('a', 0);
+    await pad.tap('lb');
+    await go(0.2);
+    const said = await at(() => [document.querySelector('.hb-hint').textContent, document.querySelector('.hb-acts').textContent].join(' '));
+    must(/load/i.test(said), `LB should ask the crane, got ${said}`);
+    await pad.tap('b');
+    must(!(await at(() => __hobnail.haul.hooked)), 'B should unhook the wagon');
     await at(() => __hobnail.frame(1 / 30, performance.now()));
     await shot('hobnail');
   },
