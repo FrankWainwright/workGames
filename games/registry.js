@@ -241,7 +241,7 @@ WorkGames.games = [
     title: 'Hobnail',
     cover: 'games/hobnail/cover.webp',
     description:
-      'An early build of a world to explore. You are a dwarf 1.4 m tall on a planet of walking machines, and the tallest is 1,000 m. Fly over 14 km of snow, frozen sea, canyon and forest, then drop to the ground, look up, and climb aboard while they walk. Drive the camper truck between them.',
+      'An early build of a world to explore. You are a dwarf 1.4 m tall on a planet of walking machines, and the tallest is 1,000 m. Fly over a broken coast of snow, ice, red rock, giant forest and a volcano, then drop to the ground, look up, and climb aboard while they walk. Visit seven towns, hop on a flying cargo boat, or drive the camper truck.',
     genre: 'arcade',
     tags: ['Open world', 'Exploring', '3D', 'Early build'],
     players: '1 Player',

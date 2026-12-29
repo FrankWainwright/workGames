@@ -13,7 +13,7 @@ const [out = '.', which = 'square'] = process.argv.slice(2);
 // Where he stands and where he looks (metres on the map, height over the ground), how far to the side he stands in the picture,
 // dusk, metres from the camera to him, and where Cloudwader is on his way. No place: where the game starts.
 const VIEWS = {
-  square: { up: 0.2, side: 0.05, dusk: 0.35, back: 4.2 },
+  square: { up: 0.36, side: -0.06, dusk: 0.35, back: 3.6 },
   quay: { at: [560, -1560], of: 'cloudwader', high: 330, side: -0.12, dusk: 0.6, back: 5 },
   street: { town: 'bellows', side: -0.3, up: 0.1, dusk: 0.7, back: 4.5 },
 };
