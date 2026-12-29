@@ -45,17 +45,17 @@
     }
     /** Everything has moved since the last step; go with what he stands on, climbs or hangs from. */
     carry(dt) {
-      this.drift = [0, 0, 0];
+      this.drift = [0, 0, 0]; this.turned = 0;
       const h = this.mode === 'climb' ? null : this.mode === 'hang' || this.mode === 'line' ? this.hook : this.on; if (!h || !h.who) return;
       const p = this.now(h); if (this.mode === 'line') { return; }
       const was = this.mode === 'hang' ? this.spot : this.p, to = this.mode === 'hang' ? this.under(p) : p, d = [to[0] - was[0], to[1] - was[1], to[2] - was[2]]; this.p = [...to]; if (this.mode === 'hang') this.spot = [...to]; if (dt > 0) this.drift = d.map((v) => v / dt);
-      const y = this.facing(h.who, h.bone); this.yaw += wrap(y - h.yaw); h.yaw = y;
+      const y = this.facing(h.who, h.bone); this.turned = wrap(y - h.yaw); this.yaw += this.turned; h.yaw = y;
     }
     turn(to, dt, k = 12) { this.yaw = wrap(this.yaw + wrap(to - this.yaw) * (1 - exp(-dt * k))); }
     want(input) { const a = sin(input.yaw), b = cos(input.yaw), l = max(1, hypot(input.x, input.y)); return [(-b * input.x + a * input.y) / l, (a * input.x + b * input.y) / l]; }
 
     walk(dt, input, jump) {
-      const w = this.want(input), go = hypot(...w), k = 1 - exp(-dt * 11), speed = RUN * (input.slow ? 0.35 : 1); this.v[0] += (w[0] * speed - this.v[0]) * k; this.v[2] += (w[1] * speed - this.v[2]) * k; if (go > 0.05) this.turn(atan2(w[0], w[1]), dt);
+      const w = this.want(input), go = hypot(...w), k = 1 - exp(-dt * 11), speed = RUN * (input.fast ? 1.85 : 1); this.v[0] += (w[0] * speed - this.v[0]) * k; this.v[2] += (w[1] * speed - this.v[2]) * k; if (go > 0.05) this.turn(atan2(w[0], w[1]), dt);
       this.tank = min(TANK, this.tank + dt * 1.6);
       if (jump) { this.leave(); this.v[1] += JUMP; this.events.push({ kind: 'jump' }); return this.fall(dt, input, false); }
       const was = [...this.p]; this.p[0] += this.v[0] * dt; this.p[2] += this.v[2] * dt; this.clear();
@@ -70,7 +70,7 @@
 
     fall(dt, input) {
       const w = this.want(input), v = this.v, sp = hypot(v[0], v[2]), burn = input.jump && this.tank > 0;
-      if (hypot(...w) > 0.05) { const a = 9 * dt, x = v[0] + w[0] * a, z = v[2] + w[1] * a, l = hypot(x, z), cap = max(sp, RUN * 1.5); v[0] = l > cap ? (x / l) * cap : x; v[2] = l > cap ? (z / l) * cap : z; this.turn(atan2(w[0], w[1]), dt, 5); }
+      if (hypot(...w) > 0.05) { const a = 9 * dt, x = v[0] + w[0] * a, z = v[2] + w[1] * a, l = hypot(x, z), cap = max(sp, RUN * (input.fast ? 2.4 : 1.5)); v[0] = l > cap ? (x / l) * cap : x; v[2] = l > cap ? (z / l) * cap : z; this.turn(atan2(w[0], w[1]), dt, 5); }
       v[1] -= G * dt; if (burn) { v[1] += BURN * dt * (v[1] < 9 ? 1 : 0.4); this.tank -= dt; }
       // the boots brake by themselves: nobody dies of falling here
       let under = this.p[1] - H.Land.at(this.p[0], this.p[2]); if (v[1] < -9) { const hit = this.S.ray([this.p[0], this.p[1] + 0.5, this.p[2]], [0, -1, 0], REACH); if (hit) under = min(under, this.p[1] - hit.at[1]); const safe = -Math.sqrt(2 * 34 * max(under - 0.8, 0) + 49); if (v[1] < safe) { v[1] = safe; this.brake = true; } else this.brake = false; } else this.brake = false;

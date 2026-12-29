@@ -237,6 +237,20 @@ WorkGames.games = [
     isNew: true,
   },
   {
+    id: 'hobnail',
+    title: 'Hobnail',
+    cover: 'games/hobnail/cover.webp',
+    description:
+      'An early build of a world to explore. You are a dwarf 1.4 m tall on a planet of walking machines, and the tallest is 1,000 m. Fly over 14 km of snow, frozen sea, canyon and forest, then drop to the ground, look up, and climb aboard while they walk. Drive the camper truck between them.',
+    genre: 'arcade',
+    tags: ['Open world', 'Exploring', '3D', 'Early build'],
+    players: '1 Player',
+    playtime: '5–60 min',
+    controls: 'WASD and mouse, F to fly or land, hold the mouse button for the line gun, Space jumps, E drives the truck, M for the map, Esc pauses. Or a gamepad',
+    pad: 'Left stick moves, right stick looks. A jumps and burns, RT holds the line gun, LB runs, X gets in the truck, Y flies or lands, Back opens the map.',
+    isNew: true,
+  },
+  {
     id: 'siege-line',
     title: 'Siege Line',
     description:

@@ -370,11 +370,11 @@
       if (geometry.lights && geometry.lights.n) { // every lamp has a halo in the fog; from afar it is all that is left of it
         const L = geometry.lights, q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.instanceCount = L.n;
         q.setAttribute('aAt', new THREE.InstancedBufferAttribute(L.at, 4)); q.setAttribute('aTint', new THREE.InstancedBufferAttribute(L.tint, 4));
-        const h = new THREE.Mesh(q, this.raw(`${LIB} in vec3 position; in vec4 aAt, aTint; uniform mat4 uBones[${n}], modelMatrix, viewMatrix, projectionMatrix; uniform float uBlink; out vec2 vAt; out vec4 vTint;
-          void main() { vec3 w = (modelMatrix * uBones[int(aTint.w + 0.5)] * vec4(aAt.xyz, 1.0)).xyz, d = uEye - w; float L = length(d), far = L * uPix, r = max(aAt.w * 5.0, far * 5.0); vAt = position.xy; w += d / L * min(aAt.w * 1.5, L * 0.5);
-            float k = (1.0 - air(w) * 0.72) * (1.0 - deck(w).x) * min(1.0, aAt.w * 9.0 / far) * smoothstep(1.0, 6.0, L / aAt.w); if (aTint.y < 0.45 && aTint.x > 0.6) k *= uBlink; vTint = vec4(aTint.rgb * k, k); vec4 v = viewMatrix * vec4(w, 1.0); v.xy += position.xy * r; gl_Position = projectionMatrix * v; }`,
+        const h = new THREE.Mesh(q, this.raw(`${LIB} in vec3 position; in vec4 aAt, aTint; uniform mat4 uBones[${n}], modelMatrix, viewMatrix, projectionMatrix; uniform float uBlink, uApart; out vec2 vAt; out vec4 vTint;
+          void main() { vec3 w = (modelMatrix * uBones[int(aTint.w + 0.5)] * vec4(aAt.xyz, 1.0)).xyz, d = uEye - w; float L = length(d), far = L * uPix, r = max(min(aAt.w, 1.1) * 5.0, far * 5.0); vAt = position.xy; w += d / L * min(aAt.w * 1.5, L * 0.5);
+            float k = (1.0 - air(w) * 0.8) * (1.0 - deck(w).x) * min(1.0, aAt.w * 9.0 / far) * smoothstep(1.0, 6.0, L / aAt.w), a = clamp(uApart / (far * 9.0), 0.0, 1.0); k *= max(a * a, 0.03); if (aTint.y < 0.45 && aTint.x > 0.6) k *= uBlink; vTint = vec4(aTint.rgb * k, k); vec4 v = viewMatrix * vec4(w, 1.0); v.xy += position.xy * r; gl_Position = projectionMatrix * v; }`,
           `precision highp float; layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt; in vec4 vTint; void main() { float r = length(vAt), k = max(0.0, 1.0 - r); k = k * k * k * 0.75 + smoothstep(0.26, 0.12, r) * 0.9; oCol = vec4(vTint.rgb * k, 0.0); oInk = vec4(0.0); }`,
-          uniforms, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
+          { ...uniforms, uApart: u((geometry.solid.boundingSphere.radius * 1.6) / Math.sqrt(L.n)) }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
         h.frustumCulled = false; h.renderOrder = 7; h.userData = { main: h.material }; group.add(h);
       }
       group.userData = { uniforms, rig, wear: () => { bones.set(rig.m); belts.forEach((b, i) => { uniforms.uTurn.value[i].y = rig.get(b.bone) || 0; }); }, tall };
@@ -460,7 +460,7 @@
       const way = C.getWorldDirection(V3());
       u.uShadeOn.value = shadows ? 1 : 0; if (shadows) this.cast(eye, way);
       // the far half first, then the near half over it
-      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = d > o.userData.tall * 22; o.userData.gone = d > o.userData.tall * 900; } });
+      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = d > Math.min(Math.max(o.userData.tall * 22, 30), 340); o.userData.gone = d > o.userData.tall * 900; } });
       this.sky.uniforms.uBack.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse);
       this.fill(this.sky, this.main);
       for (const [a, b] of [[SPLIT, FAR], [NEAR, SPLIT * 1.02]]) { C.near = a; C.far = b; C.updateProjectionMatrix(); r.setRenderTarget(this.main); r.clearDepth(); r.render(this.scene, C); }

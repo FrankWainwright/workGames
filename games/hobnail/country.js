@@ -94,6 +94,8 @@
     [[0, [0.8, 0.82, 0.85, 0.9]], [1, [0.72, 0.77, 0.8, 0.8]], [2, [0.6, 0.45, 0.34, 0.95]], [3, [0.36, 0.41, 0.28, 0.85]]].forEach(([k, cap]) => { const L = at(k, true); if (L.length) herd(L, { make: SH.boulder, size: k === 2 ? 3.4 : 2.6, tile: 800, whole: 130, gone: 3200, cap, casts: 7, solid: 0.42, tall: 0.5 }); });
     herd(Land.scatter('crystals'), { make: SH.crystal, kinds: 2, size: 4.4, tile: 600, whole: 160, gone: 3500, glow: 0.5, casts: 7, solid: 0.12, tall: 0.9 });
     // ------------------------------------------------------------ marked ways: from the camp to each country, a lamp every 55 m
+    // the biggest crystals light what is round them
+    Land.scatter('crystals').slice().sort((a, b) => b[3] - a[3]).slice(0, 46).forEach((r) => look.lamps.push({ at: new THREE.Vector3(r[0], r[1] + r[3] * 2.2, r[2]), r: 9 + r[3] * 5, colour: new THREE.Vector3(1.0, 0.42, 0.78), on: true }));
     const poles = []; for (const way of H.WAYS) { let d = 0; for (let i = 0; i + 1 < way.length; i++) { const [a, b] = [way[i], way[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); for (; d < L; d += 55) { const x = a[0] + ((b[0] - a[0]) * d) / L + cos(yaw) * 4, z = a[1] + ((b[1] - a[1]) * d) / L - sin(yaw) * 4; poles.push([x, Land.at(x, z) - 0.05, z, 1, yaw, 0]); } d -= L; } }
     herd(poles, { make: SH.pole, kinds: 1, size: 1, tile: 700, whole: 60, gone: 900, casts: 3 });
     all.add(look.halos(poles.map((p) => [p[0], p[1] + 3.42, p[2], 0.1]), '#ffc27a'));

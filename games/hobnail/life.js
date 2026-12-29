@@ -44,7 +44,7 @@
     }
     world(p, bone) { return point(this.m, bone === undefined ? p : this.rig.at(bone, p)); }
     local(p) { return point(this.inv, p); }
-    step(dt, events) { this.t += dt; if (this.path) this.u += this.speed * dt; this.go(dt, events); this.rig.pose(); if (this.do) this.do(this, this.t, dt); this.rig.pose(); }
+    step(dt, events) { if (this.free) return; this.t += dt; if (this.path) this.u += this.speed * dt; this.go(dt, events); this.rig.pose(); if (this.do) this.do(this, this.t, dt); this.rig.pose(); }
     go(dt, events) {
       if (this.gait) this.walk(dt, events); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie) this.sit(1); this.place(); }
     }
@@ -153,6 +153,8 @@
     { is: 'plumbline', path: ring(-2300, 2900, 500, 420, -1), u: 0, speed: 1.8, high: 330, t: 9 },
     { is: 'mudlark', path: ring(-260, -520, 60, 34, 1), u: 0, speed: 0.55, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
     { is: 'mudlark', path: ring(420, 420, 70, 40, -1), u: 40, speed: 0.55, t: 2, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
+    { is: 'mudlark', path: ring(-70, 50, 74, 48, 1), u: 60, speed: 0.55, t: 5, gait: { T: 4.4, down: 0.72, lift: 0.5, drop: 0.1, bob: 0.06, lean: 0.02 } },
+    { is: 'skillet', path: ring(70, -40, 46, 30, -1), u: 10, speed: 0.42, o: 0.7, t: 2, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
     { is: 'skillet', path: ring(-60, -455, 34, 12, 1), u: 0, speed: 0.42, o: 0, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
     { is: 'skillet', path: ring(40, -470, 26, 14, -1), u: 20, speed: 0.42, o: 0.4, t: 1, gait: { T: 2.6, down: 0.7, lift: 0.3, drop: 0.1, bob: 0.03, order: [0, 0.33, 0.66], lean: 0.02 } },
     { is: 'fiddler', path: ring(-120, -500, 44, 20, -1), u: 0, speed: 0.7, o: 0, lie: [1.4, 1.5] },

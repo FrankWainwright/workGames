@@ -1,0 +1,250 @@
+// Hobnail: a tiny dwarf on a planet of enormous machines.
+//
+// This file is the shell: loading, the menus, flying, being a dwarf, driving, the cameras, keys, readouts and what is saved.
+// The rest, rules first (no page code, so they also run in Node; load them in this order):
+//   joints.js   hinges, legs, pistons and ropes of a machine       models/   the machines and the dwarves (generated)
+//   land.js     the ground, 14 by 14 km of it                      life.js   where every machine goes, and how it walks
+//   solid.js    what a machine is to the touch                     walk.js   the dwarf: feet, ladders, line, thrusters
+//   drive.js    the camper truck
+// And drawing:
+//   look.js     air, light, lines, materials                       ground.js, country.js   the land and what stands on it
+//   models.js   unpacks a model        dwarf.js  poses a dwarf      fx.js     dust, flakes, flames       sound.js
+//   yard.js     the machine yard: every joint on a slider
+WorkGames.registerGame('hobnail', {
+  async mount(root, { signal, storage, exit }) {
+    const { kit, h } = WorkGames, at = 'games/hobnail/', THREE_ = () => window.THREE;
+    const DEBUG = /[?&]debug\b/.test(location.search), H = (globalThis.Hobnail = globalThis.Hobnail || {}); H.debug = DEBUG;
+    const { sin, cos, tan, atan2, asin, hypot, exp, min, max, abs, round, floor, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = (a) => atan2(sin(a), cos(a)), calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const own = (...names) => names.reduce((p, n) => p.then(() => kit.script(`${at}${n}.js`)), Promise.resolve());
+    const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'plumbline', 'mudlark', 'skillet', 'fiddler', 'burrow'], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
+    const prefs = { suit: 'visor', sound: 'on', graphics: 'auto', shake: 'on', hints: true, cam: 1, ...storage.get('prefs', {}) }; if (!SUITS[prefs.suit]) prefs.suit = 'visor'; const save = () => storage.set('prefs', prefs);
+
+    // ================================================================ the page, and loading
+    root.classList.add('hb');
+    const canvas = h('canvas', { class: 'hb-canvas' }), bar = h('i'), what = h('p', {}, 'Waking the machines'), loading = h('div', { class: 'hb-load' }, h('h2', {}, 'Hobnail'), what, h('div', { class: 'hb-load__bar' }, bar)); root.append(canvas, loading);
+    const STEPS = 5 + MACHINES.length * 3 + 4; let done = 0; const tick = (text) => { done++; bar.style.width = `${min(100, (done / STEPS) * 100)}%`; if (text) what.textContent = text; return new Promise((r) => setTimeout(r)); };
+    await Promise.all([kit.css(`${at}style.css`), kit.script('games/_shared/vendor/three.min.js'), kit.script('games/_shared/library/core.js')]);
+    const L = WorkGames.library; await Promise.all([L.load('shapes'), L.font('bebas-neue'), L.font('barlow-condensed')]); await tick();
+    await own('joints', 'models', 'look', 'land', 'ground', 'dwarf', 'life', 'solid', 'walk', 'drive', 'country', 'fx', 'sound', 'yard'); await tick();
+    await Promise.all([...MACHINES, ...Object.keys(SUITS)].map((id) => kit.script(`${at}models/${id}.js`).then(() => tick()))); if (signal.aborted) return null;
+    const THREE = THREE_(), Land = H.Land, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+    let look; try { look = H.makeLook(canvas); } catch (e) { loading.remove(); root.append(h('div', { class: 'hb-load' }, h('h2', {}, 'Hobnail'), h('p', {}, 'This PC cannot draw the planet: ' + e.message + '.'), h('button', { class: 'btn btn--primary', type: 'button', onclick: exit }, 'Back'))); return null; }
+    const soft = look.soft, POOR = soft || prefs.graphics === 'low', G = { H, look, prefs, SUITS, MACHINES, kit, h, root, signal, save, calm };
+    const world = new THREE.Group(); look.scene.add(world); G.world = world;
+    const eye = V(26, Land.at(26, -480) + 3, -480), ground = H.makeGround(look); world.add(ground.all); for (let i = 0; i < 40 && !ground.follow(eye, 60); i++) await new Promise((r) => setTimeout(r)); await tick('Planting trees 175 m tall');
+    const country = H.makeCountry(look, { more: POOR ? 0.45 : 1 }); world.add(country.all); await tick('Bolting giants together');
+    const life = H.makeLife(window.HobnailModels), S = H.makeSolids(), GEO = {}, bodies = new Map(), un = {};
+    const COVER = { snow: ['#b9c0c6', 0.4], sea: ['#b9c0c6', 0.3], canyon: ['#a98a68', 0.4], forest: ['#5d6b46', 0.35] }, near = (x, z) => { const w = Land.mix(x, z); return ['snow', 'sea', 'canyon', 'forest'][w.indexOf(max(...w))]; };
+    for (const id of MACHINES) { un[id] = await H.unpack(HobnailModels[id]); GEO[id] = await H.geometry(HobnailModels[id], un[id]); await tick(); if (signal.aborted) { look.dispose(); return null; } }
+    for (const a of life.all) { S.add(a, un[a.id].r, un[a.id].T); const g = look.made(GEO[a.id], a.rig, { tall: a.tall, cover: a.tall > 8 ? COVER[near(a.x, a.z)] : null }); g.matrixAutoUpdate = false; world.add(g); bodies.set(a, g); }
+    G.GEO = GEO; await tick('Waking one dwarf');
+    const fx = H.makeFx(look); world.add(fx.all); for (const a of life.all) fx.wear(a);
+    const suits = {}; async function suit(id) { if (!suits[id]) { const d = H.dwarfOf(DWARVES[id]), b = look.made(await H.body(DWARVES[id]), d, { skin: true, tall: 1.4 }); b.visible = false; world.add(b); suits[id] = { d, b }; } for (const k in suits) suits[k].b.visible = false; G.dwarf = suits[id]; prefs.suit = id; }
+    await suit(prefs.suit); if (signal.aborted) { look.dispose(); return null; }
+    G.suit = suit;
+    const burrow = life.find('burrow'), dw = H.makeWalker(S, { solid: country.solid }), truck = H.makeDriver(burrow, { S, solid: country.solid }), sound = H.makeSound(); Object.assign(G, { life, S, dw, truck, bodies, country, ground, fx, sound });
+    signal.addEventListener('abort', () => { sound.stop(); look.dispose(); });
+
+    // lamps that light what is round them: a few of every machine's, spread out
+    for (const a of life.all) {
+      const Q = GEO[a.id].lights, n = min(Q.n, a.tall > 60 ? 14 : 4), picked = []; if (!Q.n) continue; let best = 0, low = 1e9; for (let i = 0; i < Q.n; i++) if (Q.at[i * 4 + 1] < low) { low = Q.at[i * 4 + 1]; best = i; }
+      const far = new Float32Array(Q.n).fill(1e9); for (let k = 0; k < n; k++) { picked.push(best); let m = -1, next = 0; for (let i = 0; i < Q.n; i++) { far[i] = min(far[i], hypot(Q.at[i * 4] - Q.at[best * 4], Q.at[i * 4 + 1] - Q.at[best * 4 + 1], Q.at[i * 4 + 2] - Q.at[best * 4 + 2])); if (far[i] > m) { m = far[i]; next = i; } } best = next; }
+      a.lamps = picked.map((i) => { const l = { at: V(), r: clamp(a.tall * 0.12, 5, 34), colour: V(Q.tint[i * 4], Q.tint[i * 4 + 1], Q.tint[i * 4 + 2]), on: false, p: [Q.at[i * 4], Q.at[i * 4 + 1], Q.at[i * 4 + 2]], bone: Q.tint[i * 4 + 3] }; look.lamps.push(l); return l; });
+    }
+
+    const head = { at: V(), r: 13, colour: V(1, 0.86, 0.62), on: false }; look.lamps.push(head); // his helmet lamp, in the dark
+
+    // ================================================================ state
+    // mode: 'title' (behind the menu), 'fly', 'walk', 'drive', 'yard'
+    let mode = 'title', paused = true, yaw = 0, pitch = 0, t = 0, shake = 0, dusk = 0, duskTo = 0, duskAt = 300, wide = 72, speed = 60, wheel = 1, target = null, locked = false, dragging = null, lineHeld = false, region = '', regionAt = 0, foot = 0, light = null, slowest = 0, camBack = 3.4, ride = '', horn = 40, bare = false, still = 0;
+    const vel = V(), CAMS = [['Close', 2.3, 0.95], ['Behind', 3.5, 1.05], ['Far', 9, 1.6], ['His eyes', 0, 1.12]], DAY = V(-0.5, 0.5, -0.7).normalize(), EVE = V(0.62, 0.24, -0.75).normalize();
+    const mixed = { snow: 0, sea: 0, canyon: 0, forest: 0, dusk: 0, cave: 0 }, air = { ...mixed, snow: 1 };
+    const facing = () => V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)), lookAt = (x, y, z) => { yaw = atan2(x - eye.x, z - eye.z); pitch = clamp(atan2(y - eye.y, hypot(x - eye.x, z - eye.z)), -1.5, 1.5); };
+    const middle = (a) => a.world([0, ((a.model.box[0][1] + a.model.box[1][1]) / 2), 0]), away = (a, p = eye) => { const m = middle(a); return hypot(m[0] - p.x, m[1] - p.y, m[2] - p.z); };
+
+    // ================================================================ readouts
+    const cross = h('div', { class: 'hb-cross' }), tag = h('div', { class: 'hb-tag', hidden: true }, h('b'), h('span')), tank = h('i'), tankBox = h('div', { class: 'hb-tank' }, tank), info = h('div', { class: 'hb-info' }), keys = h('div', { class: 'hb-keys' }), place = h('div', { class: 'hb-place' }), hint = h('div', { class: 'hb-hint', role: 'status' });
+    const hud = h('div', { class: 'hb-hud', hidden: true }, cross, tag, tankBox, info, keys, place, hint); root.append(hud);
+    const KEYS = {
+      fly: [['Mouse', 'look'], ['W A S D', 'fly'], ['Space C', 'up, down'], ['Shift', 'fast'], ['Wheel', 'speed'], ['F', 'become the dwarf'], ['M', 'machines'], ['N', 'day, dusk']],
+      walk: [['Mouse', 'look'], ['W A S D', 'walk'], ['Space', 'jump, hold to burn'], ['Click', 'hold: line gun'], ['Shift', 'run'], ['E', 'drive the truck'], ['V', 'camera'], ['F', 'fly'], ['M', 'machines'], ['N', 'day, dusk']],
+      drive: [['W S', 'drive, reverse'], ['A D', 'steer'], ['Space', 'brake'], ['E', 'get out'], ['V', 'camera'], ['F', 'fly'], ['M', 'machines']],
+    };
+    const listKeys = () => { keys.replaceChildren(...(prefs.hints && KEYS[mode] ? [...KEYS[mode], ['H', 'hide this']].map(([k, w]) => h('p', {}, h('kbd', {}, k), w)) : [])); }, metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : m >= 20 ? `${round(m / 5) * 5} m` : `${round(m)} m`), tallness = (a) => `${a.tall >= 10 ? round(a.tall).toLocaleString('en') : a.tall.toFixed(1)} m tall`;
+    let hintLeft = 0; const say = (text, long = 4) => { hint.textContent = text; hint.classList.toggle('is-on', !!text); hintLeft = long; };
+    /** Is there land between the eye and all of a machine? */
+    function hidden(a, m) { for (const y of [m[1], a.y + a.model.box[1][1] * 0.95]) { let clear = true; const l = hypot(m[0] - eye.x, m[2] - eye.z), n = clamp(floor(l / 40), 4, 40); for (let i = 1; i < n && clear; i++) { const k = i / n; if (eye.y + (y - eye.y) * k < Land.at(eye.x + (m[0] - eye.x) * k, eye.z + (m[2] - eye.z) * k)) clear = false; } if (clear) return false; } return true; }
+    /** The machine he is looking at. */
+    function seen() {
+      const f = facing(); let best = null, score = 1e9; for (const a of life.all) { const m = middle(a), d = V(m[0] - eye.x, m[1] - eye.y, m[2] - eye.z), l = d.length(), size = max(a.model.box[1][0], (a.model.box[1][1] - a.model.box[0][1]) / 2, a.model.box[1][2] * 0.7); if (l < size * 0.5 && mode !== 'fly') continue; const off = Math.acos(clamp(d.dot(f) / l, -1, 1)) - Math.atan(size / l) * 0.8, s = max(off, 0) + l * 2e-5; if (off < 0.05 && l < 60 * a.tall + 400 && l - size < G.sight * 2.6 && s < score && !hidden(a, m)) { score = s; best = a; } } return best;
+    }
+
+    // ================================================================ going places
+    function drop(x, z, y = null) { mode = 'walk'; dw.put(x, z, y); dw.yaw = yaw; pitch = clamp(pitch, -0.6, 0.5); entered(); }
+    function entered() { G.dwarf.b.visible = mode === 'walk' || mode === 'drive'; vel.set(0, 0, 0); listKeys(); hud.hidden = bare; target = null; hurry(); }
+    /** After a jump to somewhere else: the ground under the eye first, and new shadows. */
+    function hurry() { look.hurry = true; ground.follow(eye, 90); look.warm = 0; }
+    function toFly(from = eye) { if (mode === 'drive') truck.stop(); if (mode === 'walk') eye.y += 0.5; mode = 'fly'; eye.copy(from); wheel = 1; entered(); }
+    /** Where the dwarf lands who is dropped from the air: at what is under the crosshair, or straight down. */
+    function land() {
+      const f = facing(), o = [eye.x, eye.y, eye.z], w = [f.x, f.y, f.z]; S.near(o, 1600); const hit = S.ray(o, w, 1500); let far = hit ? hit.t : 1500, k = 0, spot = hit && hit.n[1] > 0.5 ? hit.at : null; for (let i = 0; i < 300 && k < far; i++) { const g = o[1] + w[1] * k - Land.at(o[0] + w[0] * k, o[2] + w[2] * k); if (g < 0.5) { spot = [o[0] + w[0] * k, 0, o[2] + w[2] * k]; spot[1] = Land.at(spot[0], spot[2]); break; } k += clamp(g * 0.5, 0.5, 30); }
+      if (spot && spot[1] < eye.y + 5) drop(spot[0], spot[2], spot[1] + 0.3); else drop(eye.x, eye.z, eye.y - 1);
+    }
+    const ahead = (a, d, side = 0) => [a.x + sin(a.yaw) * d + cos(a.yaw) * side, a.z + cos(a.yaw) * d - sin(a.yaw) * side];
+    const GO = {
+      fly(a) { const big = max(a.model.box[1][0], a.model.box[1][1], a.model.box[1][2]), [x, z] = ahead(a, big * 1.5, big * 1.15); toFly(V(x, max(a.y + a.tall * 0.4, Land.at(x, z) + max(2, a.tall * 0.12)), z)); const m = middle(a); lookAt(m[0], m[1], m[2]); entered(); },
+      under(a) { // in its way, but not where it treads
+        if (mode === 'drive') truck.stop(); const w = a.model.box[1][0], l = a.model.box[1][2]; let p; if (a.high) p = ahead(a, a.speed * 16 + 40, 14); else if (a.wheel) p = ahead(a, 170, w + 26); else if (a.gait) p = ahead(a, a.tall > 30 ? min(l * 1.25, 460) : 9, a.tall > 30 ? 6 : 3); else p = ahead(a, l * 0.6 + 6, w + 10);
+        drop(p[0], p[1]); const m = middle(a), y = Land.at(p[0], p[1]); yaw = atan2(m[0] - p[0], m[2] - p[1]); pitch = clamp(atan2(m[1] - y, hypot(m[0] - p[0], m[2] - p[1])) * 0.8, 0.02, 0.62); dw.yaw = yaw; entered();
+      },
+      on(a) { if (mode === 'drive') truck.stop(); const seats = a.model.seats || [], s = seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || seats[0]; mode = 'walk'; dw.aboard(a, s); yaw = a.yaw; pitch = 0.05; dw.yaw = yaw; entered(); say(`You are on ${a.name}. It keeps going, and so do you.`, 5); },
+      home() { if (mode === 'drive') truck.stop(); const p = truck.door(); drop(p[0], p[2]); yaw = atan2(burrow.x - p[0], burrow.z - p[2]) + 0.5; dw.yaw = yaw; entered(); },
+    };
+    function truckKey() {
+      if (mode === 'walk') { if (hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) > 7 || abs(dw.p[1] - burrow.y) > 6) { say('The truck is not here. M, then Camp, takes you back to it.'); return; } mode = 'drive'; truck.start(); yaw = burrow.yaw; pitch = -0.12; entered(); say('Packing up. W drives.', 3); } else if (mode === 'drive') { const p = truck.door(); truck.stop(); mode = 'walk'; dw.put(p[0], p[2], p[1]); dw.yaw = yaw; entered(); }
+    }
+
+    // ================================================================ menus
+    const panel = kit.overlay(root); let screen = '';
+    const opts = () => [
+      { id: 'suit', label: 'Dwarf', value: prefs.suit, choices: Object.entries(SUITS).map(([value, label]) => ({ value, label })), onChange: (v) => { suit(v).then(() => { G.dwarf.b.visible = mode === 'walk' || mode === 'drive' || mode === 'title'; }); save(); } },
+      { id: 'graphics', label: 'Picture', value: prefs.graphics, choices: [{ value: 'auto', label: 'Auto' }, { value: 'high', label: 'High' }, { value: 'low', label: 'Low' }], onChange: (v) => { prefs.graphics = v; scale = v === 'low' ? 0.6 : 1; save(); } },
+      { id: 'sound', label: 'Sound', value: prefs.sound, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.sound = v; sound.on(v === 'on'); save(); } },
+      { id: 'shake', label: 'Shaking', value: prefs.shake, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.shake = v; save(); } },
+    ];
+    function begin() { paused = false; screen = ''; panel.hide(); hud.hidden = bare; sound.on(prefs.sound === 'on'); sound.hush(false); canvas.focus({ preventScroll: true }); lock(); }
+    function title() { mode = 'title'; paused = true; screen = 'title'; hud.hidden = true; G.dwarf.b.visible = true; panel.show({ kicker: 'Early build', title: 'Hobnail', text: 'You are 1.4 m tall. The machines are up to 1,000 m. Walk under them, climb them, or fly over the whole planet.', options: opts(), buttons: [{ label: 'Start as the dwarf', primary: true, onClick: () => { GO.home(); lookOut(); begin(); } }, { label: 'Start flying', onClick: () => { toFly(V(burrow.x - 60, Land.at(burrow.x - 60, burrow.z + 40) + 55, burrow.z + 40)); lookOut(); begin(); } }, { label: 'Machines', onClick: () => machines('title') }, { label: 'Leave', onClick: exit }] }); }
+    /** Turned to the biggest thing in sight. */
+    function lookOut() { let b = null, s = 0; for (const a of life.all) { const d = away(a, V(burrow.x, burrow.y, burrow.z)), k = a.tall / (d + 300); if (k > s && a.tall > 60) { s = k; b = a; } } if (b) { const m = middle(b); yaw = atan2(m[0] - eye.x, m[2] - eye.z); if (mode === 'walk') yaw = atan2(m[0] - dw.p[0], m[2] - dw.p[2]); pitch = 0.1; dw.yaw = yaw; } }
+    function pause() { if (paused || mode === 'title') return; paused = true; screen = 'pause'; unlock(); sound.hush(true); panel.show({ kicker: mode === 'fly' ? 'Flying' : mode === 'drive' ? 'Driving' : 'On foot', title: 'Paused', options: opts(), buttons: [{ label: 'Go on', primary: true, onClick: begin }, { label: 'Machines', onClick: () => machines('pause') }, { label: 'Main menu', onClick: () => { if (mode === 'drive') truck.stop(); title(); } }, { label: 'Leave', onClick: exit }] }); }
+    // ---------------------------------------------------------------- the map and the list of machines
+    const MAP = 420; let sheet = null, marks = [];
+    function paintMap() {
+      sheet = h('canvas', { width: MAP, height: MAP }); const c = sheet.getContext('2d'), n = 140, im = c.createImageData(n, n), col = [[176, 184, 192], [118, 142, 154], [150, 112, 84], [92, 106, 74]]; const hs = new Float32Array((n + 1) * (n + 1)); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) hs[j * (n + 1) + i] = Land.at((i / n - 0.5) * Land.SIZE, (j / n - 0.5) * Land.SIZE);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * Land.SIZE, z = ((j + 0.5) / n - 0.5) * Land.SIZE, w = Land.mix(x, z), a = hs[j * (n + 1) + i], k = clamp(1 + (hs[j * (n + 1) + i + 1] - a) * 0.006 + (hs[(j + 1) * (n + 1) + i] - a) * 0.006, 0.6, 1.35), pit = hypot(x, z) < 400, o = (j * n + i) * 4; for (let q = 0; q < 3; q++) im.data[o + q] = pit ? [92, 40, 88][q] : clamp(w.reduce((s, v, r) => s + v * col[r][q], 0) * k, 0, 255); im.data[o + 3] = 255; }
+      const small = h('canvas', { width: n, height: n }); small.getContext('2d').putImageData(im, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(small, 0, 0, MAP, MAP); c.font = '700 15px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(20,22,28,.62)'; for (const [n2, x, z] of [['THE PALE', -4700, -5200], ['STILLWATER', 4700, -5600], ['THE SHELVES', 4700, 4600], ['TALLWOOD', -4600, 4600], ['THE PIT', 0, 620]]) c.fillText(n2, (x / Land.SIZE + 0.5) * MAP, (z / Land.SIZE + 0.5) * MAP);
+    }
+    const spot = (x, z) => [(x / Land.SIZE + 0.5) * MAP, (z / Land.SIZE + 0.5) * MAP];
+    function machines(back) {
+      if (!sheet) paintMap(); const first = screen !== 'machines'; screen = 'machines'; if (first) { unlock(); sound.hush(true); paused = true; }
+      const map = h('canvas', { class: 'hb-map', width: MAP, height: MAP, 'aria-label': 'Map' }), c = map.getContext('2d'), list = h('div', { class: 'hb-list' }), big = life.all.slice().sort((a, b) => b.tall - a.tall), me = mode === 'title' ? V(burrow.x, burrow.y, burrow.z) : eye; let on = null;
+      const draw = () => { c.drawImage(sheet, 0, 0); marks = big.map((a) => [a, ...spot(a.x, a.z)]); for (const [a, x, y] of marks) { const r = clamp(2 + a.tall ** 0.45 * 0.42, 2.5, 11); c.beginPath(); c.arc(x, y, r, 0, PI * 2); c.fillStyle = a === on ? '#e8743b' : '#20242c'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#ece6da'; c.stroke(); } const [x, y] = spot(me.x, me.z); c.save(); c.translate(x, y); c.rotate(-yaw + PI); c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 3); c.lineTo(-6, 7); c.closePath(); c.fillStyle = '#e8743b'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#20242c'; c.stroke(); c.restore(); };
+      const go = (f, a) => { GO[f](a); begin(); }, row = (a) => { const el = h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, a.name), h('span', {}, `${tallness(a)}, ${metres(away(a, me))} away`)), h('div', { class: 'hb-row__go' }, h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('fly', a) }, 'Fly to'), h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('under', a) }, 'Stand near'), (a.model.seats || []).length && h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => go('on', a) }, 'Get on'))); const pick = () => { on = a; draw(); }; el.addEventListener('pointerenter', pick); el.addEventListener('focusin', pick); return el; };
+      const rows = new Map(big.filter((a) => a !== burrow).map((a) => [a, row(a)])); list.append(h('div', { class: 'hb-row' }, h('div', {}, h('b', {}, 'Camp'), h('span', {}, `Burrow, your truck, ${metres(away(burrow, me))} away`)), h('div', { class: 'hb-row__go' }, h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => { GO.home(); begin(); } }, 'Go home'), h('button', { class: 'btn btn--secondary', type: 'button', onclick: () => yard() }, 'Machine yard'))), ...rows.values());
+      map.addEventListener('pointermove', (e) => { const b = map.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * MAP, y = ((e.clientY - b.top) / b.height) * MAP; let d = 18, n = null; for (const [a, p, q] of marks) { const l = hypot(p - x, q - y); if (l < d && a !== burrow) { d = l; n = a; } } if (n !== on) { on = n; draw(); if (n) rows.get(n).scrollIntoView({ block: 'nearest' }); for (const [a, r] of rows) r.classList.toggle('is-on', a === n); } });
+      map.addEventListener('click', () => { if (on) go('fly', on); }); draw();
+      panel.show({ kicker: 'Map', title: 'Machines', content: h('div', { class: 'hb-machines' }, map, list), buttons: [{ label: 'Back', primary: true, onClick: () => { if (back === 'title') title(); else if (back === 'pause') { paused = false; pause(); } else begin(); } }] });
+    }
+    // ---------------------------------------------------------------- the machine yard
+    let yardOpen = null; function yard() { const from = mode; panel.hide(); screen = 'yard'; mode = 'yard'; hud.hidden = true; paused = true; world.visible = false; yardOpen = H.makeYard(G, () => { yardOpen.close(); yardOpen = null; world.visible = true; mode = from; if (from === 'title') title(); else machines('play'); entered(); hud.hidden = true; }); }
+
+    // ================================================================ keys, mouse, controller
+    const play = () => !paused && (mode === 'fly' || mode === 'walk' || mode === 'drive');
+    const kb = kit.keyboard(signal, (e) => {
+      if (e.repeat) return; const k = e.code;
+      if (k === 'Escape') { if (yardOpen) yardOpen.leave(); else if (screen === 'machines') { panel.el.querySelector('.btn--primary').click(); } else if (screen === 'pause') begin(); else pause(); return; }
+      if (!play()) return;
+      if (k === 'KeyF') { if (mode === 'fly') land(); else toFly(); } else if (k === 'KeyM' || k === 'Tab') { e.preventDefault(); machines('play'); } else if (k === 'KeyN') { duskTo = duskTo > 0.5 ? 0 : 1; duskAt = 420; } else if (k === 'KeyE') truckKey(); else if (k === 'KeyV') { prefs.cam = (prefs.cam + 1) % CAMS.length; save(); say(CAMS[prefs.cam][0], 1.5); } else if (k === 'KeyH') { prefs.hints = !prefs.hints; save(); listKeys(); } else if (k === 'KeyP') { bare = !bare; hud.hidden = bare; }
+      else if (/^Digit[1-4]$/.test(k)) { suit(Object.keys(SUITS)[+k[5] - 1]).then(() => { G.dwarf.b.visible = mode !== 'fly'; save(); }); }
+    });
+    const pad = kit.pad(signal, () => (yardOpen || !play() ? { stick: 'menu' } : mode === 'fly' ? { stick: 'none', a: 'Space', b: 'KeyC', rt: 'ShiftLeft', y: 'KeyF', back: 'KeyM', rs: 'KeyN' } : mode === 'drive' ? { stick: 'none', a: 'Space', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV' } : { stick: 'none', a: 'Space', rt: 'Pad:line', lb: 'ShiftLeft', ls: 'ShiftLeft', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV', b: 'KeyN' }));
+    const isLocked = () => document.pointerLockElement === canvas; canvas.tabIndex = -1;
+    function lock() { if (isLocked() || !canvas.requestPointerLock || (pad && pad.on)) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* the mouse is dragged instead */ } }
+    function unlock() { lineHeld = false; if (isLocked()) document.exitPointerLock(); }
+    const turnBy = (x, y) => { const k = 0.0023 * (wide / 72); yaw = wrap(yaw - x * k); pitch = clamp(pitch - y * k, -1.5, 1.5); still = 0; };
+    document.addEventListener('pointerlockchange', () => { const now = isLocked(); if (locked && !now && play()) pause(); locked = now; }, { signal });
+    canvas.addEventListener('pointerdown', (e) => { if (!play()) return; canvas.focus({ preventScroll: true }); if (isLocked() || e.button === 2) { lineHeld = true; return; } lock(); dragging = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }, { signal });
+    window.addEventListener('pointerup', () => { lineHeld = false; dragging = null; }, { signal }); canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    window.addEventListener('pointermove', (e) => { if (!play()) return; if (isLocked()) turnBy(clamp(e.movementX, -300, 300), clamp(e.movementY, -300, 300)); else if (dragging) { turnBy((e.clientX - dragging.x) * 1.4, (e.clientY - dragging.y) * 1.4); dragging = { x: e.clientX, y: e.clientY }; } }, { signal });
+    canvas.addEventListener('wheel', (e) => { if (!play()) return; e.preventDefault(); if (mode === 'fly') { wheel = clamp(wheel * exp(-e.deltaY * 0.0012), 0.1, 8); say(`Speed ${wheel.toFixed(1)}`, 1); } else camBack = clamp(camBack * exp(e.deltaY * 0.001), 1.2, 30); }, { signal, passive: false });
+    kit.onHide(signal, () => pause());
+    const read = () => { const d = kb.isDown, x = (d('KeyD') ? 1 : 0) - (d('KeyA') ? 1 : 0) + pad.x, y = (d('KeyW') ? 1 : 0) - (d('KeyS') ? 1 : 0) - pad.y; return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), up: (d('Space') ? 1 : 0) - (d('KeyC') ? 1 : 0), fast: d('ShiftLeft', 'ShiftRight'), jump: d('Space'), line: lineHeld || d('KeyR', 'Pad:line') }; };
+    const byKeys = (dt) => { const d = kb.isDown, x = (d('ArrowRight') ? 1 : 0) - (d('ArrowLeft') ? 1 : 0) + pad.rx * 1.5, y = (d('ArrowUp') ? 1 : 0) - (d('ArrowDown') ? 1 : 0) - pad.ry * 1.1; if (x || y) { yaw = wrap(yaw - x * dt * 1.7); pitch = clamp(pitch + y * dt * 1.2, -1.5, 1.5); } };
+
+    // ================================================================ one step
+    function flying(dt, i) {
+      const f = facing(), r = V(-cos(yaw), 0, sin(yaw)), high = max(0, eye.y - Land.at(eye.x, eye.z)), pace = (14 + min(high, 900) * 0.35) * wheel * (i.fast ? 5 : 1), want = V().addScaledVector(f, i.y).addScaledVector(r, i.x); want.y += i.up; want.multiplyScalar(pace); vel.lerp(want, 1 - exp(-dt * 5)); eye.addScaledVector(vel, dt);
+      eye.x = clamp(eye.x, -7000, 7000); eye.z = clamp(eye.z, -7000, 7000); eye.y = clamp(eye.y, Land.at(eye.x, eye.z) + 0.5, 3000); speed = vel.length();
+    }
+    function walking(dt, i) {
+      const f = facing(), c = [eye.x, eye.y, eye.z], ev = dw.step(dt, { x: i.x, y: i.y, yaw, jump: i.jump, fast: i.fast, line: i.line, aim: { from: c, way: [f.x, f.y, f.z] } }); yaw = wrap(yaw + (dw.turned || 0)); speed = hypot(dw.v[0], dw.v[2]);
+      for (const e of ev) {
+        if (e.kind === 'land') { sound.hit(min(1, e.hard / 10)); if (!e.who && e.hard > 5) fx.puff(dw.p, { n: 6, size: 0.7, wide: 1.6, life: 1.1, strong: 0.5 }); shake = max(shake, min(0.1, e.hard * 0.008)); } else if (e.kind === 'shot') sound.line(); else if (e.kind === 'miss') say('Nothing to hold on to within 170 m', 1.6); else if (e.kind === 'arrive') sound.hit(0.7); else if (e.kind === 'blown') { shake = max(shake, 0.3); fx.puff(dw.p, { n: 14, size: 3, wide: 7, life: 2.2 }); say('Too close to the foot', 2); }
+      }
+      const n = floor(dw.gone / 1.05); if (dw.mode === 'walk' && n !== foot && dw.pace > 0.6) { foot = n; const w = Land.mix(dw.p[0], dw.p[2]); sound.foot(dw.on ? 'iron' : w[0] > 0.5 ? 'snow' : w[1] > 0.5 ? 'ice' : 'earth'); if (!dw.on && dw.pace > 6) fx.puff(dw.p, { n: 1, size: 0.35, life: 0.7, strong: 0.35 }); }
+      const who = dw.on && dw.on.who ? dw.on.who : dw.hook && dw.hook.who; if (who && who.tall > 20 && ride !== who.key) { if (ride !== undefined && ride !== who.key) place.textContent = who.name; ride = who.key; regionAt = t; place.classList.add('is-on'); } else if (!who) ride = '';
+    }
+    function pose(dt) {
+      const { d, b } = G.dwarf; head.on = false; if (mode === 'walk') b.visible = CAMS[prefs.cam][1] > 0; if (!b.visible) return; let what = 'stand', o = { dt };
+      if (mode === 'title') { b.position.set(26, Land.at(26, -480), -480); b.rotation.y = 0.8; d.pose('stand', t, { dt, nod: -0.2 }); return; }
+      if (mode === 'drive') { const p = burrow.world([0.56, 1.72, 1.86]); b.position.set(p[0], p[1], p[2]); b.rotation.set(burrow.pitch, burrow.yaw, burrow.roll, 'YXZ'); d.pose('sit', t, { dt, look: clamp(-truck.steer * -0.01, -0.4, 0.4) }); return; }
+      b.position.set(dw.p[0], dw.p[1], dw.p[2]); b.rotation.set(0, dw.yaw, 0); const f = facing(); head.on = dusk > 0.45 || air.cave > 0.4; head.at.set(dw.p[0] + f.x * 3.5, dw.p[1] + 1.5 + max(-0.6, f.y * 3.5), dw.p[2] + f.z * 3.5); const nod = clamp(-pitch * 0.55, -0.6, 0.3), turn = clamp(wrap(yaw - dw.yaw) * 0.6, -0.9, 0.9);
+      if (dw.mode === 'walk') { if (dw.pace > 0.35) what = 'walk'; else if (still > 40) what = 'sit'; } else if (dw.mode === 'climb') what = 'climb'; else if (dw.mode === 'line' || dw.mode === 'hang') what = 'hang'; else what = dw.v[1] > 1 || dw.burn ? 'rise' : 'fall';
+      d.pose(what, t, { ...o, gone: dw.gone, speed: dw.pace, nod: what === 'walk' ? 0 : nod, look: what === 'stand' || what === 'hang' ? turn : 0, climb: dw.climbed || 0 });
+    }
+    function camera(dt) {
+      if (mode === 'walk' || mode === 'drive') {
+        const [name, far, up] = CAMS[prefs.cam], first = far === 0, f = facing(), drive = mode === 'drive', c = drive ? burrow.world([0, first ? 3.1 : 3.4, first ? 2.4 : 0]) : [dw.p[0], dw.p[1] + up, dw.p[2]]; void name; let l = first ? 0 : drive ? max(11, far * 3) : (far * camBack) / 3.4;
+        if (l) { if (!drive) S.near(c, 190); const w = [-f.x, -f.y, -f.z], hit = drive ? null : S.ray(c, w, l + 0.4); if (hit) l = max(0.35, hit.t - 0.3); }
+        // low over the ground and looking up is where giants are giants: the eye slides along the ground, never through it
+        const aside = first || drive ? 0 : l * 0.2; eye.set(c[0] - f.x * l - cos(yaw) * aside, c[1] - f.y * l, c[2] - f.z * l + sin(yaw) * aside); if (first && drive) eye.set(...burrow.world([0.56, 3.0, 1.9])); const g = Land.at(eye.x, eye.z) + (drive ? 0.8 : 0.24); if (eye.y < g && !first) eye.y = g;
+      }
+    }
+    const SHOTS = [['cloudwader', 1.05, 0.05, 0.5], ['graveyard', 1.3, 0.12, 0.35], ['millstone', 1.5, 0.05, 0.45], ['lamplighter', 1.1, 0.04, 0.5], ['basker', 1.0, 0.1, 0.4], ['halfmoon', 1.3, 0.08, 0.5]]; let shot = 0, shotAt = -99;
+    function showing() { // behind the menu: one giant after another, from near the ground
+      if (t - shotAt > 14) { shotAt = t; if (t > 1) shot = (shot + 1) % SHOTS.length; hurry(); } const [id, far, up, high] = SHOTS[shot], a = life.find(id), R = max(a.model.box[1][0], a.model.box[1][2], a.tall * 0.5), w = a.yaw + 0.6 + shot + (t - shotAt) * 0.008, x = a.x + sin(w) * R * (far + 0.6), z = a.z + cos(w) * R * (far + 0.6); eye.set(x, max(Land.at(x, z), a.high ? 0 : -1e9) + max(2, a.tall * up), z); lookAt(a.x, a.y + a.tall * high, a.z); yaw += 0.34;
+    }
+    function weather(dt) {
+      if ((duskAt -= dt) < 0) { duskTo = duskTo > 0.5 ? 0 : 1; duskAt = duskTo ? 200 : 420; } dusk += clamp(duskTo - dusk, -dt / 14, dt / 14); const w = Land.mix(eye.x, eye.z), r = hypot(eye.x, eye.z), cave = clamp((430 - r) / 90, 0, 1) * clamp((10 - eye.y) / 60, 0, 1), k = look.warm < 3 ? 1 : 1 - exp(-dt * 1.4), d = dusk * 0.85;
+      ['snow', 'sea', 'canyon', 'forest'].forEach((n, i) => { air[n] += (w[i] * (1 - d) * (1 - cave) - air[n]) * k; }); air.dusk += (d * (1 - cave) - air.dusk) * k; air.cave += (cave - air.cave) * k; look.setAir(air);
+      // how far one can see comes and goes over some minutes; from high up the air is thinner still
+      const clear = 1.5 + 0.9 * sin(t * 0.021 + 1.2) + 0.35 * sin(t * 0.057), u = look.u, lift = clamp((eye.y - 120) / 700, 0, 1); G.sight = (1 / u.uAir.value.x) * clear * (1 + lift * 2.6); u.uAir.value.x = 1 / G.sight; u.uAir.value.y *= 1.5; u.uDeck.value.set(390 + 40 * sin(t * 0.013), 520 + 40 * sin(t * 0.017), 0.009, 0.72 + 0.16 * sin(t * 0.011)); u.uL.value.copy(DAY).lerp(EVE, dusk).normalize();
+      G.flakes = { flakes: (air.snow * 0.8 + air.sea * 0.5 + air.canyon * 0.22 + air.forest * 0.25 + air.cave * 0.5) * (r < 1e9 ? 1 : 0), tint: air.cave > 0.5 ? [1, 0.55, 0.8] : air.canyon > 0.5 ? [0.75, 0.6, 0.45] : air.forest > 0.5 ? [0.85, 0.9, 0.6] : [0.95, 0.97, 1], big: air.canyon > 0.5 ? 0.02 : 0.032, go: air.cave > 0.5 ? [0.1, 0.35, 0.1] : air.forest > 0.5 ? [0.25, -0.12, 0.2] : [1.6 + sin(t * 0.3), air.canyon > 0.5 ? -0.1 : -1.1, 0.9], dark: dusk };
+    }
+    function footfalls(events) {
+      for (const e of events) { if (e.kind !== 'step') continue; const d = hypot(e.at[0] - eye.x, e.at[1] - eye.y, e.at[2] - eye.z), size = e.size; if (d < 2600) sound.step(d, size / 10); const r = (e.who.gait.foot || size * 0.05) * 1.1; if (d < 1800 && size > 20) fx.puff(e.at, { n: size > 300 ? 26 : 12, size: r * 0.55, wide: r * 2.2, life: 3 + r * 0.12, up: 0.5, strong: 0.75 }); if (d < 900 && prefs.shake === 'on' && !calm) queue.push([t + d / 900, clamp((size / 1000) * (90 / (d + 60)) * 0.55, 0, 0.4)]); }
+      while (queue.length && queue[0][0] <= t) shake = max(shake, queue.shift()[1]);
+    }
+    const queue = [];
+    function readouts(dt) {
+      if (hintLeft > 0 && (hintLeft -= dt) <= 0) hint.classList.remove('is-on'); if (bare) return;
+      const w = Land.mix(eye.x, eye.z), i = w.indexOf(max(...w)), name = eye.y < -20 && hypot(eye.x, eye.z) < 450 ? 'The Pit' : ['The Pale', 'Stillwater', 'The Shelves', 'Tallwood'][i]; if (name !== region && w[i] > 0.7 && !ride) { region = name; place.textContent = name; regionAt = t; place.classList.add('is-on'); } if (t - regionAt > 4) place.classList.remove('is-on');
+      const a = seen(); if (a !== target) { target = a; tag.hidden = !a; if (a) tag.firstChild.textContent = a.name; } if (a) { const n = a.tall / 1.4; tag.lastChild.textContent = `${tallness(a)}, ${n >= 3 ? `${round(n)} dwarves` : 'about three of you'}. ${metres(max(0, away(a) - a.tall * 0.4))} away`; }
+      const aim = mode === 'walk' && (floor(t * 12) !== readouts.at) ? ((readouts.at = floor(t * 12)), dw.aimed({ from: [eye.x, eye.y, eye.z], way: facing().toArray() })) : undefined; if (aim !== undefined) cross.classList.toggle('is-on', !!aim); cross.hidden = mode === 'drive';
+      tankBox.hidden = mode !== 'walk' || dw.tank > H.WALK.TANK - 0.01; tank.style.width = `${(dw.tank / H.WALK.TANK) * 100}%`; const high = eye.y - Land.at(eye.x, eye.z);
+      info.textContent = mode === 'fly' ? `${round(high)} m up, ${round(speed * 3.6)} km/h` : mode === 'drive' ? `${round(abs(truck.speed) * 3.6)} km/h` : dw.high > 3 ? `${round(dw.high)} m up` : '';
+      if (mode === 'walk' && !hint.classList.contains('is-on') && hypot(dw.p[0] - burrow.x, dw.p[2] - burrow.z) < 5 && !readouts.told) { readouts.told = true; say('E: drive the truck', 4); }
+    }
+
+    // ---------------------------------------------------------------- how sharp the picture is: as sharp as the PC keeps up with
+    let scale = prefs.graphics === 'low' ? 0.6 : 1, mean = 16, wait = 0, last = 0, ceiling = 1;
+    function fit(now) {
+      const gap = last ? min(400, now - last) : 16; last = now; mean += (gap - mean) * 0.06; if (!soft && prefs.graphics === 'auto' && ++wait > 70) { if (mean > 25 && scale > 0.42) { ceiling = scale; scale = max(0.42, scale * 0.84); wait = 0; mean = 17; } else if (mean < 17.6 && scale < ceiling * 0.95 && wait > 900) { scale = min(1, scale * 1.08); wait = 0; } }
+      const w = root.clientWidth || 800, hh = root.clientHeight || 600, dpr = min(window.devicePixelRatio || 1, 1.5), k = soft ? min(1, 460 / hh) : scale * dpr; look.size(w * k, hh * k);
+    }
+    G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: t, ...o });
+
+    const frame = (dt, now, draw = true) => {
+      fit(now); if (yardOpen) { t += dt; yardOpen.step(dt); return; }
+      const go = !paused || mode === 'title', step = go ? dt : 0; t += step;
+      if (go) {
+        const i = read(); if (play()) byKeys(dt); still = i.x || i.y || i.jump || i.line ? 0 : still + dt;
+        const ev = life.step(step).slice(); if (mode === 'fly') flying(dt, i); else if (mode === 'walk') walking(dt, i); else if (mode === 'drive') { S.skip = burrow; S.near([burrow.x, burrow.y, burrow.z], 30); for (const e of truck.step(dt, { x: i.x, y: i.y || pad.rt - pad.lt, brake: i.jump })) { sound.hit(e.hard); shake = max(shake, e.hard * 0.2); } S.skip = null; if (abs(truck.speed) > 4 && Math.random() < dt * 14) fx.puff(burrow.world([Math.random() < 0.5 ? 1.2 : -1.2, 0.2, -7]), { n: 1, size: 0.9, life: 1.6, strong: 0.4 }); if (!kb.isDown('ArrowLeft', 'ArrowRight') && !dragging && still > 0.6) yaw = wrap(yaw + wrap(burrow.yaw - yaw) * (1 - exp(-dt * (abs(truck.speed) > 3 ? 1.6 : 0)))); } else showing();
+        camera(dt); footfalls(ev); weather(step);
+        for (const a of life.all) { bodies.get(a).matrix.fromArray(a.m); const d = away(a); bodies.get(a).visible = d < 26000; if (a.lamps) for (const l of a.lamps) { l.on = d < a.tall + 420; if (l.on) l.at.set(...a.world(l.p, l.bone)); } }
+        pose(dt); const hook = mode === 'walk' && dw.hook && G.dwarf.b.visible; if (hook) { const p = dw.now(dw.hook), a = dw.p, s = dw.yaw; fx.line([a[0] - cos(s) * 0.1 + sin(s) * 0.16, a[1] + 1.45, a[2] + sin(s) * 0.1 + cos(s) * 0.16], p, dw.mode === 'line' ? 1 : 0.6); } else fx.line(null); fx.jets(dw.p, dw.yaw, mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0); sound.jet(mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0);
+        fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); country.follow(eye, mode === 'walk' ? V(...dw.p) : null);
+        let hum = 0; for (const a of life.all) if (a.tall > 20) { const d = max(0, away(a) - a.tall * 0.5); hum = max(hum, clamp(1 - d / (a.tall * 1.6 + 60), 0, 1)); } const high = clamp((eye.y - Land.at(eye.x, eye.z)) / 400, 0, 1); sound.air({ wind: clamp(0.25 + high * 0.6 + speed / 120, 0, 1), height: high, cave: air.cave, hum, motor: mode === 'drive' ? 0.4 + abs(truck.speed) / 30 : 0 });
+        if ((horn -= step) < 0 && mode !== 'title') { horn = 45 + Math.random() * 70; const c = life.all.filter((a) => a.tall > 100 && away(a) < 4500); if (c.length) { const a = c[floor(Math.random() * c.length)]; sound.horn(away(a), clamp(260 / a.tall, 0.55, 1.4)); } }
+        readouts(dt);
+      }
+      if (!draw) return; const f = facing(), e = eye.clone(); if (shake > 0.002) { const q = shake; e.x += sin(t * 61) * q * 0.5; e.y += sin(t * 73 + 1) * q; e.z += cos(t * 57) * q * 0.5; shake *= exp(-dt * 3.2); }
+      const push = mode === 'fly' ? clamp(speed / 900, 0, 0.4) : mode === 'walk' ? clamp((abs(dw.v[1]) - 22) / 60, 0, 0.5) : 0, fov = 72 + push * 14; wide += (fov - wide) * (1 - exp(-dt * 4));
+      look.frame({ eye: e, aim: e.clone().add(f), fov: wide, time: t, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3, shadows: prefs.graphics !== 'low', reach: soft ? 0.6 : 1 }); look.hurry = false;
+    }, loop = kit.loop(signal, (dt, now) => frame(dt, now));
+    loading.remove(); title(); loop.start();
+    if (DEBUG) window.__hobnail = { G, H, GO, look, life, dw, S, truck, eye, get mode() { return mode; }, get paused() { return paused; }, get screen() { return screen; }, set(o) { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('dusk' in o) { dusk = duskTo = o.dusk; } if ('t' in o) t = o.t; }, get view() { return { yaw, pitch, wide, scale, mean, sight: G.sight, stats: look.stats }; }, aim(x, y, z) { lookAt(x, y, z); }, land, toFly, drop, loop, frame, begin, machines, pause, title, yard, get yardOpen() { return yardOpen; } };
+    return null;
+  },
+});

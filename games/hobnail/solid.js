@@ -91,13 +91,13 @@
   H.makeSolids = () => {
     const all = []; let here = [];
     return {
-      all, get here() { return here; },
+      all, skip: null, get here() { return here; },
       add(actor, rows, index) { const trees = treesOf(actor.model, rows, index); all.push({ actor, trees, m: trees.map(one), inv: trees.map(one) }); },
       /** Which bones are close enough to matter. Everything below only asks those. */
       near(p, r) {
         here = []; const q = [0, 0, 0];
         for (const a of all) {
-          const c = a.actor; if (hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z) > r + c.R * 1.8) continue;
+          const c = a.actor; if (c === this.skip || hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z) > r + c.R * 1.8) continue;
           a.trees.forEach((t, i) => { if (!t.n) return; const m = mul(a.m[i], c.m, c.rig.bone[i]); point(m, t.mid, q); if (hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > r + t.R) return; back(m, a.inv[i]); here.push({ a, i, t, m, inv: a.inv[i], mid: [...q] }); });
         }
         return here;
