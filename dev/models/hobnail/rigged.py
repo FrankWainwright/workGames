@@ -188,6 +188,10 @@ class Machine(Thing):
     def spin(self, name, at, axis, rate, up='base', **k):
         return self.joint(name, at, axis, 'spin', up, rate=rate, **k)
 
+    def load(self, name, at, good, up='base', heap=False):
+        """What a machine carries, which the game shows only while it does. heap: it sinks as it gets less; at: the middle of its floor."""
+        return self.joint(name, at, Y, 'load', up, lo=0, hi=1, good=good, **({'heap': True} if heap else {}))
+
     def leg(self, name, hip, knee, ankle, up='base', yaw=(-35, 35), thigh=(-45, 45), shin=(-60, 60), sole=0.0, phase=0.0, pivot=None):
         """yaw about an upright pin, thigh and shin about level pins across the leg, and a foot that stays flat.
         sole: how far the ground is below the ankle. phase: when in a stride it steps, 0 to 1."""
