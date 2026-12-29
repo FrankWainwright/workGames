@@ -177,7 +177,7 @@
       }
       if (m == LIT) { // cabins: some with the light on
         float w = crisp.r * step(0.4, crisp.a), on = step(0.5, crisp.g / max(crisp.r, 0.01)) * w; if (w < 0.3) discard; // sharper than it should be, or the windows melt away in the distance
-        c = mix(vec3(0.07, 0.1, 0.24), vec3(1.0, 0.8, 0.36), on); glow = vec3(1.0, 0.62, 0.22) * on * 0.75; ao = 1.0;
+        c = mix(vec3(0.07, 0.1, 0.24), vec3(1.0, 0.8, 0.36), on); c *= 1.0 - 0.6 * crisp.b * on; glow = vec3(1.0, 0.62, 0.22) * on * 0.75 * (1.0 - 0.7 * crisp.b); ao = 1.0;
       }
       float s = shadow(vPos, n), l = dot(n, uL) * 0.9 + 0.1; if (skin) s = max(s, 0.62);
       float t = min(l, s * 1.5 - 0.32) + (ao - 0.75) * 0.75 + (fbm(vObj * 17.0 * pow(1.4 / max(uTall.x, 1.4), 0.75)) - 0.5) * 0.3 + (g - 0.5) * 0.16;
@@ -426,7 +426,7 @@
       if (w === this.w && h === this.h) return;
       this.w = w; this.h = h; this.gl.setSize(w, h, false);
       for (const t of [this.main, this.g1, this.g2, this.last]) if (t) t.dispose();
-      const m = (this.main = new THREE.WebGLMultipleRenderTargets(w, h, 2)); m.texture.forEach((t) => { t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; }); m.texture[1].minFilter = m.texture[1].magFilter = THREE.NearestFilter;
+      const m = (this.main = new THREE.WebGLMultipleRenderTargets(w, h, 2, { stencilBuffer: true })); /* the stencil is not used: without it the depths get only 16 bits, and a window fights with its wall from 60 m on */ m.texture.forEach((t) => { t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; }); m.texture[1].minFilter = m.texture[1].magFilter = THREE.NearestFilter;
       const small = () => new THREE.WebGLRenderTarget(Math.ceil(w / 4), Math.ceil(h / 4), { type: THREE.HalfFloatType, depthBuffer: false });
       this.g1 = small(); this.g2 = small(); this.last = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     }

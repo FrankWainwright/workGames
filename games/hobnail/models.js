@@ -102,7 +102,7 @@
   }
 
   // ------------------------------------------------------------------ pictures: numbers, tape and little windows
-  const SIZE = 1024, CELLS = { windows: [0, 512, 512, 256], hazard: [0, 0, 1024, 128], hazard4: [0, 0, 512, 128], hazard2: [0, 0, 256, 128], arrow: [512, 512, 256, 256] };
+  const SIZE = 1024, CELLS = { windows: [0, 512, 512, 256], 'windows b': [512, 768, 512, 256], 'windows c': [512, 320, 512, 180], home: [0, 780, 160, 184], 'home dark': [170, 780, 160, 184], 'home round': [340, 780, 160, 160], 'home band': [170, 968, 160, 52], hazard: [0, 0, 1024, 128], hazard4: [0, 0, 512, 128], hazard2: [0, 0, 256, 128], arrow: [512, 512, 256, 256] };
   for (let i = 0; i < 10; i++) CELLS['n' + i] = [i * 96 + 8, 144, 84, 160];
   const INK = '#1d1c22';
   // numerals out of straight strokes on a 4 by 8 grid, for a stencil
@@ -124,9 +124,17 @@
       g.clearRect(x, y + h * 0.5 - 3, w, 5); // the bridge of the stencil
     }
     { const [x, y] = CELLS.arrow; g.fillStyle = '#fbf6e6'; g.beginPath(); [[128, 24], [222, 124], [164, 124], [164, 228], [92, 228], [92, 124], [34, 124]].forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a, y + b)); g.fill(); }
-    // eight by four metres of a ship's side: two rows of cabins and a ledge. red: window, green: how brightly it is lit
-    { const [x, y, w, h] = CELLS.windows; g.fillStyle = '#000'; g.fillRect(x, y, w, h);
-      for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const lit = [1, 0, 0.6, 0, 0, 1, 0, 1, 0, 0, 0.7, 0][r * 6 + i]; g.fillStyle = `rgb(255,${Math.round(lit * 255)},0)`; g.fillRect(x + 22 + i * 80, y + 26 + r * 122, 52, 62); } }
+    // eight by four metres of a ship's side: one storey, three windows as high as a dwarf, with a bar across. red: window, green: how
+    // brightly it is lit; black is wall, and is not drawn
+    const glass = (x, y, w, h, lit, bars = true) => { g.fillStyle = `rgb(255,${lit},0)`; g.fillRect(x, y, w, h); g.fillStyle = '#000'; if (bars) { g.fillRect(x + w * 0.5 - w * 0.035, y, w * 0.07, h); g.fillRect(x, y + h * 0.36, w, w * 0.07); } };
+    for (const [id, row] of [['windows', [255, 0, 160]], ['windows b', [0, 255, 0]], ['windows c', [0, 0, 255]]]) { const [x, y, w, h] = CELLS[id]; g.fillStyle = '#000'; g.fillRect(x, y, w, h); row.forEach((lit, i) => glass(x + ((i + 0.5) / 3) * w - w * 0.082, y + h * 0.26, w * 0.164, h * 0.42, lit)); }
+    const pane = (id, lit, r, fn) => { const [x, y, w, h] = CELLS[id]; g.fillStyle = '#000'; g.fillRect(x, y, w, h); g.fillStyle = `rgb(255,${lit},0)`; g.beginPath(); g.moveTo(x + r, y); for (const [a, b, c2, d] of [[x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y], [x, y, x + w, y]]) g.arcTo(a, b, c2, d, r); g.fill(); g.fillStyle = '#000'; if (fn) fn(x, y, w, h); };
+    // blue: what stands inside, against the light
+    const room = (x, y, w, h, list) => { g.fillStyle = 'rgb(255,255,200)'; for (const [a, b, c2, d] of list) g.fillRect(x + a * w, y + b * h, c2 * w, d * h); g.fillStyle = 'rgb(255,255,90)'; };
+    const bar1 = (x, y, w, h) => { g.fillStyle = '#000'; g.fillRect(x + w * 0.64, y, w * 0.06, h); };
+    pane('home', 255, 26, (x, y, w, h) => { room(x, y, w, h, [[0.08, 0.62, 0.5, 0.05], [0.14, 0.44, 0.09, 0.18], [0.28, 0.5, 0.14, 0.12], [0.74, 0.55, 0.2, 0.45]]); g.fillRect(x, y, w, h * 0.16); bar1(x, y, w, h); }); pane('home dark', 0, 26, bar1);
+    pane('home band', 255, 8, (x, y, w, h) => { room(x, y, w, h, [[0.06, 0.7, 0.36, 0.3], [0.12, 0.42, 0.13, 0.3], [0.62, 0.56, 0.3, 0.06], [0.66, 0.3, 0.07, 0.26], [0.8, 0.36, 0.09, 0.2]]); g.fillRect(x, y, w, h * 0.14); });
+    { const [x, y, w, h] = CELLS['home round']; g.fillStyle = '#000'; g.fillRect(x, y, w, h); g.fillStyle = 'rgb(255,255,0)'; g.beginPath(); g.arc(x + w / 2, y + h / 2, w * 0.48, 0, 7); g.fill(); g.fillStyle = '#000'; g.fillRect(x + w * 0.47, y, w * 0.06, h); g.fillRect(x, y + h * 0.47, w, h * 0.06); }
     const t = new THREE.CanvasTexture(c);
     t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
     return t;

@@ -87,7 +87,7 @@ def make(fn):
     tall = t.info['tall']
     for m in ms:
         if m['mat'] not in FLAT and not m['fine'] and m['mat'] != 'link':
-            cut(m, max(0.5, tall / 14))
+            cut(m, t.info.get('cut') or max(0.5, tall / 14))  # cut: metres, for something low that is made of big flat walls
     flying = t.info.get('floats')
     shut = [i for i, b in enumerate(t.bones) if t.move.get(b, {}).get('lid')]
     # a door that opens may not darken what it covers, so it gets its own shade

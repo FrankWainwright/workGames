@@ -95,15 +95,16 @@ def cloudwader():
         x, z = rng.normal(0, 40), rng.uniform(-150, 150)
         if abs(x) > 92 or abs(x) < 7 or math.hypot(x, z - 62) < 32 or math.hypot(x + 0, z + 60) < 26:
             continue
-        w, d = rng.uniform(4, 7.5), rng.uniform(4, 9)
+        w, d = rng.uniform(4, 6.2), rng.uniform(4, 6.4)
         spot = (x, z, max(w, d))
         if any(math.hypot(x - a, z - b) < r + spot[2] + 2.2 for a, b, r in t.__dict__.setdefault('taken', [])):
             continue
         t.taken.append(spot)
         h = rng.uniform(3, 6) + 10 * math.exp(-((x / 40) ** 2 + ((z + 20) / 60) ** 2)) * rng.random()
-        organs.house(t, 'base', (x, ground(x, z) - 2.5, z), (w, h + 1, d), cols[n % 6], roofs[n % 4], about(Y, rng.uniform(-20, 20)))
+        G = [ground(x + a * w, z + b * d) for a in (-1, 1) for b in (-1, 1)]
+        organs.house(t, 'base', (x, max(G) - 0.2, z), (w, h + 1, d), cols[n % 6], None, about(Y, rng.uniform(-20, 20)), front=-90 if x > 0 else 90, foot=max(G) - min(G) + 2)
         n += 1
-        if n >= 74:
+        if n >= 56:
             break
     del t.taken
     t.metal('street', 'dark cream').slab([[-4, -160], [4, -160], [4, 170], [-4, 170]], 0, 0.5, 'y', at=(0, ground(0, 0) + 0.4, 0)) if False else None
@@ -500,7 +501,8 @@ def basker():
     top = lambda x, z: (g(z, 2) + g(z, 3)) / 2 + (g(z, 3) - g(z, 2)) / 2 * max(0, 1 - (abs(x) / g(z, 1)) ** 2.1) ** 0.5
     cols = ['cream', 'sand', 'teal', 'coral', 'mint', 'mustard']
     for i, (x, z, w, h, d) in enumerate(((-12, 108, 5, 5, 6), (11, 112, 5, 7, 5), (-13, 92, 5, 8, 5), (13, 94, 6, 5, 7), (-12, 74, 5, 6, 7), (12, 74, 5, 9, 6), (-13, 56, 6, 9, 5), (13, 54, 5, 6, 7), (-11, 38, 5, 5, 6), (11, 36, 5, 7, 5), (-9, -50, 4, 5, 6), (8, -54, 4, 7, 5), (-6, -72, 3.5, 4, 5), (6, -76, 3.5, 5, 5))):
-        organs.house(t, 'base', (x, top(abs(x) + w, z) - 1, z), (w, h, d), cols[i % 6], ('copper', 'dark teal', 'hull red')[i % 3], about(Y, i * 7 % 13 - 6))
+        hi, lo = top(max(0, abs(x) - w), z), top(abs(x) + w, z)  # level with the street, on legs where the back falls away; the door looks at the street
+        organs.house(t, 'base', (x, hi - 0.15, z), (w, h, d), cols[i % 6], None, about(Y, i * 7 % 13 - 6), front=-90 if x > 0 else 90, foot=hi - lo + 2)
     for sx in (1, -1):
         pts = [V(g(z, 1) * 0.56 * sx, top(g(z, 1) * 0.56, z), z) for z in np.linspace(-90, 132, 16)]
         t.rail(pts, 1.2, 'base', 'brass', 3, 0.07)

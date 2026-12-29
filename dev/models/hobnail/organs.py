@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+import homes
 from castings import LineString, Point, Polygon, V, X, Y, Z, about, cast, curve, groove, limb, line, pockets, prism, rect, rounded, sink, span, tube, turn, union, unit, unary_union, biggest, distance, spoints, _along, affinity
 
 
@@ -217,23 +218,11 @@ def trunk(t, bone, path, radii, n, colour, lip='dark iron', name='trunks', mat='
     return at
 
 
-def house(t, bone, c, half, colour, roof='copper', rot=None, rows=1, name='houses', pitch=0.28, lit=True, glow='windows'):
-    """A block of quarters with lit windows and a pitched roof: what tells you how big the rest is. c is the middle of its floor."""
-    w, h, d = half
-    c, R = np.asarray(c, float), np.eye(3) if rot is None else rot
-    t.tray(name, 'hull', colour, bone).cube(c + R @ V(0, h, 0), (w, h, d), R)
-    if roof:
-        n = (R @ np.eye(3), c + R @ V(0, 2 * h, 0))
-        o = min(w, d) * 0.1
-        if w <= d:
-            p = Polygon([(-w - o, 0), (w + o, 0), (0, w * 2 * pitch + 0.2)])
-            t.put(prism(p, -d - o, d + o), n, roof, bone, name + ' roofs', 'metal')
-        else:
-            p = Polygon([(-d - o, 0), (d + o, 0), (0, d * 2 * pitch + 0.2)])
-            t.put(prism(p, -w - o, w + o), (R @ about(Y, 90), n[1]), roof, bone, name + ' roofs', 'metal')
-    if lit:
-        for a, x, z in ((0, w, d), (180, w, d), (90, d, w), (-90, d, w)):
-            t.windows(c + R @ about(Y, a) @ V(0, h, z + 0.03), 2 * x * 0.94, 2 * h * 0.9, R @ about(Y, a), bone, cell=glow)
+def house(t, bone, c, half, colour, roof='copper', rot=None, seed=None, **more):
+    """Homes of one or two storeys on a footprint (homes.py): what tells you how big the rest is. c is the middle of the floor. The
+    height in `half` is not used: a house is as high as its storeys."""
+    t.homes = getattr(t, 'homes', 0) + 1
+    homes.block(t, bone, c, half, colour, roof, rot, t.homes if seed is None else seed, **more)
     return t
 
 

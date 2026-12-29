@@ -326,14 +326,21 @@ class Machine(Thing):
             s.sweep([[*(q - side * wide / 2), 0.02, 0.02], [*(q + side * wide / 2), 0.02, 0.02]], [[1, 1], [-1, 1], [-1, -1], [1, -1]], up, curve=False, caps=False, both=both)
         return self
 
-    def windows(self, c, wide, high, rot=None, bone='base', both=False, cell='windows'):
-        """A sheet of small lit windows, one picture for every 8 by 4 m, so that they stay the size of a dwarf."""
-        R = np.eye(3) if rot is None else rot
+    def windows(self, c, wide, high, rot=None, bone='base', both=False):
+        """A sheet of windows on a big wall: three to every 8 m, a storey is 4 m, each window as high as a dwarf. On something small
+        (a cabin) single ones, side by side."""
+        R, c = np.eye(3) if rot is None else rot, np.asarray(c, float)
+        if wide < 6 or high < 3:
+            k = max(1, round(wide / 2.1))
+            for i in range(k):
+                x = ((i + 0.5) / k - 0.5) * wide
+                self.sticker('windows', 'home' if (i * 7 + round(abs(c[2]) * 3)) % 3 else 'home dark', bone, 'lit').paper(c + R @ V(x, 0, 0), min(1.4, wide / k * 0.8), min(1.6, high * 0.92), R, both)
+            return self
         n, m = max(1, round(wide / 8)), max(1, round(high / 4))
-        s = self.sticker('windows', cell, bone, 'lit')
         for i in range(n):
             for j in range(m):
-                s.paper(np.asarray(c, float) + R @ V((i + 0.5) / n * wide - wide / 2, (j + 0.5) / m * high - high / 2, 0), wide / n, high / m, R, both)
+                s = self.sticker('windows', ('windows', 'windows b', 'windows c')[(i * 5 + j * 7 + round(abs(c[2]) + abs(c[0]))) % 3], bone, 'lit')
+                s.paper(c + R @ V((i + 0.5) / n * wide - wide / 2, (j + 0.5) / m * high - high / 2, 0), wide / n, high / m, R, both)
         return self
 
     def truss(self, a, b, wide, high, r, bays=8, bone='base', colour='iron', side=(1, 0, 0), both=False, wide2=None, high2=None):
