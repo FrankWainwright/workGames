@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
 // truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
-//   node dev/tests/t-hobnail.cjs              everything, on eight pages at once
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, small
+//   node dev/tests/t-hobnail.cjs              everything, on ten pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, train, sky, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -499,12 +499,145 @@ const PARTS = {
     assert.strictEqual(await page.evaluate(() => window.__hobnail.G.prefs.suit), 'plated', 'the suit is still on');
   },
 
+  // the Hoop: from a halt on foot, then the truck onto a tray, into a train and out again somewhere else; the freighter; the logbook
+  async train(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await page.keyboard.press('KeyM');
+    await sleep(350);
+    assert((await page.locator('.hb-machines').textContent()).includes('The Hoop'), 'the map names the railway');
+    await shot('map');
+    await row(page, 'Rimside Halt', 'Go there');
+    await go(page, 1);
+    assert.strictEqual((await state(page)).on, 'halt', 'he stands on the platform');
+    await page.evaluate(() => { const X = window.__hobnail; const T = X.life.trains; const n = Math.min(...T.board('rimside').map((b) => b.in)); for (let t = 0; t < n + 6; t += 1 / 15) X.life.step(1 / 15); });
+    await go(page, 0.5);
+    assert((await colours(page)) > 18, 'there is a picture of the halt');
+    await shot('halt');
+    // the truck: beside a tray, T, a place, and there it is
+    await page.evaluate(() => {
+      const X = window.__hobnail;
+      const h = X.life.trains.halts.get('rimside');
+      const p = h.world([17, 0, 9]);
+      X.GO.home();
+      const a = X.truck.a;
+      Object.assign(a, { x: p[0], z: p[2], yaw: h.yaw + 0.2 });
+      a.y = X.H.Land.at(p[0], p[2]);
+      a.place();
+      X.haul.behind();
+      X.drop(p[0] + 3, p[2]);
+    });
+    await go(page, 0.3);
+    await page.keyboard.press('KeyE');
+    await go(page, 0.3);
+    assert.strictEqual((await state(page)).mode, 'drive');
+    await page.keyboard.press('KeyT');
+    await sleep(350);
+    assert.strictEqual((await state(page)).screen, 'ticket');
+    await shot('ticket');
+    const to = await page.evaluate(() => { const X = window.__hobnail; const o = X.rails.offer(); return o.line.stops[(o.line.stops.findIndex((s) => s.id === 'rimside') + 1) % o.line.stops.length].name; });
+    await row(page, to, 'Go').catch(() => page.locator('.hb-stops button').first().click());
+    await go(page, 1);
+    assert(await page.evaluate(() => !!window.__hobnail.rails.trip), 'the tray has the truck');
+    let rode = false;
+    for (let i = 0; i < 60; i++) {
+      const s = await page.evaluate(() => { const X = window.__hobnail; for (let k = 0; k < 150; k++) X.frame(1 / 20, performance.now(), false); return X.rails.trip ? X.rails.trip.state : 'done'; });
+      if (s === 'ride' && !rode) { rode = true; await go(page, 1); assert((await colours(page)) > 14, 'there is a picture of the ride'); await shot('ride'); }
+      if (s === 'done') break;
+    }
+    assert(rode, 'the truck was in a train');
+    const s = await page.evaluate(() => { const X = window.__hobnail; const a = X.truck.a; const h = X.life.trains; const near = [...h.halts].map(([id, q]) => [id, Math.hypot(q.x - a.x, q.z - a.z)]).sort((u, v) => u[1] - v[1])[0]; return { trip: !!h.trip, near }; });
+    assert(!s.trip && s.near[0] !== 'rimside' && s.near[1] < 60, `it came down at ${s.near[0]}, ${s.near[1].toFixed(0)} m off`);
+    // the freighter: her pad from the map, and aboard
+    await page.keyboard.press('KeyM');
+    await row(page, 'Mile End', 'Go there');
+    await go(page, 1);
+    const pad = await state(page);
+    assert(pad.mode === 'walk' && pad.high < 1, 'he stands beside the place where the lift comes down');
+    assert(/lift|Long Mile/i.test(await page.locator('.hb-hud').textContent()), 'the readout says when she comes');
+    await page.keyboard.press('KeyM');
+    await row(page, 'The Long Mile', 'Get on');
+    await go(page, 2);
+    assert.strictEqual((await state(page)).on, 'mile');
+    await shot('mile');
+    // the logbook: what he stood in front of is in it, and there is a clue for the rest
+    await page.keyboard.press('KeyL');
+    await sleep(950);
+    assert.strictEqual((await state(page)).screen, 'book');
+    const book = await page.locator('.hb-book').textContent();
+    assert(book.includes('The Long Mile') && book.includes('Not found yet') && book.includes('Ribs on the south coast'));
+    await shot('logbook');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hobnail.GO.find('elder'));
+    await go(page, 2);
+    assert(await page.evaluate(() => window.__hobnail.log.has('elder')), 'Number One is in the logbook');
+    await shot('elder');
+  },
+
+  // the weather: a front from afar and from within over four kinds of land, the northern lights, and people who speak
+  async sky(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    const to = (t, x, z, yaw = 1, pitch = 0.05) => page.evaluate(([t, x, z, yaw, pitch]) => { const X = window.__hobnail; X.life.t = t; X.life.step(0.01); X.drop(x, z); X.set({ yaw, pitch }); X.look.warm = 0; }, [t, x, z, yaw, pitch]);
+    const now = () => page.evaluate(() => { const { NOW, G } = window.__hobnail; return { ...NOW, sight: G.sight }; });
+    // a clear place, and then the same clock with a storm over him, wherever one is
+    const spots = await page.evaluate(() => {
+      const { H } = window.__hobnail;
+      const out = {};
+      for (let t = 0; t < 1600; t += 20) for (const f of H.fronts(t)) for (const [a, b] of [[0, 0], [600, 0], [-600, 0], [0, 600], [0, -600]]) {
+        const x = f.x + a;
+        const z = f.z + b;
+        if (Math.max(Math.abs(x), Math.abs(z)) > 7000 || H.Land.plain(x, z) < 3 || H.Land.plain(x, z) > 330) continue;
+        const q = H.weatherAt(t, x, z);
+        if (q[q.kind] > 0.85 && !out[q.kind]) out[q.kind] = [t, x, z];
+      }
+      return out;
+    });
+    assert(Object.keys(spots).length >= 4, `storms of ${Object.keys(spots)}`);
+    await to(0, 1200, -4700, 3, 0.3);
+    await go(page, 2);
+    const clear = await now();
+    assert(clear.k < 0.05, 'no storm at Stillwater at the start');
+    for (const kind of Object.keys(spots)) {
+      await to(...spots[kind]);
+      await go(page, 3);
+      const q = await now();
+      assert(q[kind] > 0.6, `${kind}: ${q[kind].toFixed(2)}`);
+      assert(q.sight < clear.sight * 0.7, `${kind}: he still sees ${q.sight.toFixed(0)} m`);
+      assert((await colours(page)) > 8, `${kind}: there is a picture`);
+      await shot(`sky-${kind}`);
+    }
+    // northern lights
+    await to(0, 1200, -4700, 3, 0.35);
+    await page.evaluate(() => window.__hobnail.set({ dusk: 1 }));
+    await go(page, 2);
+    assert(await page.evaluate(() => window.__hobnail.look.u.uNight.value > 0.3), 'the lights are on in the north');
+    await shot('sky-lights');
+    // the setting turns storms off
+    await page.evaluate(() => { window.__hobnail.G.prefs.weather = 'off'; });
+    const any = Object.values(spots)[0];
+    await to(...any);
+    await go(page, 1);
+    assert((await now()).k < 0.05, 'no storms when they are off');
+    await page.evaluate(() => { window.__hobnail.G.prefs.weather = 'on'; });
+    // somebody speaks to him, and the words stand over their head and within the picture
+    await page.evaluate(() => { const X = window.__hobnail; X.set({ dusk: 0 }); X.life.t = 0; X.GO.town('bellows'); });
+    await go(page, 0.3);
+    await page.evaluate(() => { const X = window.__hobnail; const p = X.dw.p; const w = X.folk.all.filter((q) => q.town === 'bellows' && q.id !== 'longjohn').sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2]))[0]; const q = w.way.at(w.u + 3); X.drop(q.x + 1, q.z); });
+    await go(page, 4);
+    const said = page.locator('.hb-say');
+    assert(await said.isVisible(), 'somebody says something');
+    const box = await said.boundingBox();
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= (await page.viewportSize()).width);
+    await shot('talk');
+  },
+
   // a small window: every button of every panel can be reached, and nothing sticks out at the side
   async small(page, shot) {
     await open(page);
     for (const [w, h] of [[390, 760], [800, 460], [1920, 1000]]) {
       await page.setViewportSize({ width: w, height: h });
-      for (const screen of ['title', 'machines', 'work', 'yard']) {
+      for (const screen of ['title', 'machines', 'work', 'book', 'yard']) {
         await page.evaluate((s) => { const X = window.__hobnail; if (s === 'yard') X.yard(); else X[s]('title'); X.frame(1 / 30, performance.now(), false); }, screen);
         await go(page, 0.1);
         const bad = await page.evaluate(() => {

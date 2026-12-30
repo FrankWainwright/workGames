@@ -696,7 +696,8 @@ A game about dwarves in space suits, after two drawings the owner sent: DW7 (fro
 - [x] Hobnail: something to do. The camper pulls the Dray, a cargo wagon with a crane (Q loads, R unloads, G unhooks it). Seven towns each build one part for the Sleeper when they are brought boards and iron; the part goes to the landing at his left boot, his crew fits it, and with all seven in he opens his eyes and stands up straighter. The page Jobs (J) lists them, the top of the screen says what to do next, and a mark and an orange line on the map show the way.
 - [ ] Hobnail: jobs that feel different from each other. All seven are the same trip with other goods and another town; a scripted driver needs 14 to 31 minutes for one and about two and a half hours for all. Ideas: a load that must not be shaken, a road that is closed, a part so long that it needs the ropeway, somebody who has to be fetched.
 - [ ] Hobnail: something after the Sleeper is awake. He lights up and moves his head and arm, and then the game goes on as before.
-- [ ] Hobnail: people in the towns only walk about. Nobody talks, trades or goes indoors, and nobody notices that a part has come.
+- [x] Hobnail: people in the towns say something to whoever stands next to them: about the storm that is coming, the giant that goes past, the part their town builds, a place worth finding (`talk.js`).
+- [ ] Hobnail: people still do not trade or go indoors, and there is nobody one can ask.
 - [ ] Hobnail: flying a Skimmer and driving a Tick or a Hauler. They have their joints and their ways; the controls are missing.
 - [x] Hobnail: the Sleeper shows how far he is: each of the seven parts closes a piece of him. (His percentage still comes from the iron and logs of the supply chain and changes nothing you can see.)
 - [ ] Hobnail: indoors. The market hall, the depot and the smelter are open and can be walked into; homes have no inside.
@@ -704,7 +705,12 @@ A game about dwarves in space suits, after two drawings the owner sent: DW7 (fro
 - [ ] Hobnail: real caves. The Pit is a hole 300 m deep with an open top; there are no tunnels under the planet.
 - [ ] Hobnail: the inside of the truck, as a home.
 - [ ] Hobnail: a few ladders end where he cannot get off (Cloudwader's shins, Millstone's wheel, some on the Lamplighter). A jump or the line gun gets him off.
-- [ ] Hobnail: weather that comes and goes.
+- [x] Hobnail: weather that comes and goes. Two fronts of 4 km cross the map; they are a blizzard over the snow, a sandstorm over the Shelves, rain over the forest and the moor, falling ash under the volcano and spores round the Pit. One sees them come from kilometres away. Off under Storms in the settings.
+- [x] Hobnail: effects that show how big it is: shadows of clouds that wander over the land, shafts of light, banks of mist, northern lights at dusk, the volcano's smoke, geysers, drifting snow, sand and ash, puddles, water that pours off a giant's foot, foam round its legs, and its footprints.
+- [x] Hobnail: the Hoop, a magnet railway of 29 km with trains at 450 km/h between seven halts, for him and for the truck with its wagon.
+- [x] Hobnail: the Long Mile, a freighter of 1,600 m that bends through the sky and never lands. She stops twice on her round of 23 minutes and lets a lift down.
+- [x] Hobnail: six places to find (a cable car to 1,500 m, a giant that sat down in the snow, a wreck, a listening dish, a drill that came out in the wrong place) and a logbook of 36 pages (L).
+- [ ] Hobnail: the storms change nothing but the view and the sound. A load that has to be tied down, or a road that a sandstorm closes, would make them matter.
 - [ ] Hock and Hoof freezes the page for about 6 seconds while it opens on a PC without a graphics chip, and for 1 to 2.5 seconds more after it is left. When a game is opened right after it, `t-skins.cjs` (5 seconds of patience) sometimes fails (3 of about 10 runs). Load it in smaller steps and stop when the player leaves, rather than giving the test more time.
 - [ ] Launch Lab sometimes fails to start on a slow PC ("Cannot destructure property 'clamp'"): `game.js` loads `pixels.js`, `atlas.js` and `art.js` at once, and nothing makes the browser run them in that order. Either load them one after the other there, or give the tag in `kit.script` `async = false`, which settles it for every game.
 - [ ] Keep it away from Deep Rock Galactic, which is also about space dwarves mining in caves. The kit leaves out what that game is known for (four classes, swarms of bugs, a drill pod, a robot mule). The idea of the game has to do the same.

@@ -362,7 +362,7 @@
       this.blur = this.screen(BLUR, { uFrom: u(null), uStep: u(new THREE.Vector2()), uCut: u(0) });
       this.smooth = this.screen(SOFT, { uFrom: u(null), uSize: u(new THREE.Vector2()) });
       this.air = { ...AIRS.paper }; this.setAir({ paper: 1 });
-      this.turn = 0; this.stats = {};
+      this.turn = 0; this.stats = {}; this.long = [];
     }
 
     depth(size) {
@@ -375,7 +375,7 @@
 
     // ---------------------------------------------------------------- things
     /** rig.m has the bones; a dwarf's too. at: a THREE.Object3D that carries it (its matrixWorld is used). */
-    made(geometry, rig, { skin = false, fine = 340, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55 } = {}) {
+    made(geometry, rig, { skin = false, fine = 340, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55, balls = 0 } = {}) {
       const n = skin ? 20 : [8, 16, 32, 64, 96, 128].find((k) => k * 16 >= rig.m.length), u = (value) => ({ value }), group = new THREE.Group(), bones = new Float32Array(n * 16);
       for (let i = 0; i < n; i++) bones[i * 16] = bones[i * 16 + 5] = bones[i * 16 + 10] = bones[i * 16 + 15] = 1;
       const belts = rig.model.belts || [];
@@ -403,6 +403,7 @@
       }
       if (rig.model.smokes && rig.model.smokes.length) group.add(this.smoke(rig.model.smokes.map((q) => [q[0], q[1], q[2], q[4] || 0.32, rig.index[q[3]]]), uniforms, n, geometry.solid.boundingSphere));
       group.userData = { uniforms, rig, wear: () => { bones.set(rig.m); belts.forEach((b, i) => { uniforms.uTurn.value[i].y = rig.get(b.bone) || 0; }); }, tall };
+      if (balls) { group.userData.balls = Array.from({ length: balls }, () => new THREE.Sphere()); this.long.push(group); }
       group.userData.wear();
       return group;
     }
@@ -509,13 +510,20 @@
         S.left = -half; S.right = half; S.top = half; S.bottom = -half; S.near = 0; S.far = deep * 2; S.position.copy(at); S.up.copy(up); S.lookAt(at.clone().sub(L)); S.updateMatrixWorld(true); S.updateProjectionMatrix();
         this.u.uCast.value[i].multiplyMatrices(S.projectionMatrix, S.matrixWorldInverse); this.u.uCastSize.value.setComponent(i, half);
         for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || o.userData.fine < 60 || (i > 0 && o.userData.fine < 200) || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
-        t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, S);
+        t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); this.sift(S); r.render(this.scene, S);
         for (const o of list) { o.visible = o.userData.was; if (o.userData.main) o.material = o.userData.main; }
       }
       t.scissorTest = false;
     }
 
     /** eye, aim: where from and what at. fov in degrees. fast: 0 to 1, streaks at the rim. */
+    /** Something very long says where it is with several balls (`balls` of made() is how many; group.userData.balls has them, in the
+     *  world), because the one ball round all of it would be in every picture. Hides what no ball puts in front of this camera and returns it. */
+    sift(cam) {
+      cam.updateMatrixWorld(); const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), out = [];
+      for (const g of this.long) { if (!g.visible || g.userData.balls.some((q) => f.intersectsSphere(q))) continue; for (const o of g.children) if (o.visible) { o.visible = false; out.push(o); } }
+      return out;
+    }
     frame({ eye, aim, up, fov = 60, time = 0, fast = 0, dark = 0, paper = 0, shadows = true, casts = 4, reach = 1, line = 1 }) {
       const r = this.gl, u = this.u, C = this.cam; this.warm = (this.warm || 0) + 1; r.info.reset(); this.reach = reach;
       C.position.copy(eye); C.up.copy(up || V3(0, 1, 0)); C.lookAt(aim); C.fov = fov; C.aspect = this.w / this.h; C.near = NEAR; C.far = FAR; C.updateProjectionMatrix(); C.updateMatrixWorld(true);
@@ -527,10 +535,10 @@
       const way = C.getWorldDirection(V3());
       u.uShadeOn.value = shadows ? 1 : 0; if (shadows) this.cast(eye, way, casts);
       // the far half first, then the near half over it
-      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, d = o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = o.userData.away = d > Math.min(Math.max(o.userData.tall * 22, 30), o.userData.fine || 340) * [1, 0.7, 0.45, 0.25][this.ease]; o.userData.gone = d > o.userData.tall * 900; } });
+      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, B = o.parent.userData.balls, d = B ? Math.min(...B.map((q) => q.center.distanceTo(eye) - q.radius)) : o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = o.userData.away = d > Math.min(Math.max(o.userData.tall * 22, 30), o.userData.fine || 340) * [1, 0.7, 0.45, 0.25][this.ease]; if (B && d > 60) o.userData.away = true; o.userData.gone = d > o.userData.tall * 900; } });
       this.sky.uniforms.uBack.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse);
       this.fill(this.sky, this.main);
-      for (const [a, b] of [[SPLIT, FAR], [NEAR, SPLIT * 1.02]]) { C.near = a; C.far = b; C.updateProjectionMatrix(); r.setRenderTarget(this.main); r.clearDepth(); r.render(this.scene, C); }
+      for (const [a, b] of [[SPLIT, FAR], [NEAR, SPLIT * 1.02]]) { C.near = a; C.far = b; C.updateProjectionMatrix(); r.setRenderTarget(this.main); r.clearDepth(); const out = this.sift(C); r.render(this.scene, C); for (const o of out) o.visible = true; }
       this.stats = { calls: r.info.render.calls, tris: r.info.render.triangles };
       const go = (from, to, x, y, cut) => { const q = this.blur.uniforms; q.uFrom.value = from; q.uStep.value.set(x, y); q.uCut.value = cut; this.fill(this.blur, to); };
       go(this.main.texture[0], this.g1, 2.5 / this.w, 0, 1.02); go(this.g1.texture, this.g2, 0, 5 / this.h, 0); go(this.g2.texture, this.g1, 12 / this.w, 0, 0); go(this.g1.texture, this.g2, 0, 12 / this.h, 0);

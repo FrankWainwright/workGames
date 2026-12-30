@@ -853,6 +853,7 @@ const PARTS = {
     let v = 0;
     go(UP.wait + UP.ride + 3, STILL, () => { const w = (dwarf.p[1] - last) * 60; shook = max(shook, abs(w - v)); v = w; last = dwarf.p[1]; });
     assert(dwarf.on && dwarf.on.who === car && dwarf.p[1] > UP.top - 5, `the car took him ${dwarf.p[1].toFixed(0)} m up`);
+    for (const f of F) if (f.stand !== 'pontoon') assert(hypot(...f.stand) < f.near, `${f.name}: whoever stands where the map puts him has not found it`);
     // the logbook: only on foot or in the truck, each thing once, and all of it can be found
     const log = H.makeLog(life, null);
     const note = (p, how) => { log.step(1, p, how); return log.events.map((e) => e.id); };
@@ -927,6 +928,24 @@ const PARTS = {
     assert(room > 5, `she comes within ${room.toFixed(0)} m of ${under}`);
     assert(bend < 0.95, `her hinges go to ${(bend * 100).toFixed(0)}% of what they can`);
     assert(jump < 50, `she jumps ${jump.toFixed(0)} m in two seconds`);
+    // the balls that tell the drawing where she is hold all of her: under way, in her sharpest bend and with the lift down
+    const { r: rows } = await H.unpack(ship.model);
+    for (const t of [0, 210, 240, 400, 700, 1000, 1300]) {
+      ship.t = t;
+      H.mileGo(ship, 2);
+      const B = H.hulls(ship);
+      const m = R.m;
+      const w = ship.m;
+      let out = -1e9;
+      for (let i = 0; i < rows.pos.length / 3; i += 5) {
+        const o = rows.more[i * 4 + 2] * 16;
+        const [x, y, z] = rows.pos.subarray(i * 3, i * 3 + 3);
+        const p = [0, 1, 2].map((k) => m[o + k] * x + m[o + 4 + k] * y + m[o + 8 + k] * z + m[o + 12 + k]);
+        const q = [0, 1, 2].map((k) => w[k] * p[0] + w[4 + k] * p[1] + w[8 + k] * p[2] + w[12 + k]);
+        out = max(out, Math.min(...B.map((b) => hypot(q[0] - b[0], q[1] - b[1], q[2] - b[2]) - b[3])));
+      }
+      assert(out < 0, `at ${t} s a piece of her sticks ${out.toFixed(0)} m out of her balls and would not be drawn`);
+    }
     ship.life = life;
     life.t = t0;
     // the clock: the sign says when she comes

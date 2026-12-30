@@ -29,6 +29,10 @@
   /** Seconds until she stands over a stop; 0 while she does. */
   H.mileIn = (t, id) => { let q = H.mileAt(t); if (q.at && q.at.id === id) return 0; let s = q.in; for (let i = 0; i < 9; i++) { if (q.next.id === id) return s; q = H.mileAt(t + s + WAIT + 1); s += WAIT + 1 + q.in; } return s; };
 
+  /** Where she is, for the drawing: a ball round each hull (bone, z, y, how wide), and one that hangs with the lift. */
+  H.HULLS = [['base', 0, -4, 205], ['fore 1 lift', 320, -4, 205], ['aft 1 lift', -320, -8, 205], ['fore 2 lift', 720, 10, 262], ['aft 2 lift', -690, 20, 262], ['shore lift']];
+  H.hulls = (a) => H.HULLS.map(([bone, z, y, r]) => { if (z !== undefined) return [...a.world([0, y, z], a.rig.index[bone]), r]; const drop = -(a.rig.get(bone) || 0); return [...a.world([0, -drop / 2 + 11, 0], a.rig.index.base), drop / 2 + 26]; });
+
   const swing = (t, T, a, b, rest) => { const q = ((t % T) + T) % T, h = T / 2, k = q < h ? soft((q - rest) / (h - rest)) : 1 - soft((q - h - rest) / (h - rest)); return a + (b - a) * k; };
   /** Bends the five hulls along the way, leans the drums, and moves cranes and lift. In place of `go` of an actor in life.js. */
   H.mileGo = (a, dt) => {
