@@ -34,6 +34,12 @@
       { id: 'ear', name: 'The Ear', is: ['ear'], x: 4600, z: 150, yaw: 20, stand: [40, 178], near: 150, bare: 135, clue: 'A bowl on the high rock of the Shelves', text: 'It listens to one spot in the sky. Once a night the crew writes down what it heard. In ninety years that has always been: nothing.' },
       { id: 'bit', name: 'Wrong Turn', is: ['bit'], x: 5000, z: -3860, yaw: 180, stand: [-24, 135], near: 150, bare: 130, clue: 'The north side of the volcano, where there should be no hole', text: 'They set out from the Cut to dig a road under the sea, and came out here. The crew calls it a stop. Every so often the head turns a little, to show that it could.' },
     ],
+    /** The way of the Long Mile (mile.js): knots, how high her street is at 28 places along it, and where she lets her lift down. */
+    mile: {
+      knots: [[20, -1560], [780, -1250], [1110, -500], [900, 300], [440, 1050], [250, 1800], [420, 2600], [800, 3400], [1010, 4200], [730, 5040], [-110, 5400], [-950, 5040], [-1300, 4200], [-1300, 3000], [-1300, 1600], [-1220, 300], [-1150, -500], [-780, -1250]],
+      high: [390, 357, 345, 375, 401, 401, 401, 401, 411, 411, 411, 411, 411, 411, 411, 411, 442, 457, 457, 480, 497, 497, 497, 497, 497, 489, 456, 423],
+      stops: [{ id: 'moor', name: 'Mile End', x: 1104, z: -323 }, { id: 'heath', name: 'Mile Down', x: 784, z: 4972 }],
+    },
     /** Ways that something big has trodden or cut. knots: a closed loop. wide: metres to either side that are made even, soft: over
      *  how many more the old ground comes back, keep: how much of the bumps stays, low and high: how deep and how high the way may
      *  lie, cut: it is sunk into the rock and has walls. */

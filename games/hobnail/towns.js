@@ -129,6 +129,7 @@
       { const t = p.town, G = 25, n = ceil(t.r / G); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const x = t.x + (i + (rnd() - 0.5) * 0.6) * G, z = t.z + (j + (rnd() - 0.5) * 0.6) * G, a = rnd() * 6.28, work = p.boxes.some((q) => /depot|works|logs/.test(q.is) && hypot(q.x - x, q.z - z) < 75), g = work ? [3, 4, 6][floor(rnd() * 3)] : [0, 1, 2, 5, 0, 1, 3][floor(rnd() * 7)], go = rnd() < 0.72; if (!go || hypot(x - t.x, z - t.z) > t.r - 12 || p.boxes.some((q) => inBox(q, x, z, 7))) continue; for (const [is, u, v, b] of GROUPS[g]) put(is, x + u * cos(a) + v * sin(a), z - u * sin(a) + v * cos(a), a + b * RAD); } }
     }
     if (life) for (const a of life.all) if (a.boat && a.model.boat.dry) for (const s of a.stops) { const q = a.path.at(s.u); if (!all.some((o) => o.is === 'pad' && hypot(o.x - q.x, o.z - q.z) < 9)) all.push({ is: 'pad', x: q.x, z: q.z, y: L.plain(q.x, q.z), yaw: q.yaw, dye: 0, seed: all.length + 1, C: [] }); }
+    for (const s of H.mile().stops) all.push({ is: 'pad', x: s.x, z: s.z, y: s.y, yaw: s.yaw, dye: 0, seed: all.length + 1, C: [] }); // where the lift of the Long Mile comes down
     return { all, solid(x, z, y, r) { const Q = cells.get(key(x, z)); if (!Q) return null; for (const [a, b, q, top] of Q) { const dx = x - a, dz = z - b, d = hypot(dx, dz); if (d < q + r && y < top - 0.05 && y > top - 8) return [dx / (d || 1), dz / (d || 1), q + r - d]; } return null; } };
   }
 

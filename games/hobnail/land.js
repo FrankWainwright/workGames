@@ -103,7 +103,7 @@
     return PL.wood.stages.some((s) => hypot(s.near[0] - x, s.near[1] - z) < 40 + r);
   }
   /** Is this where one of the places to find stands? */
-  const found = (x, z) => PL.finds.some((f) => { const [a, b] = f.bare.length ? f.bare : [f.bare, f.bare]; return (hypot((x - f.x) / a, (z - f.z) / b)) < 1; });
+  const found = (x, z) => PL.mile.stops.some((s) => hypot(s.x - x, s.z - z) < 26) || PL.finds.some((f) => { const [a, b] = f.bare.length ? f.bare : [f.bare, f.bare]; return (hypot((x - f.x) / a, (z - f.z) / b)) < 1; });
   function scatter(kind) {
     let s = 0; for (const c of kind === 'stumps' ? 'trees' : kind) s = (s * 31 + c.charCodeAt(0)) >>> 0;
     const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return (s >>> 8) / 16777216; }, out = [];

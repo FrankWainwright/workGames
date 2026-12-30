@@ -76,7 +76,7 @@
     ride(dt) { H.TRAIN.ride(this, dt); if (!this.do) return; const S = this.set, k = S.door + S.flap * 7 + S.load * 49; if (k === this.did) return; this.did = k; this.do(this, this.t, dt); this.rig.pose(); }
     go(dt, events) {
       if (this.set) { this.ride(0); return; }
-      const M = H.WORK && H.WORK.MOVE[this.id]; if (M) M(this, dt); else if (this.gait) this.walk(dt, events); else if (this.boat) this.sail(dt); else if (this.rope) this.hang(dt); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie && !dt) this.sit(1); this.place(); }
+      const M = this.id === 'mile' ? H.mileGo : H.WORK && H.WORK.MOVE[this.id]; if (M) M(this, dt); else if (this.gait) this.walk(dt, events); else if (this.boat) this.sail(dt); else if (this.rope) this.hang(dt); else if (this.high) this.fly(dt); else if (this.wheel) this.wheels(dt); else if (this.path) this.crawl(dt); else { if (this.lie && !dt) this.sit(1); this.place(); }
     }
 
     /** How fast it goes now: slower into a bend, and to a halt where it has something to do. stops: [{ u, wait }] in order. */
@@ -259,6 +259,7 @@
       { is: 'halfmoon', path: trod('halfmoon1'), u: 0, speed: 1.5, gait: moon },
       { is: 'halfmoon', path: trod('halfmoon2'), u: 900, speed: 1.5, t: 7, gait: moon },
       ...[0, 1, 2, 3, 4].map((i) => ({ is: 'longshanks', path: trade, u: (trade.L * (i + 0.12)) / 5, speed: 24, high: 78 + ((i * 17) % 40) })),
+      { is: 'mile', path: H.mile().path, u: 0, speed: 22 },
       { is: 'plumbline', path: ring(2150, -2600, 300, 210, 1), u: 0, speed: 1.6, high: 128 },
       { is: 'plumbline', path: ring(-3700, 2400, 420, 360, -1), u: 0, speed: 1.8, high: 230, t: 9 },
       ...[0, 1, 2, 3].map((i) => ({ is: 'ropewalk', path: H.rope(), rope: true, u: (H.rope().L * (i + 0.55)) / 4, speed: 6, brake: 0.5, gap: 80, t: i * 8, has: [3, 3, 0, 0][i], stops: W.stages.map((q) => ({ u: q.u + 0.59, wait: 1, at: q.id, load: q.id === 'west' })).sort((a, b) => a.u - b.u) })),
