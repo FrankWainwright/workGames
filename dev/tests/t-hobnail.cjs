@@ -1,6 +1,6 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
 // truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
-//   node dev/tests/t-hobnail.cjs              everything, on eleven pages at once
+//   node dev/tests/t-hobnail.cjs              everything, three pages at a time
 //   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, train, sky, graphics, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
@@ -773,5 +773,10 @@ const PARTS = {
 };
 
 (async () => {
-  await Promise.all(Object.keys(PARTS).filter(wanted).map((name) => run('hobnail', async (page, { shot }) => { const t = Date.now(); await PARTS[name](page, shot); console.log(`[hobnail] ${name}: passed in ${((Date.now() - t) / 1000).toFixed(0)} s`); }, { args: GL, query: '?debug' })));
+  // three pages at a time: without a graphics chip more of them only wait for each other, and then run out of time. The long parts go first
+  const LONG = ['graphics', 'landing', 'cargo', 'train', 'yard'];
+  const queue = Object.keys(PARTS).filter(wanted).sort((a, b) => LONG.includes(b) - LONG.includes(a));
+  const one = (name) => run('hobnail', async (page, { shot }) => { const t = Date.now(); await PARTS[name](page, shot); console.log(`[hobnail] ${name}: passed in ${((Date.now() - t) / 1000).toFixed(0)} s`); }, { args: GL, query: '?debug' });
+  const next = async () => { while (queue.length) await one(queue.shift()); };
+  await Promise.all([next(), next(), next()]);
 })();
