@@ -4,6 +4,7 @@
 //
 // Joints are the machine's own (models/<id>.js, `move`), and so is what it carries: the sliders stop where the joints stop, and pistons follow by themselves.
 (() => {
+  const wrapped = (v) => ((((v + 0.5) % 1) + 1) % 1) - 0.5; // turns, from half a turn back to half a turn on
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), { sin, cos, max, min, hypot, PI } = Math, clamp = (v, a, b) => min(b, max(a, v));
   let last = 'burrow';
   H.makeYard = (G, leave) => {
@@ -31,7 +32,7 @@
     return {
       leave, panel, get id() { return id; }, get rig() { return rig; }, show, pose, get rows() { return rows; }, run() { auto.click(); },
       step(dt) {
-        t += dt; rows.forEach((r, i) => { const was = rig.get(r.b) || 0; let v; if (run && r.j.kind !== 'load') v = r.j.kind === 'spin' ? ((t * (0.05 + (i % 3) * 0.03) + 0.5) % 1) - 0.5 : r.lo + (r.hi - r.lo) * (0.5 - 0.5 * cos(t * (0.35 + (i % 5) * 0.09) + i * 1.3)); else v = was + (goal[r.b] - was) * (1 - Math.exp(-dt * 5)); if (Math.abs(v - was) > 1e-5 || !r.shown) { rig.set(r.b, v); r.out.textContent = say(r.j, v); if (document.activeElement !== r.input || run) r.input.value = v; r.shown = true; } }); rig.pose();
+        t += dt; rows.forEach((r, i) => { const was = rig.get(r.b) || 0; let v; if (run && r.j.kind !== 'load') v = r.j.kind === 'spin' ? (r.j.rate ? wrapped(t * clamp(r.j.rate, -0.4, 0.4)) : 0.2 * Math.sin(t * 0.12 + i)) : /* what has no speed of its own is a crane or a mast: it swings, slowly */ r.lo + (r.hi - r.lo) * (0.5 - 0.5 * cos(t * (0.35 + (i % 5) * 0.09) + i * 1.3)); else v = was + (goal[r.b] - was) * (1 - Math.exp(-dt * 5)); if (Math.abs(v - was) > 1e-5 || !r.shown) { rig.set(r.b, v); r.out.textContent = say(r.j, v); if (document.activeElement !== r.input || run) r.input.value = v; r.shown = true; } }); rig.pose();
         if (dwarf.b) dwarf.d.pose('stand', t, { dt, nod: -0.25 });
         // close up it looks at the dwarf, from afar at the machine
         const near = clamp((zoom - 1) / max(1, R / 6), 0, 1), feet = dwarf.b ? dwarf.b.position : mid, f = 32, D = (R / sin((f * PI) / 360)) * 0.86 / zoom, aim = mid.clone().add(V(0, body.position.y, 0)).lerp(V(feet.x, 0.9, feet.z), near ** 0.6), eye = aim.clone().add(V(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)).multiplyScalar(D)); eye.y = max(eye.y, 0.35);

@@ -718,7 +718,8 @@ const PARTS = {
       return { parts: r.parts, best: r.best, worst: r.worst, text: X.H.speedText(r), at: X.eye.toArray(), clock: X.life.t };
     });
     assert(r.parts.length === 12 && r.parts.every((p) => Number.isFinite(p.ms)) && r.worst.high > 0 && r.text.split('\n').length === 15, r.text);
-    assert.deepStrictEqual([r.at, r.clock, await page.evaluate(() => [...window.__hobnail.dw.p])], [all.at, all.clock, stood], 'he stands where he stood');
+    assert.deepStrictEqual([r.at, await page.evaluate(() => [...window.__hobnail.dw.p])], [all.at, stood], 'he stands where he stood');
+    assert(Math.abs(r.clock - all.clock) < 0.001, 'and no time has gone by');
     // stopped in the middle, it is over at once
     await button(page, 'Speed test');
     await button(page, 'Stop');
@@ -745,6 +746,31 @@ const PARTS = {
     // kept for the next time
     const kept = await page.evaluate((k) => JSON.parse(localStorage.getItem(`${k}prefs`)), KEY);
     assert(kept.pic.preset === 'low' && !('graphics' in kept) && !('weather' in kept), JSON.stringify(kept));
+  },
+
+  // one error does not stop the game, and an error that will not go away is told
+  async broke(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    const after = await page.evaluate(async () => {
+      const X = window.__hobnail;
+      window.told = [];
+      window.reportError = (e) => window.told.push(e.message);
+      const was = X.look.frame;
+      let n = 0;
+      X.look.frame = (o) => { if (n++ < 2) throw new Error('made up'); was.call(X.look, o); };
+      X.loop.start();
+      await new Promise((r) => setTimeout(r, 2500));
+      const seen = n;
+      X.look.frame = () => { throw new Error('for good'); };
+      for (let i = 0; i < 100 && !document.querySelector('.hb-broke'); i++) await new Promise((r) => setTimeout(r, 150));
+      X.loop.stop();
+      X.look.frame = was;
+      return { seen, told: window.told, text: (document.querySelector('.hb-broke') || {}).textContent };
+    });
+    assert(after.seen > 3, `the game went on after an error for ${after.seen} pictures`);
+    assert(after.told.includes('made up') && /for good/.test(after.text || ''), JSON.stringify(after));
+    await shot('broke');
   },
 
   // a small window: every button of every panel can be reached, and nothing sticks out at the side

@@ -17,17 +17,16 @@
   H.upline = (t) => { const q = ((t % UP.round) + UP.round) % UP.round, half = UP.wait + UP.ride, up = q < half, s = up ? q : q - half, m = gone(s - UP.wait); return { y: up ? UP.deck + m : UP.top - m, at: s < UP.wait ? (up ? 'deck' : 'top') : '', left: s < UP.wait ? UP.wait - s : half - s, to: up ? 'top' : 'deck', /** Seconds until it stands at 'deck' or 'top'. */ until: (where) => { const w = where === 'deck' ? 0 : half; return q >= w && q < w + UP.wait ? 0 : (w - q + UP.round) % UP.round; } }; };
   H.UPLINE = UP;
 
-  const wave = (t, T, a, b, o = 0) => a + (b - a) * (0.5 - 0.5 * Math.cos((t / T + o) * Math.PI * 2));
   /** There and back, with a rest at both ends. */
   const lift = (t, T, a, b, rest) => { const q = ((t % T) + T) % T, h = T / 2, k = q < h ? soft((q - rest) / (h - rest)) : 1 - soft((q - h - rest) / (h - rest)); return a + (b - a) * k; };
   H.FINDS = {
     DO: {
-      upfoot(a, t) { a.rig.set('lift', lift(t, 76, 0, 154.58, 12)); a.rig.set('crane', 40 + wave(t, 90, -40, 70)); },
+      upfoot(a, t) { a.rig.set('lift', lift(t, 76, 0, 154.58, 12)); H.hoist(a, 'crane', t, { from: [0, 10], to: [110, 15] }); },
       climber(a, t, dt) { const q = H.upline(a.life ? a.life.t : t), was = a.y; a.y = q.y; a.now = q; const d = dt ? a.y - was : 0; a.turned = ((a.turned || 0) + d / (2 * Math.PI * 1.55)) % 1; for (const k in a.model.move) if (k.startsWith('wheel')) a.rig.set(k, (a.turned + 1) % 1); a.place(); },
-      upstop(a, t) { a.rig.set('crane', wave(t, 80, -70, 60)); },
+      upstop(a, t) { H.hoist(a, 'crane', t, { from: [-10, 10], to: [75, 12] }); },
       hulk(a, t) { a.rig.set('trolley', lift(t, 120, -26, 26, 14)); },
       ear(a, t) { a.rig.set('slew', lift(t, 640, -80, 100, 40)); a.rig.set('tilt', lift(t, 410, -20, 30, 30)); },
-      bit(a, t) { const n = floor(t / 40), k = soft((t / 40 - n) * 5 - 3.6); a.rig.set('head', ((n + k) * 45) % 360); a.grinds = k > 0 && k < 1 ? 1 : 0; a.rig.set('crane', 30 + wave(t, 100, -50, 60)); }, // an eighth of a turn, and then nothing for a while
+      bit(a, t) { const n = floor(t / 40), k = soft((t / 40 - n) * 5 - 3.6); a.rig.set('head', ((n + k) * 45) % 360); a.grinds = k > 0 && k < 1 ? 1 : 0; H.hoist(a, 'crane', t, { from: [-20, 10], to: [90, 15] }); }, // an eighth of a turn, and then nothing for a while
     },
   };
   H.findFolk = () => H.PLACES.finds.flatMap((f, i) => f.is.map((is, k) => ({ is, find: k ? undefined : f, finds: f, at: [f.x, f.z], y: (f.y ?? H.Land.plain(f.x, f.z)) + (is === 'upstop' ? UP.top : 0), yaw: ((f.yaw || 0) * Math.PI) / 180, still: true, t: i * 11.3, name: f.is.length > 1 ? undefined : f.name })));

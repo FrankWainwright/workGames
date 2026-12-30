@@ -201,7 +201,7 @@ def fan(t, name, bone, c, r, colour, rate=9.0, blades=5, way=Y, core='dark iron'
     t.light('dim burners', DIM, j, False).hoop(c - a * long * 0.42, a, r * 0.93, r * 0.03, 20, 5)
     for i in range(3):
         d = about(a, i * 120 + 30) @ (Z if abs(a @ Z) < 0.8 else X)
-        t.metal('stators', core, j).cube(c - a * long * 0.24 + d * r * 0.5, (r * 0.48, long * 0.16, r * 0.05), np.column_stack([d, a, np.cross(d, a)]))
+        t.metal('stators', core, j).cube(c - a * long * 0.34 + d * r * 0.5, (r * 0.48, long * 0.12, r * 0.05), np.column_stack([d, a, np.cross(d, a)]))
     s = t.spin(name, c, a, rate, j)
     t.metal('fan hubs', 'iron', s).lathe([[0, -long * 0.3], [r * 0.24, -long * 0.3], [r * 0.24, long * 0.1], [r * 0.12, long * 0.34], [0, long * 0.36]], c, a, 12, hint=Z)
     for i in range(blades):

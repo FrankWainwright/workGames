@@ -14,6 +14,7 @@ import numpy as np
 import rigged  # noqa: F401  (puts ../dwarves on the path)
 import build
 import kit_build
+import loose
 from engine import F
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -65,8 +66,12 @@ def cut(m, far):
 def make(fn):
     rigged.solid.INK.update(WORN)
     t = fn()
+    gaps = t.fence()
+    print(f'   {len(t.fences)} railings, gaps in {gaps}, {len(t.ramps)} flights of stairs')
     build.bind = lambda skin, P: (np.zeros((len(P), 4), np.uint8), np.zeros((len(P), 4), np.uint8))
     by = {}
+    for row in loose.tie(t, [dict(build.finish(p), bone=t.bones.index(next(iter(p.skin(np.zeros((1, 3))))))) for p in t.parts]):
+        print('   tied' if row[1] else '   LOOSE', *row)
     for p in sorted(t.parts, key=lambda p: bool(getattr(p, 'fine', False)) or p.mat in ('decal',)):  # what may be left out from afar comes last
         if isinstance(p, build.Strips) and not p.P:
             raise ValueError(f'{t.id}: nothing in {p.name}')

@@ -190,7 +190,7 @@ def skimmer():
         w = t.hinge('tilt ' + n, e, X, -20, 80)
         t.hub(e, X, 0.27, 0.24, w, O, K, 6)
         fan(t, n, e + V(1.62 * sx, 0, 0), 1.22, w, L, 'signal', 7, 0.36, 4.5)
-    boom = curve([(-4.6, 1.75, 1), (-6.6, 3.0, 1), (-7.6, 3.2, 1), (-7.6, 2.75, 1), (-6.6, 2.4, 1), (-5.0, 0.9, 1)])
+    boom = curve([(-4.6, 1.75, 1), (-6.6, 3.0, 1), (-7.12, 3.12, 1), (-7.12, 2.62, 1), (-6.6, 2.4, 1), (-5.0, 0.9, 1)])  # ends where the ring of the tail fan begins
     t.put(cast(boom, 0.22, ((0, 0.4), (0.1, 1))), side(), A, name='booms', mat='paint')
     fan(t, 'tail', V(0, 3.05, -8.1), 0.85, 'base', L, 'signal', 6, 0.36, 5)
     for sx, n in ((1, 'left'), (-1, 'right')):

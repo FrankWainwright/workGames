@@ -294,6 +294,7 @@ def stairs(t, a, b, wide=1.1, bone='base', colour='brass', step=0.32, rails=(1, 
     R = np.column_stack([np.cross(Y, f), Y, f])
     run = math.hypot(d[0], d[2]) / n
     s = t.tray('stairs', 'metal', plate, bone, True)
+    t.ramps.append((a, b, wide, bone))  # he walks on a smooth slope along the steps, not on the steps
     for i in range(n + 1):
         s.cube(a + d * i / n - Y * 0.04, (wide / 2, 0.04, run * 0.62), R)
     for k in (1, -1):

@@ -193,6 +193,19 @@ def cloudwader():
     return t
 
 
+def bolts(t, bone, c, r, big, n=5):
+    for i in range(n):
+        o = about(X, i * 360 / n)
+        t.metal('wheel bolts', 'iron', bone).bar(V(*c) + o @ V(0, r, 0) - X * big, V(*c) + o @ V(0, r, 0) + X * big, big, 0, 6)
+
+
+def roller(t, name, at, r):
+    """A wheel that turns with the track that was made last."""
+    b = t.spin(name, at, X, 0)
+    t.belts[-1]['turn'].append([b, r])
+    return b
+
+
 def millstone():
     t = Forge('millstone', 'Millstone', 420, kind='giant', about='A town in a wheel. It has rolled up and down the same canyon for three hundred years, and the canyon is its rut')
     R0, C, R_, L, K, O = 210, V(0, 210, 0), 'hull red', 'cream', 'dark iron', 'mustard'
@@ -226,55 +239,81 @@ def millstone():
             t.metal('spoke pipes', K, wh).pipe([C + F @ V(s * 14, 34, -8), C + F @ V(s * 14, 84, 2), C + F @ V(s * 14, 134, -4), C + F @ V(s * 14, 178, -8)], 1.4, 7)
         # stairs and lamps along it
         for q in np.linspace(48, 168, 7):
-            t.light('spoke lamps', 'glow', wh, False).ball(C + F @ V(12.8, q, 6), 0.7, 8, 5).ball(C + F @ V(-12.8, q, 6), 0.7, 8, 5)
-    # ------------------------------------------------------------ houses that hang in the rim like seats in a fairground wheel, and so stay level
+            t.light('spoke lamps', 'glow', wh, False).ball(C + F @ V(10.6, q, 3), 0.7, 8, 5).ball(C + F @ V(-10.6, q, 3), 0.7, 8, 5)
+    # ------------------------------------------------------------ houses that hang in the rim like seats in a fairground wheel, and so stay level.
+    # Two in every gap, a third of the gap from either spoke: 150 m from the axle a spoke is 44 m away, and a house needs 23 all round
     cols = ['sand', 'coral', 'mint', 'cream', 'teal', 'mustard', 'cream']
     for i in range(14):
-        F = about(X, i * 360 / 14 + 13)
-        p = C + F @ V(0, R0 - 58, 0)
+        F = about(X, (i // 2 + (1 + i % 2) / 3) * 360 / 7)
+        p = C + F @ V(0, R0 - 60, 0)
         for s in (1, -1):
-            t.metal('yokes', K, wh).bar(C + F @ V(17 * s, R0 - 34, 8), p + X * 17 * s, 1.3, 0, 8).bar(C + F @ V(17 * s, R0 - 34, -8), p + X * 17 * s, 1.3, 0, 8)
+            t.metal('yokes', K, wh).bar(C + F @ V(17 * s, R0 - 33.5, 9), p + X * 17 * s, 1.3, 0, 8).bar(C + F @ V(17 * s, R0 - 33.5, -9), p + X * 17 * s, 1.3, 0, 8)
         g = t.hinge(f'house {i + 1}', p, X, -100000, 100000, wh)
         t.metal('axles', K, g).bar(p - X * 18, p + X * 18, 1.5, 0, 10)
-        w, d = 12 + i % 3 * 1.5, 8 + i % 2 * 2
-        t.metal('floors', K, g).cube(p + V(0, -17, 0), (w + 3, 0.7, d + 3.4))
+        w, d = 10.5 + i % 3 * 0.8, 8 + i % 2 * 1.6
+        t.metal('floors', K, g).cube(p + V(0, -17, 0), (w + 2.4, 0.7, d + 3.4))
         for sx in (1, -1):
             for sz in (1, -1):
-                t.metal('hangers', K, g).bar(p + V(15 * sx, 0, 0), p + V((w + 2.2) * sx, -17, (d + 2.4) * sz), 0.5, 0, 6)
+                t.metal('hangers', K, g).bar(p + V(14.4 * sx, 0, 0), p + V((w + 1.8) * sx, -17, (d + 2.4) * sz), 0.5, 0, 6)
         h = 4 + i % 4
         organs.house(t, g, p + V(0, -16.3, 0), (w * 0.8, h, d * 0.8), cols[i % 7], ('copper', 'dark teal', 'hull red')[i % 3])
-        t.rail([p + V(x, -16.3, z) for x, z in ((-w - 2.6, -d - 3), (w + 2.6, -d - 3), (w + 2.6, d + 3), (-w - 2.6, d + 3))], 1.2, g, 'brass', 4, 0.1, closed=True)
+        t.rail([p + V(x, -16.3, z) for x, z in ((-w - 2.1, -d - 3), (w + 2.1, -d - 3), (w + 2.1, d + 3), (-w - 2.1, d + 3))], 1.2, g, 'brass', 4, 0.1, closed=True)
         t.lamp(p + V(0, -18, 0), -Y, 1.0, 'glow', g)
-    # ------------------------------------------------------------ the hub: an engine house on the axle, and the old town that hangs from it and never turns
-    t.metal('hubs', K, wh).lathe([[24, -15], [40, -13], [43, -8], [43, 8], [40, 13], [24, 15]], C, X, 48)
-    t.metal('axle', 'iron').bar(C - X * 46, C + X * 46, 15, 0.8, 28)
+    # ------------------------------------------------------------ the hub. The axle stands still and the wheel turns on it, so whatever hangs
+    # from the axle has to hang outside the spokes (they and their pipes reach 15.4 m out): the old town is two halves, one on
+    # each end of the axle, with a street through the axle from one to the other. The halves are heavy, and that is what the
+    # motors push against: a pinion on each half drives the ring of teeth on the hub
+    t.metal('hubs', K, wh).lathe([[22.6, -15], [40, -13], [43, -8], [43, 8], [40, 13], [22.6, 15]], C, X, 48)
+    t.metal('bearings', 'pale steel').lathe([[14, -16], [22, -16], [22, 16], [14, 16]], C, X, 40)
+    t.metal('axle', 'iron').lathe([[5, -68], [15, -68], [15, 68], [5, 68], [5, -68]], C, X, 28)
+    ring, pin = 69, 12  # teeth, 4.2 m apart: the pinion goes round 5.75 times for one turn of the wheel (life.js)
+    tooth = lambda r, n, wide: [[-r * np.pi / n * 0.52, r - 2.2], [r * np.pi / n * 0.52, r - 2.2], [r * np.pi / n * 0.3, r + wide], [-r * np.pi / n * 0.3, r + wide]]
     for s in (1, -1):
-        t.tray('caps', 'hull', O).lathe([[0, 47], [12, 46.6], [17, 44], [18, 40], [15, 40]], C, X * s, 30)
-        t.metal('cheeks', K).bar(C + X * 30 * s, C + X * 30 * s + V(0, -64, 0), 6, 0, 12)
-        w = curve([(-22, -58, 1), (22, -58, 1), (17, -20), (15, 0), (9, 14), (-9, 14), (-15, 0), (-17, -20)])
-        m = cast(w, 5.5, ((0, 0.4), (2.6, 1)), 6)
-        t.put(sink(m, pockets(w.buffer(-3), [[(-30, -34), (30, -34)]], 2.4, 0.6, 2), 5.5, 1.6, 0.6), (side()[0], C + X * 32 * s), L, name='cheeks', mat='hull')
-    f = C - Y * 60
-    keel = lofted([[(x * 44, f[1] - 26, zz) for x, zz in ((-0.4, -9), (0.4, -9), (0.4, 9), (-0.4, 9))], [(x * 44, f[1] - 13, zz) for x, zz in ((-0.8, -24), (0.8, -24), (0.8, 24), (-0.8, 24))], [(x * 44, f[1] - 2, zz) for x, zz in ((-1, -33), (1, -33), (1, 33), (-1, 33))], [(x * 44, f[1] + 1, zz) for x, zz in ((-1, -33), (1, -33), (1, 33), (-1, 33))]])
-    t.put(keel, front(), R_, name='old town', mat='hull', crease=20)
-    t.rail([(x, f[1] + 1, z) for x, z in ((-43, -32), (43, -32), (43, 32), (-43, 32))], 1.2, 'base', 'brass', 4, 0.1, closed=True)
-    for i, (x, z, w, h, d) in enumerate(((-17, 18, 7, 8, 7), (0, 20, 6, 5, 7), (16, 18, 6, 10, 8), (-16, -18, 7, 6, 8), (1, -20, 7, 9, 6), (17, -19, 6, 5, 7), (-1, 1, 8, 13, 6))):
-        organs.house(t, 'base', (x, f[1] + 1, z), (w, h, d), cols[i], ('copper', 'dark teal')[i % 2], about(Y, i * 5 - 14))
-    for s in (1, -1):
+        t.metal('gear rings', 'iron', wh).lathe([[36, 12 * s], [44.6, 12 * s], [44.6, 19.4 * s], [36, 19.4 * s], [36, 12 * s]][::s], C, X, 69)
+        for i in range(ring):
+            t.metal('teeth', 'pale steel', wh).slab([[z, y] for z, y in tooth(46, ring, 1.0)], 16.4 * s, 19.4 * s, 'x', 0.1, rot=about(X, i * 360 / ring), at=C) if s > 0 else t.metal('teeth', 'pale steel', wh).slab([[z, y] for z, y in tooth(46, ring, 1.0)], -19.4, -16.4, 'x', 0.1, rot=about(X, i * 360 / ring), at=C)
+        q = C - Y * 54
+        pi_ = t.spin(f"pinion {'left' if s > 0 else 'right'}", q + X * 18 * s, X, 0)
+        t.metal('pinions', 'iron', pi_).bar(q + X * 16.6 * s, q + X * 19.2 * s, 6.4, 0.2, 24)
+        for i in range(pin):
+            t.metal('teeth', 'pale steel', pi_).slab([[z, y] for z, y in tooth(8, pin, 0.9)], min(16.6 * s, 19.2 * s), max(16.6 * s, 19.2 * s), 'x', 0.1, rot=about(X, i * 360 / pin), at=q)
+        t.metal('motors', O).bar(q + X * 19.6 * s, q + X * 26 * s, 4.6, 0.6, 20)
+        # the half that hangs here: two cheeks on the axle, a street between them, and houses round it
+        w = curve([(-13, -60, 1), (13, -60, 1), (12, -34), (17, -8), (16, 6), (8, 17), (-8, 17), (-16, 6), (-17, -8), (-12, -34)])
+        for x, h in ((29.5, 3.4), (57, 3.4)):
+            m = cast(w, h, ((0, 0.4), (1.6, 1)), 6)
+            t.put(sink(m, pockets(w.buffer(-3), [[(-30, -40), (30, -40)], [(-30, -22), (30, -22)]], 2.0, 0.6, 2), h, 1.2, 0.6), (side()[0], C + X * x * s), L, name='cheeks', mat='hull')
+        for x in (24.4, 34, 51.6, 62.4):
+            t.tray('collars', 'hull', O).lathe([[14, x - 1.1], [18, x - 0.8], [18, x + 0.8], [14, x + 1.1]], C, X, 30) if s > 0 else t.tray('collars', 'hull', O).lathe([[14, -x - 1.1], [18, -x - 0.8], [18, -x + 0.8], [14, -x + 1.1]], C, X, 30)
+        f, M, H = C - Y * 60, 43.5 * s, 20.5
+        keel = lofted([[(M + x * H, f[1] - 26, zz) for x, zz in ((-0.4, -9), (0.4, -9), (0.4, 9), (-0.4, 9))], [(M + x * H, f[1] - 13, zz) for x, zz in ((-0.85, -24), (0.85, -24), (0.85, 24), (-0.85, 24))], [(M + x * H, f[1] - 2, zz) for x, zz in ((-1, -33), (1, -33), (1, 33), (-1, 33))], [(M + x * H, f[1] + 1, zz) for x, zz in ((-1, -33), (1, -33), (1, 33), (-1, 33))]])
+        t.put(keel, front(), R_, name='old town', mat='hull', crease=20)
+        t.rail([(M + x, f[1] + 1, z) for x, z in ((-H + 0.8, -32), (H - 0.8, -32), (H - 0.8, 32), (-H + 0.8, 32))], 1.2, 'base', 'brass', 4, 0.1, closed=True)
+        for i, (x, z, a, d) in enumerate(((-6, 23, 8, 7), (11, 23, 6, 6), (0.5, 0, 7, 5.5), (-10, -23, 6, 7), (7, -23, 8, 6))):
+            organs.house(t, 'base', (M + x * s, f[1] + 1, z), (a, 8, d), cols[(i + (2 if s > 0 else 5)) % 7], ('copper', 'dark teal')[i % 2], about(Y, i * 5 - 10))
         for zz in (-22, 0, 22):
-            t.windows((38.5 * s, f[1] - 8, zz), 13, 4.4, about(Y, 90 * s) @ about(X, 32))
-        t.windows((-14, f[1] - 8, 29.4 * s), 26, 4.4, about(Y, 0 if s > 0 else 180) @ about(X, 34))
-        t.windows((16, f[1] - 8, 29.4 * s), 26, 4.4, about(Y, 0 if s > 0 else 180) @ about(X, 34))
-    for x, z, h in ((-36, 25, 26), (-36, 18, 21), (36, -24, 24)):
-        t.tray('funnels', 'hull', O).lathe([[2.4, 0], [2, h * 0.9], [2.4, h * 0.92], [2.4, h], [1.6, h], [1.6, h * 0.9], [0, h * 0.9]], (x, f[1] + 1, z), Y, 16)
-    an = t.slide('anchor', f - Y * 26, -Y, -30, 96)
-    t.metal('anchors', K, an).bar(f - Y * 26, f - Y * 56, 0.9, 0, 8).lathe([[0, -76], [4, -70], [9, -62], [9, -58], [3, -55], [0, -55]], f, Y, 14)
-    for s in (1, -1):  # searchlights on the axle, forwards and back
-        for zz in (1, -1):
-            t.lamp(C + V(50 * s, 0, 12 * zz), V(0, -0.2, zz), 5, 'glow')
-            t.metal('lamp arms', K).bar(C + V(46 * s, 0, 0), C + V(50 * s, 0, 9 * zz), 1.4, 0, 8)
-        t.light('warning lamps', 'signal', wh, False).ball(C + V(38 * s, 0, R0 - 6), 2.4, 8, 5).ball(C + V(38 * s, 0, -R0 + 6), 2.4, 8, 5)
-    t.seat('old town', (-30, f[1] + 1.1, 2))
+            t.windows((M + 19.6 * s, f[1] - 8, zz), 13, 4.4, about(Y, 90 * s) @ about(X, 22))
+        for z in (1, -1):
+            t.windows((M, f[1] - 8, 29.4 * z), 24, 4.4, about(Y, 0 if z > 0 else 180) @ about(X, 34))
+        for z, h in ((28, 24), (-28, 19)):
+            t.tray('funnels', 'hull', O).lathe([[2.2, 0], [1.8, h * 0.9], [2.2, h * 0.92], [2.2, h], [1.5, h], [1.5, h * 0.9], [0, h * 0.9]], (M + 17 * s, f[1] + 1, z), Y, 16)
+        # up to the end of the axle, and through it to the other half
+        t.metal('landings', K).cube(C + V(71.5 * s, -5.6, 0), (4.2, 0.5, 6)).bar(C + V(66 * s, -13, 4), C + V(74 * s, -6, 5), 0.6, 0, 6).bar(C + V(66 * s, -13, -4), C + V(74 * s, -6, -5), 0.6, 0, 6)
+        t.rail([C + V(67.6 * s, -5.1, 5.8), C + V(75.4 * s, -5.1, 5.8), C + V(75.4 * s, -5.1, -4)], 1.2, 'base', 'brass', 3, 0.08)
+        t.metal('landings', K).cube(C + V(65.5 * s, -59.4, 0), (3.4, 0.4, 4))
+        t.metal('ladder posts', K).bar(C + V(67.3 * s, -59, -4.6), C + V(67.3 * s, -5.8, -4.6), 0.35, 0, 6)
+        t.ladder(C + V(67.3 * s, -59, -5.2), C + V(67.3 * s, -5.1, -5.2), -Z, 0.7, 'base', 'brass', 0.45)
+        for x in (12, 34, 56):
+            t.light('street lamps', 'glow', 'base', False).ball(C + V(x * s, 4.6, 0), 0.5, 8, 5)
+        an = t.slide(f"anchor {'left' if s > 0 else 'right'}", V(M + 9 * s, f[1] - 24, 0), -Y, -20, 90)
+        z0 = V(M + 9 * s, f[1], 0)
+        t.metal('anchors', K, an).bar(z0 - Y * 18, z0 - Y * 48, 0.9, 0, 8).lathe([[0, -68], [3.6, -62], [8, -55], [8, -51], [2.6, -48], [0, -48]], z0, Y, 14)
+        for zz in (1, -1):  # searchlights on the end of the axle, forwards and back
+            t.lamp(C + V(64 * s, 6, 17 * zz), V(0, -0.2, zz), 4.4, 'glow')
+            t.metal('lamp arms', K).bar(C + V(62.4 * s, 4, 12 * zz), C + V(64 * s, 6, 15.6 * zz), 1.3, 0, 8)
+        t.light('warning lamps', 'signal', wh, False).ball(C + V(37 * s, 0, R0 - 6), 2.4, 8, 5).ball(C + V(37 * s, 0, -R0 + 6), 2.4, 8, 5)
+    t.seat('old town', (43.5, C[1] - 58.9, 10.4))
+    t.seat('the street in the axle', (0, C[1] - 4.9, 0))
     organs.dress(t, 90, 6, names=('spokes', 'tyre bands', 'cheeks', 'old town'), big=1.2)
     organs.dress(t, 40, 7, names=('tyre',), big=1.3, walls=1.1, lights=0, keep=lambda p, n: abs(n[0]) > 0.5)
     return t
@@ -444,7 +483,7 @@ def basker():
         if a[1] < 60:
             t.put(cast(curve([(-2.2, -1, 1), (2.2, -1, 1), (0.6, 9, 1), (-0.6, 9, 1)]), 1.1), (np.column_stack([np.cross(d, Z), d, Z]) if False else np.column_stack([unit(np.cross(d, Z)), d, unit(np.cross(unit(np.cross(d, Z)), d))]), a), 'pale steel', name='teeth', mat='metal')
     # the drums that tear up the ground in front of the lower jaw
-    for k, (y, z, r, rate) in enumerate(((12, 138, 11, 0.16), (27, 126, 8, -0.2))):
+    for k, (y, z, r, rate) in enumerate(((13, 158, 11, 0.16), (36, 159, 8, -0.2))):
         dr = t.spin(f'drum {k + 1}', (0, y, z), X, rate)
         wide = 43 - k * 3
         t.metal('drums', K, dr).lathe([[0, -wide], [r * 0.7, -wide], [r * 0.8, -wide + 2], [r * 0.8, wide - 2], [r * 0.7, wide], [0, wide]], (0, y, z), X, 26)
@@ -486,14 +525,18 @@ def basker():
     t.light('warning lamps', O, r, False).ball((0, 124.6, -200), 1.2, 8, 5)
     # ------------------------------------------------------------ tracks under it: two under the jaw, two under the belly
     for sx, z, x in ((1, 78, 28), (-1, 78, 28), (1, -22, 21), (-1, -22, 21)):
-        t.tracks('base', x * sx, z - 19, z + 19, 8.6, 7.6, 14, f"tracks {'front' if z > 0 else 'back'} {'left' if sx > 0 else 'right'}", K, O)
+        nm = f"tracks {'front' if z > 0 else 'back'} {'left' if sx > 0 else 'right'}"
+        t.tracks('base', x * sx, z - 19, z + 19, 8.6, 7.6, 14, nm, K, O, hubs=False)
         t.put(cast(curve([(z - 21, 9.5, 1), (z - 15, 15), (z + 15, 15), (z + 21, 9.5, 1), (z + 15, 5, 1), (z - 15, 5, 1)]), 5, ((0, 0.5), (0.8, 1))), side((x * sx, 0, 0)), K, name='track frames', mat='hull')
-        for k in range(5):
+        for k in (1, 2, 3):  # the first and the last place are taken by the drums
+            rw = roller(t, f'{nm} wheel {k}', (x * sx, 4.7, z - 16 + k * 8), 3.3)
             for s in (1, -1):
-                t.metal('road wheels', 'iron').lathe([[0, -0.9], [2.9, -0.9], [3.3, -0.5], [3.3, 0.6], [2.5, 0.9], [1.2, 0.5], [0, 1.1]], (x * sx + 7.2 * s, 4.7, z - 16 + k * 8), X * s, 18)
+                t.metal('road wheels', 'iron', rw).lathe([[0, -0.9], [2.9, -0.9], [3.3, -0.5], [3.3, 0.6], [2.5, 0.9], [1.2, 0.5], [0, 1.1]], (x * sx + 7.2 * s, 4.7, z - 16 + k * 8), X * s, 18)
+                bolts(t, rw, (x * sx + 8.0 * s, 4.7, z - 16 + k * 8), 1.9, 0.34)
         for s in (1, -1):
-            for e in (z - 19, z + 19):
-                t.metal('sprockets', O).lathe([[0, -0.8], [6, -0.8], [6.6, 0.2], [5.2, 0.8], [3.0, 0.2], [2.2, 1.6], [0, 1.6]], (x * sx + 7.2 * s, 8.6, e), X * s, 24)
+            for j, e in enumerate((z - 19, z + 19)):
+                t.metal('sprockets', O, f'{nm} drum {j + 1}').lathe([[0, -0.8], [6, -0.8], [6.6, 0.2], [5.2, 0.8], [3.0, 0.2], [2.2, 1.6], [0, 1.6]], (x * sx + 7.2 * s, 8.6, e), X * s, 24)
+                bolts(t, f'{nm} drum {j + 1}', (x * sx + 7.7 * s, 8.6, e), 4.4, 0.6, 8)
         for e in (-9, 9):
             t.metal('struts', K).bar((x * sx, 13, z + e), (x * 0.8 * sx, g(z, 2) + 9, z + e * 0.7), 2.6, 0, 12)
             t.metal('strut rods', 'pale steel').bar((x * sx + 4.4 * sx, 13, z + e), (x * 0.9 * sx + 4 * sx, g(z, 2) + 10, z + e * 0.7), 1.1, 0, 10)
@@ -540,15 +583,18 @@ def graveyard():
     # ------------------------------------------------------------ four crawlers, each as big as a block of flats
     for k, (sx, z) in enumerate(((1, 34), (-1, 34), (1, -36), (-1, -36))):
         nm = f"crawler {'front' if z > 0 else 'back'} {'left' if sx > 0 else 'right'}"
-        t.tracks('base', 33 * sx, z - 17, z + 17, 8.6, 7.6, 15, nm, K, 'iron')
+        t.tracks('base', 33 * sx, z - 17, z + 17, 8.6, 7.6, 15, nm, K, 'iron', hubs=False)
         x = 33 * sx
         t.put(cast(curve([(z - 19, 9.5, 1), (z - 13, 14.4), (z + 13, 14.4), (z + 19, 9.5, 1), (z + 14, 5, 1), (z - 14, 5, 1)]), 5.2, ((0, 0.5), (0.8, 1))), side((x, 0, 0)), C, name='crawler frames', mat='hull')
-        for q in range(5):
+        for q in (1, 2, 3):  # the first and the last place are taken by the drums
+            rw = roller(t, f'{nm} wheel {q}', (x, 4.7, z - 15 + q * 7.5), 3.3)
             for s in (1, -1):
-                t.metal('road wheels', K).lathe([[0, -0.9], [2.9, -0.9], [3.3, -0.5], [3.3, 0.6], [2.5, 0.9], [1.2, 0.5], [0, 1.1]], (x + 7.7 * s, 4.7, z - 15 + q * 7.5), X * s, 20)
+                t.metal('road wheels', K, rw).lathe([[0, -0.9], [2.9, -0.9], [3.3, -0.5], [3.3, 0.6], [2.5, 0.9], [1.2, 0.5], [0, 1.1]], (x + 7.7 * s, 4.7, z - 15 + q * 7.5), X * s, 20)
+                bolts(t, rw, (x + 8.5 * s, 4.7, z - 15 + q * 7.5), 1.9, 0.34)
         for s in (1, -1):
-            for zz in (z - 17, z + 17):
-                t.metal('drums', K).lathe([[0, -0.8], [6.2, -0.8], [6.8, 0.2], [5.4, 0.8], [3.0, 0.2], [2.2, 1.6], [0, 1.6]], (x + 7.7 * s, 8.6, zz), X * s, 26)
+            for j, zz in enumerate((z - 17, z + 17)):
+                t.metal('drums', K, f'{nm} drum {j + 1}').lathe([[0, -0.8], [6.2, -0.8], [6.8, 0.2], [5.4, 0.8], [3.0, 0.2], [2.2, 1.6], [0, 1.6]], (x + 7.7 * s, 8.6, zz), X * s, 26)
+                bolts(t, f'{nm} drum {j + 1}', (x + 8.2 * s, 8.6, zz), 4.5, 0.6, 8)
         t.metal('trunnions', K).bar((x, 11, z), (17 * sx, 22, z * 0.72), 4.6, 0, 12)
         t.piston('base', (x - 3 * sx, 15, z + 9), 'base', (20 * sx, 27, z * 0.72 + 8), 1.4, both=False) if False else t.metal('struts', 'iron').bar((x, 14, z + 10), (19 * sx, 27, z * 0.72 + 7), 1.3, 0, 10).bar((x, 14, z - 10), (19 * sx, 27, z * 0.72 - 7), 1.3, 0, 10)
     t.put(cast(curve([(-26, -46, 1), (26, -46, 1), (34, -22), (34, 22), (26, 46, 1), (-26, 46, 1), (-34, 22), (-34, -22)]), 3.4, ((0, 0.5), (1.4, 1)), 5), plan((0, 24.5, 0)), C, name='chassis', mat='hull')
@@ -626,10 +672,17 @@ def graveyard():
     fo = V(0, 60, 44)
     bm = t.hinge('boom', fo, X, -12, 16, tw)
     tip = V(0, 40, 138)
-    t.truss(fo + V(0, -2, -6), tip, 13, 10, 1.0, 12, bm, K, wide2=7, high2=6)
-    t.tray('conveyor', 'rubber', C, bm).arm(fo + V(0, 2, -4), tip + V(0, 2, 0), X, [[0, -0.4], [1, -0.4], [1, 0.4], [0, 0.4]], 2.4) if False else t.tray('conveyor', 'rubber', C, bm).bar(fo + V(0, 4.4, -4), tip + V(0, 3.4, -6), 1.3, 0, 6)
-    wh = t.spin('bucket wheel', tip + V(0, 0, 6), X, 0.05, bm)
     wc = tip + V(0, 0, 6)
+    # the arm forks in front of the wheel, 28 m from its axle: the wheel turns between the two arms and touches neither
+    fork = fo + (tip - fo) * 0.68
+    t.truss(fo + V(0, -2, -6), fork, 13, 10, 1.0, 9, bm, K, wide2=19, high2=7)
+    t.metal('fork beams', K, bm).bar(fork + X * -11, fork + X * 11, 1.8, 0.2, 8)
+    for s in (1, -1):
+        t.truss(fork + X * 9.6 * s, wc + X * 9.6 * s, 2.6, 6, 0.55, 6, bm, K, wide2=2.2, high2=4)
+        t.metal('wheel bearings', 'rust', bm).bar(wc + X * 7.6 * s, wc + X * 11.8 * s, 3.6, 0.5, 18)
+        t.metal('wheel motors', 'iron', bm).bar(wc + X * 11.6 * s, wc + X * 15 * s, 2.4, 0.4, 14)
+    t.tray('conveyor', 'rubber', C, bm).arm(fo + V(0, 2, -4), tip + V(0, 2, 0), X, [[0, -0.4], [1, -0.4], [1, 0.4], [0, 0.4]], 2.4) if False else t.tray('conveyor', 'rubber', C, bm).bar(fo + V(0, 4.4, -4), fork + V(0, 5.2, -1), 1.3, 0, 6)
+    wh = t.spin('bucket wheel', wc, X, 0.05, bm)
     t.metal('wheel rims', K, wh).hoop(wc + X * 4.4, X, 19, 1.1, 40, 7).hoop(wc - X * 4.4, X, 19, 1.1, 40, 7).lathe([[0, -7], [4.6, -7], [5, -5], [5, 5], [4.6, 7], [0, 7]], wc, X, 20)
     for i in range(12):
         F = about(X, i * 30)
@@ -643,14 +696,13 @@ def graveyard():
     for sx in (1, -1):
         t.metal('mast', K, tw).bar((11 * sx, 104, 14), mast, 1.2, 0, 8).bar((11 * sx, 104, -14), mast, 1.0, 0, 8)
         t.rope(tw, mast + X * sx, bm, fo + (tip - fo) * 0.62 + V(4 * sx, 3.4, 0), 0.4)
-        t.rope(tw, mast + X * sx, bm, fo + (tip - fo) * 0.94 + V(3 * sx, 3, 0), 0.4)
+        t.rope(tw, mast + X * sx, bm, fo + (tip - fo) * 0.9 + V(9.6 * sx, 3.2, 0), 0.4)
         t.rope(tw, mast + X * sx, tw, V(15 * sx, 90, -104), 0.4)
-    for m in (0.3, 0.6, 0.9):
+    for m, x, y in ((0.24, 7.4, 3.4), (0.5, 8.4, 3), (0.88, 9.6, 3.6)):
         a = fo + (tip - fo) * m
-        t.light('boom lamps', G, bm, False).ball(a + V(6.5, 5, 0), 0.6, 8, 5)
-        t.light('boom lamps', G, bm, False).ball(a + V(-6.5, 5, 0), 0.6, 8, 5)
+        t.light('boom lamps', G, bm, False).ball(a + V(x, y, 0), 0.6, 8, 5).ball(a + V(-x, y, 0), 0.6, 8, 5)
     t.light('warning lamps', 'signal', tw, False).ball(mast + Y * 2, 1.2, 10, 6)
-    t.light('warning lamps', 'signal', bm, False).ball(tip + V(0, 9, 0), 1.0, 10, 6)
+    t.light('warning lamps', 'signal', bm, False).ball(wc + V(13, 3.2, 0), 1.0, 10, 6).ball(wc + V(-13, 3.2, 0), 1.0, 10, 6)
     # behind: a counterweight on a boom of its own, and the chute where the spoil falls
     t.truss(V(0, 88, -58), V(0, 90, -112), 26, 9, 1.0, 6, tw, K, wide2=22, high2=8)
     t.put(cast(curve([(-104, 80, 1), (-118, 82), (-122, 90), (-120, 100, 1), (-102, 100, 1)]), 15, ((0, 0.5), (1.5, 1)), 5), side(), R_, tw, 'counterweight', 'hull')

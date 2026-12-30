@@ -169,6 +169,7 @@ class Machine(Thing):
         super().__init__(id, name, info.pop('group', 'machine'), cell, **info)
         self.info['tall'] = tall  # how much of a giant it is: picks the thickness of its lines and how far the shadows in its corners reach
         self.rams, self.lines, self.legs, self.seats, self.fires, self.steps, self.belts = [], [], [], [], [], [], []
+        self.fences, self.ramps = [], []  # railings, built last (fence), and flights of stairs
 
     def tray(self, name, mat, colour='white', bone='base', fine=False, cell=None):
         s = Crisp(name, mat, self.k.get(colour, colour), rigid(bone))
@@ -299,21 +300,72 @@ class Machine(Thing):
 
     # ------------------------------------------------------------ what gives the size away: things a dwarf uses
     def rail(self, pts, high=1.05, bone='base', colour='brass', gap=2.4, r=0.03, closed=False, both=False):
-        """A railing with posts along a path at floor height."""
+        """A railing with posts along a path at floor height. It is solid in the game. It is only noted down here: fence() builds it
+        when the machine is finished, and leaves a gap wherever a ladder or a flight of stairs comes through."""
         p = [np.asarray(q, float) for q in pts] + ([np.asarray(pts[0], float)] if closed else [])
-        s = self.metal('rails', colour, bone, True)
         for a, b in zip(p, p[1:]):
-            L = float(np.linalg.norm(b - a))
-            n = max(1, round(L / gap))
-            way = unit(b - a)
-            up = V(0, 1, 0)
-            box = [[1, 1], [-1, 1], [-1, -1], [1, -1]]
-            for h in (high, high * 0.55):
-                s.sweep([[*(a + up * h), r, r], [*(b + up * h), r, r]], box, np.cross(up, way) if abs(way[1]) < 0.9 else X, curve=False, caps=False, both=both)
-            for i in range(n + 1):
-                q = a + (b - a) * i / n
-                s.sweep([[*q, r, r], [*(q + up * high), r, r]], box, way, curve=False, caps=False, both=both)
+            for m in ([1, -1] if both else [1]):
+                self.fences.append(dict(a=a * [m, 1, 1], b=b * [m, 1, 1], high=high, bone=bone, colour=colour, gap=gap, r=r))
         return self
+
+    def fence(self):
+        """Builds the railings, with gaps, and writes down what of them is left: [a, b, height, bone] for solid.js."""
+        up, box, out, cut = V(0, 1, 0), [[1, 1], [-1, 1], [-1, -1], [1, -1]], [], 0
+        doors = []  # a box round every way up: middle of its foot, along, across, half of its width, how far it goes on at both ends
+        for l in self.steps:
+            f = unit(np.asarray(l['face'], F) * [1, 0, 1])
+            doors.append((np.asarray(l['a'], F), np.asarray(l['b'], F), np.cross(up, f), f, l['wide'] / 2 + 0.22, 1.1))
+        for l in self.ramps:
+            a, b = np.asarray(l[0], F), np.asarray(l[1], F)
+            f = unit((b - a) * [1, 0, 1])
+            doors.append((a, b, np.cross(up, f), f, l[2] / 2 - 0.1, 0.75))
+        for q in self.fences:
+            a, b, h, r = q['a'], q['b'], q['high'], q['r']
+            L = float(np.linalg.norm(b - a))
+            if L < 0.02:
+                continue
+            n = max(2, int(math.ceil(L / 0.08)) + 1)
+            at = np.linspace(0, 1, n)
+            P = a + (b - a) * at[:, None]
+            free = np.ones(n, bool)
+            for lo, hi, side, f, half, on in doors:
+                d = P - lo
+                run = float((hi - lo) @ f)
+                steep = abs(run) < 0.3 * (hi[1] - lo[1])  # a ladder: one place, all the way up
+                x, z = d @ side, d @ f
+                if steep:
+                    t = np.clip(d[:, 1] / max(hi[1] - lo[1], 0.1), 0, 1)
+                    hit = (np.abs(x - t * float((hi - lo) @ side)) < half) & (np.abs(z - t * run) < on) & (d[:, 1] > -h - 0.6) & (d[:, 1] < hi[1] - lo[1] + 0.9)
+                else:
+                    t = np.clip(z / run, 0, 1)
+                    y = d[:, 1] - t * (hi[1] - lo[1])
+                    hit = (np.abs(x) < half) & (z * np.sign(run) > -on) & (z * np.sign(run) < abs(run) + on) & (y > -h) & (y < 2.1)
+                free &= ~hit
+            s = self.metal('rails', q['colour'], q['bone'], True)
+            way, i = unit(b - a), 0
+            cut += int((~free).sum() > 0)
+            while i < n:
+                if not free[i]:
+                    i += 1
+                    continue
+                j = i
+                while j + 1 < n and free[j + 1]:
+                    j += 1
+                c, d = P[i], P[j]
+                l = float(np.linalg.norm(d - c))
+                if l > 0.25 or (i == 0 and j == n - 1):
+                    for k in (h, h * 0.55):
+                        s.sweep([[*(c + up * k), r, r], [*(d + up * k), r, r]], box, np.cross(up, way) if abs(way[1]) < 0.9 else X, curve=False, caps=False)
+                    m = max(1, round(l / q['gap']))
+                    for k in range(m + 1):
+                        o = c + (d - c) * k / m
+                        s.sweep([[*o, r, r], [*(o + up * h), r, r]], box, way, curve=False, caps=False)
+                    out.append([*[round(float(v), 2) for v in (*c, *d, h)], self.bones.index(q['bone'])])
+                i = j + 1
+            if not s.P:
+                self.parts.remove(s)
+        self.fences = out
+        return cut
 
     def ladder(self, a, b, face, wide=0.5, bone='base', colour='brass', step=0.4, both=False):
         """From a up to b; face is the side it is climbed on."""
@@ -400,7 +452,7 @@ class Machine(Thing):
             h.bolts([q], X_, r * 0.045, r * 0.05, both, sides=6)
         return self
 
-    def tracks(self, bone, x, z0, z1, y0, r, wide, name, colour='dark iron', rim='mustard', both=False):
+    def tracks(self, bone, x, z0, z1, y0, r, wide, name, colour='dark iron', rim='mustard', both=False, hubs=True):
         """A crawler track round two drums. Every link carries its number, so the game can send it round: turn the joint
         `name` (metres; with both=True the right one is `name` + ' right')."""
         L, loop = z1 - z0, 2 * (z1 - z0) + math.tau * r
@@ -408,7 +460,17 @@ class Machine(Thing):
         for side in ((1, -1) if both else (1,)):
             b = self.joint(name + ('' if side > 0 else ' right'), (x * side, y0, (z0 + z1) / 2), X, 'track', bone)
             s = self.tray('track links', 'link', colour, b)
-            self.belts.append(dict(bone=b, y=round(y0, 4), r=round(r, 4), z0=round(z0, 4), z1=round(z1, 4), n=n))
+            drums = [self.spin(f"{name}{'' if side > 0 else ' right'} drum {k + 1}", (x * side, y0, z), X, 0, bone) for k, z in enumerate((z0, z1))]
+            self.belts.append(dict(bone=b, y=round(y0, 4), r=round(r, 4), z0=round(z0, 4), z1=round(z1, 4), n=n, x=round(x * side, 3), wide=wide, turn=[[d, round(r, 4)] for d in drums]))
+            for k, z in enumerate((z0, z1)):  # the drums turn with it, and one can see that they do: spokes and bolts
+                q, w = V(x * side, y0, z), self.metal('track wheels', 'iron', drums[k])
+                w.bar(q - X * wide * 0.46, q + X * wide * 0.46, r * 0.88, r * 0.05, 20)
+                for s_ in (1, -1) if hubs else ():
+                    e = q + X * wide * 0.46 * s_
+                    self.metal('track hubs', rim, drums[k]).bar(e - X * wide * 0.03, e + X * wide * 0.03, r * 0.26, r * 0.03, 12)
+                    for i in range(5):
+                        o = about(X, i * 72)
+                        self.metal('track hubs', 'dark iron', drums[k]).bar(e + o @ V(0, r * 0.2, 0), e + o @ V(0, r * 0.74, 0), r * 0.075, r * 0.02, 6)
             for i in range(n):
                 d = i / n * loop
                 if d < L:
@@ -430,8 +492,6 @@ class Machine(Thing):
         f = self.paint('track frames', rim, bone)
         f.slab([[z0, y0 - r * 0.62], [z1, y0 - r * 0.62], [z1 + r * 0.3, y0], [z1, y0 + r * 0.5], [z0, y0 + r * 0.5], [z0 - r * 0.3, y0]], x - wide * 0.36, x + wide * 0.36, 'x', r * 0.08, both)
         w = self.metal('track wheels', 'iron', bone)
-        for z in (z0, z1):
-            w.bar((x - wide * 0.46, y0, z), (x + wide * 0.46, y0, z), r * 0.88, r * 0.05, 20, both)
         k = max(2, round(L / (r * 1.05)))
         for i in range(k):
             z = z0 + (i + 0.5) / k * L
@@ -475,5 +535,5 @@ class Machine(Thing):
         return self
 
     def data(self):
-        out = dict(rams=self.rams, legs=self.legs, seats=self.seats, fires=self.fires, ladders=self.steps, belts=self.belts)
+        out = dict(rams=self.rams, legs=self.legs, seats=self.seats, fires=self.fires, ladders=self.steps, belts=self.belts, fences=self.fences, ramps=[[*[round(float(v), 2) for v in (*a, *b, w)], self.bones.index(k)] for a, b, w, k in self.ramps])
         return {k: v for k, v in out.items() if v}

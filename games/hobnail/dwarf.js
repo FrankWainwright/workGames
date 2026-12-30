@@ -5,7 +5,7 @@
 //   d.pose('walk', t, { speed: 3, stride: 1.2 });    d.m has the bones, 16 numbers each
 //
 // What there is: stand, walk (any speed; it becomes a run by itself), rise and fall (in the air), climb (a ladder),
-// hang (on a line, both hands up), work (hammering), wave, sit.
+// hang (on a line, both hands up), work (hammering), wave, sit, drive (sitting, with his wrists at `hands`: [left, right]).
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE;
   const V = (x, y, z) => new THREE.Vector3(x, y, z), { sin, cos, PI, abs, min, max } = Math;
@@ -50,7 +50,7 @@
     }
 
     /** gone: metres walked so far, so that the feet keep to the ground at any speed. */
-    pose(what, t, { gone = 0, speed = 0, lean = 0, look = 0, nod = 0, climb = 0, dt = 0 } = {}) {
+    pose(what, t, { gone = 0, speed = 0, lean = 0, look = 0, nod = 0, climb = 0, dt = 0, hands = null } = {}) {
       if (what !== this.what) { this.old = Object.fromEntries(Object.keys(this.p).map((n) => [n, [this.p[n].clone(), this.q[n].clone()]])); this.what = what; this.mix = 0; }
       const A = this.bind.footL, H0 = this.bind.hips.y, breath = sin(t * 1.7);
       let sway = { x: breath * 0.01, z: sin(t * 0.6) * 0.012 };
@@ -84,13 +84,14 @@
         this.foot('L', V(A.x * 0.9, A.y + 0.06 + w * 0.2, 0.1 + w), 0.5); this.foot('R', V(-A.x * 0.9, A.y + 0.02 - w * 0.2, -0.05 - w), 0.6);
         this.hand('R', V(-0.1, 1.5, 0.16), V(-0.9, 0.0, -0.3), -0.4); this.hand('L', this.at('chest', V(0.56, 0.62, 0.12)), V(0.9, 0.1, -0.7), 0.5); sway = { x: -0.15, z: -w };
       } else {
-        const S = 1, work = what === 'work', wave = what === 'wave', sit = what === 'sit';
+        const S = 1, work = what === 'work', wave = what === 'wave', sit = what === 'sit' || what === 'drive';
         const u = (t / 1.3) % 1, hit = work ? (u < 0.55 ? soft(u / 0.55) : 1 - soft((u - 0.55) / 0.16)) : 0;
         this.p.hips.set(sin(t * 0.6) * 0.006, H0 - 0.012 + breath * 0.0025 - (sit ? 0.2 : 0), sit ? -0.02 : 0); this.q.hips.copy(E(0.02, 0, sin(t * 0.6) * 0.008));
         this.child('chest', 'hips', E(0.045 + breath * 0.008 + (work ? 0.16 - hit * 0.2 : 0), sin(t * 0.37) * 0.025 - hit * 0.3, 0)); this.child('head', 'chest', E(-breath * 0.005 + sin(t * 0.43) * 0.02 + (work ? 0.1 : 0) + nod, sin(t * 0.31) * 0.14 + sin(t * 0.83) * 0.04 + look, 0));
         if (sit) { this.foot('L', V(A.x * 1.1, A.y, 0.34), 0); this.foot('R', V(-A.x * 1.1, A.y, 0.36), 0); } else { this.foot('L', V(A.x * 1.04, A.y, 0.02), 0); this.foot('R', V(-A.x * 1.04, A.y, -0.02), 0); }
         this.hand('L', this.at('chest', V(0.575, 0.485 + breath * 0.003, 0.085)), V(0.9, 0.1, -0.6), 0.6);
-        if (work) this.hand('R', this.at('chest', V(-0.36, 0.55 + hit * 0.55, 0.42 - hit * 0.12)), V(-0.9, 0.1, -0.6), -0.4);
+        if (hands) { this.hand('L', V(...hands[0]), V(0.9, -0.5, -0.4), 0.9); this.hand('R', V(...hands[1]), V(-0.9, -0.5, -0.4), -0.9); }
+        else if (work) this.hand('R', this.at('chest', V(-0.36, 0.55 + hit * 0.55, 0.42 - hit * 0.12)), V(-0.9, 0.1, -0.6), -0.4);
         else if (wave) this.hand('R', this.at('chest', V(-0.52 + sin(t * 9) * 0.09, 1.28, 0.18)), V(-0.9, -0.4, -0.2), -0.4);
         else this.hand('R', this.at('chest', V(-0.575, 0.485 + breath * 0.003, 0.085)), V(-0.9, 0.1, -0.6), -0.6);
       }
