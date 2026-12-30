@@ -28,6 +28,9 @@ float noise(vec3 x) { vec3 i = floor(x), f = x - i; f = f * f * (3.0 - 2.0 * f);
 float fbm(vec3 p) { return (noise(p) * 0.5 + noise(p * 2.03 + 7.1) * 0.27 + noise(p * 4.1 + 3.7) * 0.15) / 0.92; }
 vec3 lin(vec3 c) { return mix(pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), max(c, vec3(0.0)) / 12.92, vec3(lessThan(c, vec3(0.04045)))); }
 
+// what to add to the picture so that it gets lighter by c as one sees it; behind it is about as light as the air
+vec3 over(vec3 c) { vec3 b = air_haze * 0.7; return lin(b + c) - lin(b); }
+
 // air: thick below, thin above, worked out along the whole line of sight
 float air(vec3 p) {
 	vec3 d = p - eye; float L = length(d), a = (eye.y - air_how.z) / air_how.y, b = d.y / air_how.y;

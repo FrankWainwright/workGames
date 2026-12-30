@@ -17,7 +17,7 @@ using static Hobnail.Rules.Maths;
 
 namespace Hobnail.Rules;
 
-[Flags] public enum Does : byte { Nothing = 0, Burns = 1, Drives = 2, Hooked = 4, Sips = 8 }
+[Flags] public enum Does : byte { Nothing = 0, Burns = 1, Drives = 2, Hooked = 4, Sips = 8, Waves = 16, Flies = 32 }
 
 /** One dwarf, as the others see him. Who: number in World.Bodies, or -1 for the ground. At: in the metres of the bone; in the room, in those of the truck. */
 public record struct Dwarf(double T, Mode Mode, short Who, short Bone, V3 At, double Yaw, double Pace, double Gone, double Climbed, sbyte Perch, Does Does, double Look, double Nod, short HookWho, short HookBone, V3 HookAt)

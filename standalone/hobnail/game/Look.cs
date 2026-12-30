@@ -15,7 +15,7 @@ public sealed class Look
 {
     public readonly Node3D All = new() { Name = "World" }; public readonly Camera3D Camera; public readonly DirectionalLight3D Sun; public readonly Env Env; public Rid Scenario;
     public readonly ShaderMaterial Made, Room, Figure, Glass, Ground, Sea, Halo, Ink, Sky; public readonly List<ShaderMaterial> Lit = new(); readonly ImageTexture3D dice; readonly MeshInstance3D sheet;
-    public V3 Eye, SunTo = new(-0.5, 0.5, -0.7); public double Dusk, Sight = 600; readonly double[] air = new double[9]; bool fresh = true;
+    public V3 Eye, SunTo = new(-0.5, 0.5, -0.7); public double Dusk, Sight = 600; public Vector3 Haze; readonly double[] air = new double[9]; bool fresh = true;
     /** Lamps that light up what is round them: where, how far, what colour. The nearest twelve count. */
     public readonly List<(Func<V3> At, double R, Vector3 Colour)> Lamps = new();
 
@@ -34,6 +34,8 @@ public sealed class Look
         All.AddChild(new WorldEnvironment { Environment = Env });
         sheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new(2, 2) }, MaterialOverride = Ink, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; Ink.RenderPriority = 100; Camera.AddChild(sheet); sheet.Position = new(0, 0, -1);
     }
+    /** The ink lines on or off. The sheet stays, because it also puts the picture together. */
+    public void Lines(bool on) => Ink.SetShaderParameter("lines", on ? 1f : 0f);
     public void Start() => Scenario = All.GetWorld3D().Scenario;
 
     public static Vector3 G(V3 p) => new((float)p.X, (float)p.Y, (float)p.Z);
@@ -69,7 +71,7 @@ public sealed class Look
         for (var i = 0; i < 9; i++) { var q = (float)(air[i] / sum); if (q <= 0) continue; var a = Airs[i]; top += a.Top * q; mid += a.Mid * q; haze += a.Haze * q; glow += a.Glow * q; dim += a.Dim * q; deep += a.Deep * q; cloud += a.Cloud * q; thin += q / a.Thick; high += q * a.High; floor += q * a.Floor; }
         // how far one can see comes and goes over some minutes; from high up the air is thinner still
         double clear = 1.5 + 0.9 * Math.Sin(t * 0.021 + 1.2) + 0.35 * Math.Sin(t * 0.057), lift = Within((Eye.Y - 120) / 700, 0, 1), over = Within((Eye.Y - 430) / 200, 0, 1), north = Soft(Dusk) * Within(air[0] + air[1] + w[0] + w[1] * 0.8, 0, 1), open = (0.72 + 0.16 * Math.Sin(t * 0.011)) * (1 - 0.42 * over) * (1 - 0.5 * north);
-        Sight = 1 / thin * clear * (1 + lift * 4.5); SunTo = (Day * (1 - Dusk) + Eve * Dusk).Unit(); var s = G(SunTo); Sun.LookAtFromPosition(s, Vector3.Zero, Vector3.Up);
+        Haze = haze; Sight = 1 / thin * clear * (1 + lift * 4.5); SunTo = (Day * (1 - Dusk) + Eve * Dusk).Unit(); var s = G(SunTo); Sun.LookAtFromPosition(s, Vector3.Zero, Vector3.Up);
         Set("eye", P); Set("sun_to", s); Set("air_top", top); Set("air_mid", mid); Set("air_haze", haze); Set("air_glow", glow); Set("air_dim", dim); Set("air_deep", deep); Set("air_cloud", cloud); Set("air_how", new Vector4((float)(1 / Sight), (float)(high * 1.5), (float)floor, (float)(air[8] / sum))); Set("deck_how", new Vector4((float)(390 + 40 * Math.Sin(t * 0.013)), (float)(520 + 40 * Math.Sin(t * 0.017)), (float)(0.009 - 0.004 * over), (float)open));
         Set("gale", new Vector4(0.86f, 0.5f, 0.35f, 0)); Set("wet", new Vector2(0, (float)Mod(t * 9, 4096))); Set("now", (float)t); Set("night", (float)(north * 0.9)); Set("dusk", (float)Dusk);
         var tall = Math.Max(1, All.GetViewport().GetVisibleRect().Size.Y); Set("pix", (float)(2 * Math.Tan(Camera.Fov * Rad / 2) / tall)); Ink.SetShaderParameter("dark", (float)(air[7] / sum));
