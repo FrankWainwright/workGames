@@ -21,9 +21,9 @@
   });
   const ROAD = { id: 'road', name: 'Road', grip: 0.82, drag: 0.1, sink: 0 }, WHITE = { id: 'road', name: 'Snowy road', grip: 0.56, drag: 0.14, sink: 0 }, SEA = { id: 'water', name: 'Afloat', grip: 0.3, drag: 0, sink: 0 }, WADE = { id: 'water', name: 'Shallows', grip: 0.5, drag: 0.8, sink: 0.2 };
   /** Is this a place where people work and drive about: a town, the mine, a station, a heap? 0 to 1. */
-  let yards = null; const yard = (x, z) => {
-    if (!yards) { const P = H.PLACES; yards = [...P.towns.map((t) => [t.x, t.z, t.r + 25]), [P.mine.x, P.mine.z, P.mine.out], ...P.beds.map((b) => [b[0], b[1], b[2] + b[3] * 0.3]), ...H.rail().halts.map((t) => [t.x, t.z, 85]), ...P.stores.map((s) => [s.x, s.z, 40])]; }
-    let k = 0; for (const [a, b, r] of yards) { const d = hypot(x - a, z - b); if (d < r + 20) k = max(k, min(1, (r + 20 - d) / 20)); } return k;
+  let yards = null; const BOX = 256, KEY = (x, z) => Math.floor(x / BOX) * 4096 + Math.floor(z / BOX), yard = (x, z) => {
+    if (!yards) { const P = H.PLACES, all = [...P.towns.map((t) => [t.x, t.z, t.r + 25]), [P.mine.x, P.mine.z, P.mine.out], ...P.beds.map((b) => [b[0], b[1], b[2] + b[3] * 0.3]), ...H.rail().halts.map((t) => [t.x, t.z, 85]), ...P.stores.map((s) => [s.x, s.z, 40])], cut = new Map(); for (const y of all) for (let a = Math.floor((y[0] - y[2] - 20) / BOX); a <= (y[0] + y[2] + 20) / BOX; a++) for (let b = Math.floor((y[1] - y[2] - 20) / BOX); b <= (y[1] + y[2] + 20) / BOX; b++) { const c = a * 4096 + b; if (!cut.has(c)) cut.set(c, []); cut.get(c).push(y); } yards = cut; }
+    const here = yards.get(KEY(x, z)); if (!here) return 0; let k = 0; for (const [a, b, r] of here) { const d = hypot(x - a, z - b); if (d < r + 20) k = max(k, min(1, (r + 20 - d) / 20)); } return k;
   };
   /** ny: how flat it is, 1 is level. Whoever knows it already may say so. */
   H.softAt = (x, z, ny) => {

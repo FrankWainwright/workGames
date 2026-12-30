@@ -421,11 +421,11 @@ WorkGames.registerGame('hobnail', {
     }
     const picture = H.picturePage({ h, panel, signal, meter, soft, get: () => prefs.pic, change(set) { prefs.pic = set; level = best = wait = 0; stale = 2; save(); }, back: (where) => (where === 'title' ? title() : pause(true)), test: speedTest });
     function graphics(where) { screen = 'picture'; picture.show(where); }
-    /** The speed test looks at four places with the eye alone: nobody and nothing is moved, and the clock stands still. */
+    /** The speed test looks at four places with the eye alone: nobody is moved, and the clock goes on by less than a thousandth of a second. */
     async function speedTest(say, gone, { count = soft ? 1 : 12, only = 9 } = {}) {
       const was = { eye: eye.clone(), yaw, pitch }, cloud = life.find('cloudwader'), see = (x, z, up, a, b, c) => { eye.set(x, max(0, Land.at(x, z)) + up, z); lookAt(a, b, c); hurry(); weather(0); }, town = (id) => { const [x, z, b] = square(id); see(x, z, 1.6, b.x, Land.at(b.x, b.z) + 6, b.z); };
       const spots = [['At the truck', () => { const [x, z] = HOME.stand; see(x, z, 1.6, burrow.x, burrow.y + 3, burrow.z); }], ['In Bellows', () => town('bellows')], ['In Topple, the forest', () => town('topple')], ['Under Cloudwader', () => { const [x, z] = ahead(cloud, 460, 6); see(x, z, 1.6, cloud.x, cloud.y + cloud.tall * 0.4, cloud.z); }]].slice(0, only);
-      testing = true; try { return await H.speedTest(look, { spots, say, gone, count, mine: prefs.pic, draw(set) { wear(H.picture(set, 0, soft)); dress(0); look.frame({ eye, aim: eye.clone().add(facing()), fov: 72, time: Land.time, dark: dusk * 0.3 }); look.hurry = false; } }); } finally { testing = false; last = 0; eye.copy(was.eye); yaw = was.yaw; pitch = was.pitch; if (!signal.aborted) { hurry(); weather(0); stale = 2; } }
+      testing = true; try { return await H.speedTest(look, { spots, say, gone, count, mine: prefs.pic, rules: () => life.step(1e-6), draw(set) { wear(H.picture(set, 0, soft)); dress(0); look.frame({ eye, aim: eye.clone().add(facing()), fov: 72, time: Land.time, dark: dusk * 0.3 }); look.hurry = false; } }); } finally { testing = false; last = 0; eye.copy(was.eye); yaw = was.yaw; pitch = was.pitch; if (!signal.aborted) { hurry(); weather(0); stale = 2; } }
     }
     G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: Land.time, ...o });
 

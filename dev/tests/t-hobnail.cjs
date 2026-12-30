@@ -718,7 +718,8 @@ const PARTS = {
       return { parts: r.parts, best: r.best, worst: r.worst, text: X.H.speedText(r), at: X.eye.toArray(), clock: X.life.t };
     });
     assert(r.parts.length === 12 && r.parts.every((p) => Number.isFinite(p.ms)) && r.worst.high > 0 && r.text.split('\n').length === 15, r.text);
-    assert.deepStrictEqual([r.at, r.clock, await page.evaluate(() => [...window.__hobnail.dw.p])], [all.at, all.clock, stood], 'he stands where he stood');
+    assert.deepStrictEqual([r.at, await page.evaluate(() => [...window.__hobnail.dw.p])], [all.at, stood], 'he stands where he stood');
+    assert(Math.abs(r.clock - all.clock) < 0.001, 'and no time has gone by');
     // stopped in the middle, it is over at once
     await button(page, 'Speed test');
     await button(page, 'Stop');

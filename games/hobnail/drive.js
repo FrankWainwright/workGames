@@ -4,7 +4,9 @@
 //   w.start();  w.step(dt, { x, y, brake });  w.stop();     x: right is +1; y: forward is +1
 //   w.couple();                                             hooks the wagon on, or leaves it where it is; says what it did
 //
-// It swims too: the hull floats, and it does about 50 km/h.
+// It is six tonnes with a slow diesel: d.engine has the gear, the revs and the load, d.ground what it stands on (grip.js), d.sunk how far
+// it has dug itself in, and d.sway and d.lean how the cab moves. The numbers are at the top; `node dev/tests/hobnail-truck.cjs` prints what
+// comes of them. It swims too: the hull floats, and it does about 40 km/h.
 //
 // The truck goes where its back wheels point and its front wheels steer. The trailer hangs on a bar with a pivot at each end:
 // the front end of the bar goes where the truck goes, the back end follows the bar, and the forge follows that. The wagon hangs

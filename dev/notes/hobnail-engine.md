@@ -4,6 +4,21 @@ Written in December 2026. Short answer: **no, not while it has to open by double
 separate PC game with an installer, and then only if the processor is what holds it back. The speed test in the game (Graphics,
 then Speed test) tells which it is.
 
+## What the first real PC says
+
+Measured by the owner on 30 December 2026, in Firefox at 2493 x 1277, with a strong graphics card: High takes 6 to 11 ms a picture, and the
+processor needs as long as the whole picture does. So the graphics chip waits for the processor in every place, and turning effects off saves next to
+nothing there. Two things follow:
+
+- **An engine would help more than this note said at first.** It named the gain doubtful because the drawing looked like the slow part. On that PC it is not.
+  What an engine does better is exactly this part of the work. It still does not outweigh the first rule (it has to open by double-clicking), and at 86 to 146
+  pictures a second (read off the screen there) there is nothing to repair on that PC.
+- **There was cheaper help.** A third of the processor's work was posing the joints of about 300 machines twice a step, nearly all of them out of sight. A machine is
+  now posed when somebody asks where one of its bones is: 4.0 ms became 1.3, and a picture at the truck went from 12.7 to 10.1 ms of processor time in the test
+  container.
+
+What is not known is how it runs on a weak office PC. The speed test in the game now counts the rules too and says how long the processor waits for the chip.
+
 ## What takes the time
 
 One picture is made by two parts of the PC, and the slower one sets the pace.
@@ -11,7 +26,7 @@ One picture is made by two parts of the PC, and the slower one sets the pace.
 | Part | What it does here | What an engine changes |
 |---|---|---|
 | Graphics chip | shadows, colours, ink lines, clouds, glow | Little. The same drawing on the same chip costs about the same. An engine's own look would replace it, not speed it up |
-| Processor | poses 150 machines, moves 500 people, says what to draw: 7 to 8 ms a picture in the test container | A native build would do this on several cores and several times faster. In a browser build most of that is lost again |
+| Processor | moves 300 machines and 500 people, says what to draw: 8 to 10 ms a picture in the test container, half of it drawing | A native build would do this on several cores and several times faster. In a browser build most of that is lost again |
 
 Without a graphics chip, 55% sharpness and no shadows each save about 30%. Both are drawing, not game logic.
 
@@ -53,8 +68,8 @@ Only if all three are true:
 
 Then: Godot 4 as a PC program, one machine and one town first, compared with this version on the same PC.
 
-Cheaper steps before that: turn off what the speed test says costs most; let the rules run in a worker beside the picture (saves up to about
-3 ms of the processor's time); skip what is hidden behind hills and houses.
+Cheaper steps before that: turn off what the speed test says costs most; put near machines together into fewer things to draw (drawing is the larger half now); let the rules run in a worker beside the picture (saves up to
+about 2 ms of the processor's time); skip what is hidden behind hills and houses.
 WebGPU is not one of them yet: people with many separate objects report that three.js is slower with it than with WebGL.
 
 ## Sources

@@ -4,7 +4,7 @@
 //   rig.set('boom', 20);                   degrees for a hinge, metres for a slide or a track, turns for a wheel; kept within its limits
 //   rig.set('log', 0);                     something it carries: 0 gone, 1 there; a heap can be half full, and what grows half grown
 //   rig.plant(0, [x, y, z]);               puts the foot of leg 0 there (the machine's own metres); yaw, thigh and shin follow
-//   rig.pose();                            works out every bone: rig.m is 16 numbers for each, column by column, like three.js
+//   rig.pose();                            everything has moved: rig.m is 16 numbers for each bone, column by column, like three.js
 //   rig.at('bucket', [x, y, z])            where a point that hangs on a bone is now, given where it is at rest
 //
 // Everything is in the machine's own metres: y up, front towards +z, left at +x. Rams and ropes have no value of their
@@ -74,9 +74,9 @@
       this.names = model.bones;
       this.index = Object.fromEntries(model.bones.map((n, i) => [n, i]));
       const n = model.bones.length;
-      this.m = new Float32Array(n * 16);
-      this.bone = Array.from({ length: n }, (_, i) => this.m.subarray(i * 16, i * 16 + 16));
-      this.bone.forEach((b) => { b[0] = b[5] = b[10] = b[15] = 1; });
+      this.rows = new Float32Array(n * 16); this.old = true; // m and bone, further down, are these
+      this.each = Array.from({ length: n }, (_, i) => this.rows.subarray(i * 16, i * 16 + 16));
+      this.each.forEach((b) => { b[0] = b[5] = b[10] = b[15] = 1; });
       this.v = new Float64Array(n); model.bones.forEach((name, i) => { if (model.move[name] && model.move[name].kind === 'load') this.v[i] = 1; });
       this.j = model.bones.map((name) => {
         const j = model.move[name];
@@ -142,8 +142,12 @@
       return l.short;
     }
 
-    pose() {
-      const A = this.a || (this.a = one()), B = this.b || (this.b = one()), Q = this.q || (this.q = one());
+    /** Every bone is to be worked out again, which happens when somebody asks where one is. Most of 300 machines are out of sight and nobody does. */
+    pose() { this.old = true; return this; }
+    get m() { if (this.old) this.work(); return this.rows; }
+    get bone() { if (this.old) this.work(); return this.each; }
+    work() {
+      this.old = false; const A = this.a || (this.a = one()), B = this.b || (this.b = one()), Q = this.q || (this.q = one());
       for (const i of this.order) {
         const j = this.j[i], up = this.bone[j.up], v = this.v[i];
         if (j.kind === 'slide') { A[0] = A[5] = A[10] = 1; A[1] = A[2] = A[4] = A[6] = A[8] = A[9] = 0; for (let c = 0; c < 3; c++) A[12 + c] = j.axis[c] * v; mul(this.bone[i], up, A); }
@@ -187,7 +191,7 @@
     at(bone, p, out) { return point(this.bone[typeof bone === 'number' ? bone : this.index[bone]], p, out); }
 
     /** How far each ram is out: 0 all the way in, 1 all the way out. Anything outside says that the machine tears itself apart. */
-    rams() { return (this.model.rams || []).map((r) => ({ ...r, now: (this.j[this.index[r.a]].now - r.lo) / Math.max(r.hi - r.lo, 1e-6), long: this.j[this.index[r.a]].now })); }
+    rams() { if (this.old) this.work(); return (this.model.rams || []).map((r) => ({ ...r, now: (this.j[this.index[r.a]].now - r.lo) / Math.max(r.hi - r.lo, 1e-6), long: this.j[this.index[r.a]].now })); }
   }
 
   H.rigOf = (model) => new Rig(model);
