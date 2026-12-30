@@ -41,7 +41,7 @@ function changedFiles() {
 
 /** Which tests a changed file needs. null means anything could break: run everything. */
 function pick(file) {
-  if (/\.md$|LICENSE|^dev\/tests\/shots\/|^dev\/art\/|^dev\/covers\/|^dev\/models\/|^dev\/mockups\//.test(file) || file === 'dev/tests/run-all.cjs') return [];
+  if (/\.md$|LICENSE|^dev\/tests\/shots\/|^dev\/art\/|^dev\/covers\/|^dev\/models\/|^dev\/mockups\/|^standalone\//.test(file) || file === 'dev/tests/run-all.cjs') return [];
   let m = file.match(/^dev\/tests\/(t-.*\.cjs)$/);
   if (m) return all.includes(m[1]) ? [m[1]] : [];
   if (file === 'dev/tests/pad.cjs') return all.filter((t) => /^t-pad[.-]/.test(t));

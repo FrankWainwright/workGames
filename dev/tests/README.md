@@ -31,7 +31,7 @@ node dev/tests/t-atom-works-puzzles.cjs # one test
 - **`games/registry.js` or a cover** runs the smoke tests.
 - **A shared helper other than the kit** (such as `games/_shared/gif.js`) runs the tests of the games that load it.
 - **The viewer pages in `dev/viewer/`** run the tests named after them.
-- **Docs, the generators in `dev/art/`, `dev/covers/` and `dev/models/`, and the design pages in `dev/mockups/`** run nothing.
+- **Docs, the generators in `dev/art/`, `dev/covers/` and `dev/models/`, the design pages in `dev/mockups/`, and `standalone/`** run nothing. `standalone/hobnail` has tests of its own, listed in its README.
 - **Anything shared by every game** runs the whole suite: `src/`, `index.html`, `kit.js`, `vendor/` or `harness.cjs`.
 
 Games live in their own folders and only one is mounted at a time, so a change to one game can't break another.
