@@ -1,14 +1,14 @@
 // Hobnail: the sound, all of it made here from noise and simple waves. Nothing is played before the first key or click.
 //
 //   const sound = Hobnail.makeSound(); sound.on(true);
-//   sound.air({ wind, height, cave, hum, motor, crane, train, sing });     every frame, 0 to 1 each
+//   sound.air({ wind, height, cave, hum, motor, crane, train, sing, rain });     every frame, 0 to 1 each
 //   sound.step(metres, big);  sound.horn(metres, deep);  sound.foot(kind);  sound.line();  sound.hit();  sound.jet(0..1)
 //
 // A giant's step comes as late as sound takes to get here (340 m a second): the foot is down, and then you hear it.
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), { min, max, exp, random } = Math;
   H.makeSound = () => {
-    let ac = null, out, noise, wind, low, cave, hum, jet, rush, song, room, whine, live = false;
+    let ac = null, out, noise, wind, low, wet, cave, hum, jet, rush, song, room, whine, live = false;
     const node = (make, set = {}, to = out) => { const n = ac[make](); for (const [k, v] of Object.entries(set)) if (n[k] && n[k].setValueAtTime) n[k].value = v; else n[k] = v; if (to) n.connect(to); return n; };
     const source = (filter, gain, loop = true) => { const g = node('createGain', { gain }), f = node('createBiquadFilter', filter, g), s = node('createBufferSource', { buffer: noise, loop }, f); s.start(0, random() * 3); return { g, f, s }; };
     function start() {
@@ -16,7 +16,7 @@
       noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate); const d = noise.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.35 + b * 3; }
       // a big empty place: a tail made of noise that dies away
       const tail = ac.createBuffer(2, ac.sampleRate * 3.2, ac.sampleRate); for (let c = 0; c < 2; c++) { const t = tail.getChannelData(c); for (let i = 0; i < t.length; i++) t[i] = (random() * 2 - 1) * exp((-i / ac.sampleRate) * 1.9); } const conv = node('createConvolver', { buffer: tail }, node('createGain', { gain: 0.35 })); room = node('createGain', { gain: 1 }, null); room.connect(out); room.connect(conv);
-      wind = source({ type: 'bandpass', frequency: 420, Q: 0.7 }, 0); low = source({ type: 'lowpass', frequency: 90, Q: 0.4 }, 0); jet = source({ type: 'bandpass', frequency: 1300, Q: 0.8 }, 0); rush = source({ type: 'bandpass', frequency: 600, Q: 0.6 }, 0); song = node('createGain', { gain: 0 }); { const f = node('createBiquadFilter', { type: 'lowpass', frequency: 900 }, song); song.tones = [[96, 'sawtooth'], [144.5, 'triangle'], [290, 'triangle']].map(([v, type]) => { const o = node('createOscillator', { frequency: v, type }, f); o.start(); return [o, v]; }); }
+      wind = source({ type: 'bandpass', frequency: 420, Q: 0.7 }, 0); low = source({ type: 'lowpass', frequency: 90, Q: 0.4 }, 0); wet = source({ type: 'highpass', frequency: 2600, Q: 0.3 }, 0); jet = source({ type: 'bandpass', frequency: 1300, Q: 0.8 }, 0); rush = source({ type: 'bandpass', frequency: 600, Q: 0.6 }, 0); song = node('createGain', { gain: 0 }); { const f = node('createBiquadFilter', { type: 'lowpass', frequency: 900 }, song); song.tones = [[96, 'sawtooth'], [144.5, 'triangle'], [290, 'triangle']].map(([v, type]) => { const o = node('createOscillator', { frequency: v, type }, f); o.start(); return [o, v]; }); }
       cave = node('createGain', { gain: 0 }); for (const f of [55, 82.6, 110.4]) node('createOscillator', { frequency: f, type: 'sine' }, cave).start(); whine = node('createGain', { gain: 0 }); { const f = node('createBiquadFilter', { type: 'bandpass', frequency: 640, Q: 1.4 }, whine); whine.pitch = [node('createOscillator', { frequency: 118, type: 'sawtooth' }, f), node('createOscillator', { frequency: 237, type: 'sawtooth' }, f)]; whine.pitch.forEach((o) => o.start()); } hum = node('createGain', { gain: 0 }); const hf = node('createBiquadFilter', { type: 'lowpass', frequency: 160 }, hum); for (const f of [36, 36.7, 72.3]) node('createOscillator', { frequency: f, type: 'sawtooth' }, hf).start();
     }
     const to = (p, v, t = 0.25) => p.setTargetAtTime(v, ac.currentTime, t);
@@ -27,7 +27,7 @@
       get live() { return live; },
       on(v) { live = v; if (v) start(); if (!ac) return; if (v && ac.state !== 'running') ac.resume().catch(() => {}); to(out.gain, v ? 0.8 : 0, 0.1); },
       hush(v) { if (ac) to(out.gain, v || !live ? 0 : 0.8, 0.15); },
-      air({ wind: w = 0, height = 0, cave: c = 0, hum: k = 0, motor = 0, crane = 0, train = 0, sing = 1 }) { if (!ok()) return; const gust = 0.8 + 0.2 * Math.sin(ac.currentTime * 0.6) * Math.sin(ac.currentTime * 0.23 + 1); to(wind.g.gain, (0.05 + 0.3 * w) * gust * (1 - c * 0.7)); to(wind.f.frequency, 260 + 500 * w + 260 * height); to(low.g.gain, 0.1 + 0.16 * motor); to(cave.gain, c * 0.035, 1); to(hum.gain, k * 0.2, 0.4); to(rush.g.gain, 0.9 * train * train, 0.09); to(rush.f.frequency, 260 + 620 * sing, 0.09); to(song.gain, 0.07 * train, 0.1); song.tones.forEach(([o, v]) => to(o.frequency, v * sing, 0.08)); to(whine.gain, crane ? 0.02 + 0.05 * crane : 0, 0.08); whine.pitch.forEach((o, i) => to(o.frequency, (i ? 237 : 118) * (0.7 + 0.5 * crane), 0.12)); },
+      air({ wind: w = 0, height = 0, cave: c = 0, hum: k = 0, motor = 0, crane = 0, train = 0, sing = 1, rain = 0 }) { if (!ok()) return; const gust = 0.8 + 0.2 * Math.sin(ac.currentTime * 0.6) * Math.sin(ac.currentTime * 0.23 + 1); to(wind.g.gain, (0.05 + 0.3 * w) * gust * (1 - c * 0.7)); to(wind.f.frequency, 260 + 500 * w + 260 * height); to(low.g.gain, 0.1 + 0.16 * motor); to(wet.g.gain, rain * 0.16 * (0.85 + 0.15 * gust), 0.6); to(cave.gain, c * 0.035, 1); to(hum.gain, k * 0.2, 0.4); to(rush.g.gain, 0.9 * train * train, 0.09); to(rush.f.frequency, 260 + 620 * sing, 0.09); to(song.gain, 0.07 * train, 0.1); song.tones.forEach(([o, v]) => to(o.frequency, v * sing, 0.08)); to(whine.gain, crane ? 0.02 + 0.05 * crane : 0, 0.08); whine.pitch.forEach((o, i) => to(o.frequency, (i ? 237 : 118) * (0.7 + 0.5 * crane), 0.12)); },
       /** Two notes on a pipe: something is ready. */
       chime() { if (!ok()) return; const t = ac.currentTime; [392, 587].forEach((f, i) => { const g = node('createGain', { gain: 0 }, room), o = node('createOscillator', { type: 'triangle', frequency: f }, g); g.gain.setValueAtTime(0, t + i * 0.22); g.gain.linearRampToValueAtTime(0.16, t + i * 0.22 + 0.02); g.gain.exponentialRampToValueAtTime(0.0006, t + i * 0.22 + 1.3); o.start(t + i * 0.22); o.stop(t + i * 0.22 + 1.4); }); },
       jet(v) { if (ok()) to(jet.g.gain, v * 0.22, 0.05); },

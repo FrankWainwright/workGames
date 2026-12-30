@@ -4,7 +4,7 @@
 //   fx.puff(at, { n, size, wide, up, colour, life });  fx.line(from, to) or fx.line(null);  fx.jets(dwarf, strong)
 //   fx.wear(actor, group)      flames and the lamp's beam of a machine;  fx.step(dt, eye, { flakes, colour })
 (() => {
-  const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE, { sin, cos, PI, random, min, max } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), POOL = 260;
+  const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE, { sin, cos, PI, random, min, max } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), POOL = 420;
   H.makeFx = (look) => {
     const all = new THREE.Group(), P = H.shaders, soft = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
     // ------------------------------------------------------------ dust

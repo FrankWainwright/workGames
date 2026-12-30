@@ -24,7 +24,7 @@
     ${H.MATS.map((m, i) => `#define ${m.toUpperCase()} ${i}`).join('\n')}
     uniform vec3 uEye, uL, uTop, uMid, uHaze, uGlow, uDim, uDeep; uniform vec4 uAir; // uAir: how thick the air is, how high it reaches, its floor, how much of it is the cave's
     uniform vec4 uDeck; uniform vec3 uCloud; // uDeck: where the clouds begin and end, how thick they are, how much of the sky they cover
-    uniform float uTime, uPix;
+    uniform float uTime, uPix; uniform vec4 uGale; uniform vec2 uWet; // uGale: which way the wind goes, how much it carries along the ground, how much of a storm is here; uWet: how wet the ground is, how far the wind has come
     float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
     float noise(vec3 x) {
       vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -54,8 +54,14 @@
   const SHADOW = `
     uniform highp sampler2D uShade; uniform mat4 uCast[4]; uniform vec4 uCastSize; uniform float uShadeOn;
     float tap(vec2 q, vec2 lo, vec2 hi, float z) { return step(z, textureLod(uShade, clamp(q, lo, hi), 0.0).x); }
+    // the clouds throw shadows that wander over the land: the same wind, but gaps of their own, or it would nearly always be shade
+    float overcast(vec3 p) {
+      if (uDeck.w <= 0.0 || p.y > uDeck.y) return 0.0;
+      vec2 q = p.xz + uL.xz / max(uL.y, 0.25) * (uDeck.x - p.y) - vec2(uTime * 13.0, uTime * 5.0); float n = noise(vec3(q * 0.00125, 3.0)) * 0.74 + noise(vec3(q * 0.0046, 6.0)) * 0.26;
+      return max(smoothstep(0.50, 0.57, n), uGale.w);
+    }
     // 1 in the light, 0 in the shade
-    float shadow(vec3 p, vec3 n) {
+    float shade(vec3 p, vec3 n) {
       if (uShadeOn < 0.5) return 1.0;
       for (int i = 0; i < 4; i++) {
         float texel = uCastSize[i] * 2.0 / ${SHADE}.0;
@@ -68,7 +74,8 @@
         }
       }
       return 1.0;
-    }`;
+    }
+    float shadow(vec3 p, vec3 n) { return uShadeOn < 0.5 ? 1.0 : shade(p, n) * (1.0 - 0.8 * overcast(p)); }`;
 
   const LAMP = `
     uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampCol[${LAMPS}];
@@ -210,7 +217,7 @@
 
   // ------------------------------------------------------------------ the sky
   const SKY = `${LIB} ${OUT}
-    in vec2 vAt; uniform mat4 uBack; uniform float uPaper; uniform vec3 uMoon;
+    in vec2 vAt; uniform mat4 uBack; uniform float uPaper, uNight; uniform vec3 uMoon;
     void main() {
       vec4 a = uBack * vec4(vAt * 2.0 - 1.0, 1.0, 1.0); vec3 d = normalize(a.xyz / a.w - uEye);
       if (uPaper > 0.5) { oCol = vec4(vec3(0.972, 0.966, 0.945) - (noise(vec3(gl_FragCoord.xy * 0.5, 1.0)) - 0.5) * 0.018, 0.0); oInk = vec4(4.0, 0.0, 0.0, 0.0); return; }
@@ -242,6 +249,11 @@
       c = mix(c, h, exp(-max(y, 0.0) * 9.0)); if (y < 0.0) c = h;
       c = mix(c, uGlow, smoothstep(0.93, 1.0, sun) * 0.45 + smoothstep(0.99, 1.0, sun) * 0.3); if (sun > 0.99955) { c = vec3(1.0, 0.99, 0.93); glow = uGlow * 1.5; id = 4.0; }
       c = mix(c, uHaze * 0.5, uAir.w);
+      if (uNight > 0.01 && y > 0.03) { // northern lights: folded curtains, three deep, that wander
+        vec2 p = d.xz / (y + 0.16); float lay = 0.0, top = 0.0;
+        for (int i = 0; i < 3; i++) { float f = float(i), x = p.x * 0.8 + p.y * 0.35 + f * 1.7, fold = noise(vec3(x * 0.9, uTime * 0.02 + f * 5.0, f)) * 2.2 + noise(vec3(x * 2.7, uTime * 0.05, f + 4.0)) * 0.5, e = p.y - p.x * 0.3 - fold + 0.6 + f * 1.1, ray = 0.45 + 0.55 * noise(vec3(x * 13.0 + fold * 3.0, uTime * 0.11, f + 9.0)); float b = smoothstep(-0.05, 0.02, e) * smoothstep(0.85, 0.0, e) * ray; lay += b; top += b * smoothstep(0.1, 0.6, e); }
+        c += (mix(vec3(0.16, 0.62, 0.46), vec3(0.42, 0.26, 0.62), clamp(top / max(lay, 0.01), 0.0, 1.0)) * lay) * uNight * smoothstep(0.03, 0.2, y) * 0.62;
+      }
       { vec2 k = deck(uEye + d * 24000.0); c = mix(c, cloudColour(d, k.y), k.x); glow *= 1.0 - k.x; if (k.x > 0.5) id = 1.0; }
       oCol = vec4(c + glow, id > 1.5 ? 0.62 : 1.0); oInk = vec4(id * 4.0, 0.0, 0.0, 0.0);
     }`;
@@ -259,7 +271,7 @@
     }`;
 
   // ------------------------------------------------------------------ the end
-  const END = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uMain, uInk, uGlowMap; uniform vec2 uSize; uniform float uUnit, uDark, uFast; uniform vec3 uHaze;
+  const END = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uMain, uInk, uGlowMap, uRays; uniform vec2 uSize; uniform float uUnit, uDark, uFast, uRayOn; uniform vec3 uHaze, uGlow;
     float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
     float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(vec3(i, 1.0)), hash(vec3(i + vec2(1, 0), 1.0)), f.x), mix(hash(vec3(i + vec2(0, 1), 1.0)), hash(vec3(i + vec2(1, 1), 1.0)), f.x), f.y); }
     float ink(vec2 uv, float r, out float air) {
@@ -288,13 +300,17 @@
       float close = smoothstep(0.07, 0.3, textureLod(uInk, q, 0.0).w); if (close > 0.0) e = max(e, ink(q, uUnit * (1.3 + 1.5 * k), a2) * close);
       vec3 inkc = mix(vec3(0.045, 0.045, 0.075), uHaze * 0.55, smoothstep(0.1, 0.95, air) * 0.8);
       vec3 col = mix(c.rgb, inkc, e * (1.0 - smoothstep(0.35, 0.9, air)));
-      col += textureLod(uGlowMap, vAt, 0.0).rgb * 0.9;
+      col += textureLod(uGlowMap, vAt, 0.0).rgb * 0.9; col += uGlow * textureLod(uRays, vAt, 0.0).r * uRayOn;
       vec2 v = vAt - 0.5; col *= 1.0 - dot(v, v) * (0.18 + uDark * 0.35);
       col = mix(col, vec3(1.0), uFast * smoothstep(0.32, 0.72, length(v * vec2(1.0, 0.8))) * step(0.72, noise(vec2(atan(v.y, v.x) * 38.0, floor(uFast * 7.0)))) * 0.5);
       o = vec4(min(col, 1.0), 1.0);
     }`;
   const BLUR = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uFrom; uniform vec2 uStep; uniform float uCut;
     void main() { vec3 c = vec3(0.0); float w = 0.0; for (int i = -4; i <= 4; i++) { float g = exp(-float(i * i) / 7.0); vec3 s = min(textureLod(uFrom, vAt + uStep * float(i), 0.0).rgb, 4.0); c += max(s - uCut, 0.0) * g; w += g; } o = vec4(c / w, 1.0); }`;
+  // light that falls past things: from every spot towards the sun, how much of the way is open sky
+  const RAYS = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uFrom; uniform vec3 uSun; uniform float uWide;
+    float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    void main() { vec2 d = uSun.xy - vAt, st = d / 18.0, p = vAt + st * hash(vec3(gl_FragCoord.xy, 5.0)); float a = 0.0, w = 1.0, sum = 0.0; for (int i = 0; i < 18; i++) { vec2 q = clamp(p, 0.001, 0.999); a += step(textureLod(uFrom, q, 0.0).w, 1e-6) * w; sum += w; w *= 0.94; p += st; } float l = length(d * vec2(uWide, 1.0)); a /= sum; o = vec4(vec3(a * a * smoothstep(1.25, 0.05, l) * uSun.z), 1.0); }`;
   // softens what is left of the steps along edges (the idea of FXAA, in a few lines)
   const SOFT = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uFrom; uniform vec2 uSize;
     float lum(vec3 c) { return dot(c, vec3(0.3, 0.6, 0.1)); }
@@ -337,11 +353,12 @@
       this.shade = this.depth(SHADE * 2);
       this.u = { uEye: u(V3()), uL: u(V3(-0.6, 0.52, 0.6).normalize()), uTop: u(V3()), uMid: u(V3()), uHaze: u(V3()), uGlow: u(V3()), uDim: u(V3()), uDeep: u(V3()), uAir: u(new THREE.Vector4()), uDeck: u(new THREE.Vector4(0, 0, 0, 0)), uCloud: u(V3(0.8, 0.82, 0.85)), uTime: u(0), uPix: u(0.001),
         uShade: u(this.shade.depthTexture), uCast: u(CASTS.map(() => new THREE.Matrix4())), uCastSize: u(new THREE.Vector4(...CASTS)), uShadeOn: u(1), uLampAt: u(Array.from({ length: LAMPS }, () => new THREE.Vector4())), uLampCol: u(Array.from({ length: LAMPS }, () => V3())),
-        uAtlas: u(H.atlas.paint()), uBlink: u(1), uMoon: u(V3(0.42, 0.4, -0.82).normalize()), uPaper: u(0), uSpan: u(3) };
+        uAtlas: u(H.atlas.paint()), uBlink: u(1), uMoon: u(V3(0.42, 0.4, -0.82).normalize()), uPaper: u(0), uSpan: u(3), uGale: u(new THREE.Vector4(1, 0, 0, 0)), uWet: u(new THREE.Vector2()), uNight: u(0) };
       this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
       this.quad.frustumCulled = false; this.flat = new THREE.Scene(); this.flat.add(this.quad);
       this.sky = this.screen(SKY, { ...this.u, uBack: u(new THREE.Matrix4()) });
-      this.end = this.screen(END, { uMain: u(null), uInk: u(null), uGlowMap: u(null), uSize: u(new THREE.Vector2()), uUnit: u(1), uDark: u(0), uFast: u(0), uHaze: this.u.uHaze });
+      this.end = this.screen(END, { uMain: u(null), uInk: u(null), uGlowMap: u(null), uSize: u(new THREE.Vector2()), uUnit: u(1), uDark: u(0), uFast: u(0), uHaze: this.u.uHaze, uGlow: this.u.uGlow, uRays: u(null), uRayOn: u(0) });
+      this.rays = this.screen(RAYS, { uFrom: u(null), uSun: u(V3()), uWide: u(1) }); this.shafts = 1;
       this.blur = this.screen(BLUR, { uFrom: u(null), uStep: u(new THREE.Vector2()), uCut: u(0) });
       this.smooth = this.screen(SOFT, { uFrom: u(null), uSize: u(new THREE.Vector2()) });
       this.air = { ...AIRS.paper }; this.setAir({ paper: 1 });
@@ -470,10 +487,10 @@
       w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
       if (w === this.w && h === this.h) return;
       this.w = w; this.h = h; this.gl.setSize(w, h, false);
-      for (const t of [this.main, this.g1, this.g2, this.last]) if (t) t.dispose();
+      for (const t of [this.main, this.g1, this.g2, this.r1, this.r2, this.last]) if (t) t.dispose();
       const m = (this.main = new THREE.WebGLMultipleRenderTargets(w, h, 2, { stencilBuffer: true })); /* the stencil is not used: without it the depths get only 16 bits, and a window fights with its wall from 60 m on */ m.texture.forEach((t) => { t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; }); m.texture[1].minFilter = m.texture[1].magFilter = THREE.NearestFilter;
       const small = () => new THREE.WebGLRenderTarget(Math.ceil(w / 4), Math.ceil(h / 4), { type: THREE.HalfFloatType, depthBuffer: false });
-      this.g1 = small(); this.g2 = small(); this.last = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
+      this.g1 = small(); this.g2 = small(); this.r1 = small(); this.r2 = small(); this.last = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     }
     fill(material, target) { this.quad.material = material; this.gl.setRenderTarget(target); this.gl.render(this.flat, this.cam); }
 
@@ -517,10 +534,13 @@
       this.stats = { calls: r.info.render.calls, tris: r.info.render.triangles };
       const go = (from, to, x, y, cut) => { const q = this.blur.uniforms; q.uFrom.value = from; q.uStep.value.set(x, y); q.uCut.value = cut; this.fill(this.blur, to); };
       go(this.main.texture[0], this.g1, 2.5 / this.w, 0, 1.02); go(this.g1.texture, this.g2, 0, 5 / this.h, 0); go(this.g2.texture, this.g1, 12 / this.w, 0, 0); go(this.g1.texture, this.g2, 0, 12 / this.h, 0);
-      const e = this.end.uniforms; e.uMain.value = this.main.texture[0]; e.uInk.value = this.main.texture[1]; e.uGlowMap.value = this.g2.texture; e.uSize.value.set(this.w, this.h); e.uUnit.value = Math.max(0.85, this.h / 820) * line; e.uDark.value = dark; e.uFast.value = fast;
+      // shafts of light: only with the sun in front, and not on a slow PC
+      const s = u.uL.value.clone().transformDirection(C.matrixWorldInverse), x = -s.x / s.z / (Math.tan((fov * Math.PI) / 360) * C.aspect), y = -s.y / s.z / Math.tan((fov * Math.PI) / 360), in_ = s.z < -0.05 && !paper && this.ease < 3 ? this.shafts * Math.max(0, 1 - Math.max(0, Math.abs(x) - 1) * 1.6) * Math.max(0, 1 - Math.max(0, Math.abs(y) - 1) * 1.6) : 0;
+      if (in_ > 0.02) { const q = this.rays.uniforms; q.uFrom.value = this.main.texture[1]; q.uSun.value.set(x * 0.5 + 0.5, y * 0.5 + 0.5, 1); q.uWide.value = C.aspect; this.fill(this.rays, this.r1); go(this.r1.texture, this.r2, 3 / this.w, 0, 0); go(this.r2.texture, this.r1, 0, 3 / this.h, 0); }
+      const e = this.end.uniforms; e.uRays.value = this.r1.texture; e.uRayOn.value = in_ * 0.42; e.uMain.value = this.main.texture[0]; e.uInk.value = this.main.texture[1]; e.uGlowMap.value = this.g2.texture; e.uSize.value.set(this.w, this.h); e.uUnit.value = Math.max(0.85, this.h / 820) * line; e.uDark.value = dark; e.uFast.value = fast;
       this.fill(this.end, this.last); this.smooth.uniforms.uFrom.value = this.last.texture; this.smooth.uniforms.uSize.value.set(this.w, this.h); this.fill(this.smooth, null);
     }
-    dispose() { this.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.userData.main, o.userData.depth]) if (m) m.dispose(); } }); for (const t of [this.main, this.g1, this.g2, this.last, this.shade]) if (t) t.dispose(); this.gl.dispose(); }
+    dispose() { this.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.userData.main, o.userData.depth]) if (m) m.dispose(); } }); for (const t of [this.main, this.g1, this.g2, this.r1, this.r2, this.last, this.shade]) if (t) t.dispose(); this.gl.dispose(); }
   }
   H.makeLook = (canvas) => new Look(canvas);
   H.shaders = { LIB, SHADOW, LAMP, OUT, PEN, DEPTH };
