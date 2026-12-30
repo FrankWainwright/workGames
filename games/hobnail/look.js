@@ -18,7 +18,7 @@
 //   look.frame({ eye, aim, fov, time });   look.pic: what is switched on (picture.js); look.ease: 0 to 3, how much is left out
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE;
-  const SPLIT = 70, FAR = 26000, NEAR = 0.12, CASTS = [14, 70, 380, 2300], SHADE = 2048, LAMPS = 12, NOISE = 64;
+  const SPLIT = 70, FAR = 26000, NEAR = 0.12, CASTS = [14, 70, 380, 2300], SHADE = 2048, LAMPS = 12, BULBS = 20, NOISE = 64;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), hex = (c) => V3(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255));
 
   // ------------------------------------------------------------------ what every shader shares
@@ -120,6 +120,61 @@ ${THROW}
       return mix(o, deep, two);
     }`;
 
+  // ------------------------------------------------------------------ indoors: the inside of the truck
+  // A room has light of its own: the lamps that are on, the stove, and what comes in by the windows. All of it is in the metres of the room, so it
+  // rides along when the truck does. Only what is made with indoor: true pays for this (the define INDOOR). home-look.js says what shines.
+  // The four materials of a home: wood (aUv: which way the grain goes, how wide a board is), weave (which pattern, its other colour), rug and ember.
+  const ROOM = `
+    uniform mat4 uRoom; uniform vec4 uBulbAt[${BULBS}], uRoomDim; uniform vec3 uBulbCol[${BULBS}], uSunIn; uniform float uFire;
+    // how much of the room a place is: all of it in the house and the loft, less and less of it through the passage to the seats
+    float roomy(vec3 q) {
+      float up = step(3.42, q.y), end = mix(2.3, 3.5, up); if (abs(q.x) > 1.47 || q.y < 1.6 || q.y > 5.2 || q.z < -3.25 || q.z > end) return 0.0;
+      return mix(smoothstep(2.0, 0.95, q.z), 1.0, up) * uRoomDim.w;
+    }
+    // laid on in steps, like everything here, but warm: c in the light of all lamps at q. sun: how much of the sun falls there
+    vec3 roomLight(vec3 c, vec3 q, vec3 n, float ao, float g, float sun) {
+      vec3 sum = uRoomDim.rgb * (0.35 + 0.65 * ao) + uSunIn * sun;
+      for (int i = 0; i < ${BULBS}; i++) { vec4 a = uBulbAt[i]; if (a.w <= 0.0) break; vec3 d = a.xyz - q; float l = length(d), k = max(1.0 - l / a.w, 0.0); sum += uBulbCol[i] * (k * k * (0.3 + 0.7 * max(dot(n, d) / max(l, 0.02), 0.0))) * mix(0.45, 1.0, ao); }
+      float top = max(sum.r, max(sum.g, sum.b)), b = top * mix(0.72, 1.0, ao) + (g - 0.5) * 0.09;
+      float lev = 0.2 + 0.2 * smoothstep(0.17, 0.21, b) + 0.22 * smoothstep(0.36, 0.41, b) + 0.2 * smoothstep(0.62, 0.68, b) + 0.2 * smoothstep(0.98, 1.06, b); lev = mix(lev, clamp(0.12 + b * 0.8, 0.0, 1.1), 0.45);
+      return c * lev * mix(vec3(1.0), sum / max(top, 0.001), 0.62) * 1.12;
+    }
+    vec2 flat2(vec3 p, vec3 n) { vec3 a = abs(n); return a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.zy : p.xy; }
+    vec3 wooden(vec3 c, vec2 uv, float id, float px) {
+      vec3 a = abs(vOn); float al, ac, end; // along the grain, across it, and whether this is where it was sawn off
+      if (uv.x < 0.25) { al = vObj.x; ac = a.y > a.z ? vObj.z : vObj.y; end = a.x; } else if (uv.x < 0.75) { al = vObj.y; ac = a.x > a.z ? vObj.z : vObj.x; end = a.y; } else { al = vObj.z; ac = a.x > a.y ? vObj.y : vObj.x; end = a.z; }
+      float w = uv.y * 0.5, e = id, seam = 0.0;
+      if (w > 0.01) { float b = ac / w, i = floor(b), f = fract(b), h = hash(vec3(i, id, 3.0)); seam = smoothstep(max(0.0035, px * 1.5), max(0.0012, px * 0.5), min(f, 1.0 - f) * w); c *= 0.9 + 0.17 * h; e += i * 3.0; al += h * 5.0; }
+      ac += (noise(vec3(al * 1.7, ac * 3.0, e)) - 0.5) * 0.035;
+      vec2 kc = vec2(0.62, max(w, 0.13)), ki = floor(vec2(al, ac) / kc); float kh = hash(vec3(ki, e)); vec2 kd = vec2(al, ac) - (ki + vec2(0.3 + 0.4 * kh, 0.35 + 0.3 * fract(kh * 7.0))) * kc; float knot = length(kd * vec2(0.55, 1.0)); if (kh > 0.8) ac += 0.012 * exp(-knot * knot * 1800.0) * sign(kd.y);
+      float near = 1.0 - smoothstep(0.003, 0.012, px), one = noise(vec3(al * 1.5, ac * 36.0, e)), two = noise(vec3(al * 4.0, ac * 120.0, e + 9.0));
+      c *= 1.0 - (0.2 * smoothstep(0.5, 0.64, one) + 0.09 * smoothstep(0.55, 0.7, two)) * near; if (kh > 0.8) c *= 1.0 - near * (0.5 * smoothstep(0.015, 0.009, knot) + 0.16 * smoothstep(0.004, 0.0, abs(knot - 0.021)));
+      if (end > 0.75) c *= 0.82; return c * (1.0 - 0.62 * seam);
+    }
+    vec3 woven(vec3 c, vec2 uv, vec2 q, float id, float px) {
+      float k = floor(uv.x * 5.0 + 0.5), near = 1.0 - smoothstep(0.002, 0.006, px); vec3 b = uv.y < 0.25 ? vec3(0.87, 0.81, 0.67) : uv.y < 0.75 ? c * 0.55 : vec3(0.83, 0.47, 0.24);
+      if (k == 1.0) { float f = fract(q.x / 0.085); c = mix(c, b, step(0.16, f) * step(f, 0.34) * 0.8 + step(0.44, f) * step(f, 0.48) * 0.8 + step(0.02, f) * step(f, 0.06) * 0.8); }
+      else if (k == 2.0) { vec2 f = fract(q / 0.13), w = step(vec2(0.1), f) * step(f, vec2(0.42)), t = step(vec2(0.66), f) * step(f, vec2(0.71)); c = mix(c, b, 0.3 * (w.x + w.y)); c = mix(c, c * 0.5, max(t.x, t.y) * 0.8); }
+      else if (k == 3.0) { // patches, each cut from something else, with the stitches showing
+        vec2 s = q / 0.17, i = floor(s), f = fract(s); float h = hash(vec3(i, 4.0)), h2 = hash(vec3(i, 9.0));
+        c = h < 0.2 ? vec3(0.6, 0.3, 0.22) : h < 0.37 ? vec3(0.76, 0.58, 0.28) : h < 0.54 ? vec3(0.31, 0.43, 0.37) : h < 0.7 ? vec3(0.3, 0.41, 0.5) : h < 0.86 ? vec3(0.83, 0.76, 0.61) : vec3(0.45, 0.31, 0.38);
+        if (h2 < 0.3) { vec2 d = fract(s * 5.0) - 0.5; c = mix(c, vec3(0.88, 0.8, 0.64), step(length(d), 0.22) * 0.7); } else if (h2 < 0.55) c = mix(c, c * 0.62, step(0.5, fract((f.x + (h2 < 0.42 ? f.y : 0.0)) * 5.0))); else if (h2 < 0.7) { vec2 d = abs(f - 0.5); c = mix(c, vec3(0.86, 0.72, 0.5), step(d.x + d.y, 0.3) * 0.8); }
+        vec2 e = min(f, 1.0 - f); float m = min(e.x, e.y); c *= 1.0 - 0.45 * smoothstep(0.035, 0.0, m); c = mix(c, vec3(0.92, 0.86, 0.72), step(abs(m - 0.07), 0.012) * step(0.45, fract((e.x < e.y ? f.y : f.x) * 9.0)) * near * 0.8);
+      }
+      else if (k == 4.0) { vec2 s = q / vec2(0.026, 0.02); float x = abs(fract(s.x) - 0.5), r = fract(s.y + x * 1.1); c *= 1.0 - near * (0.3 * smoothstep(0.32, 0.12, r) + 0.2 * smoothstep(0.42, 0.5, x)); }
+      if (k != 4.0) c *= 1.0 + (noise(vec3(q.x * 420.0, q.y * 60.0, id)) + noise(vec3(q.x * 60.0, q.y * 420.0, id + 5.0)) - 1.0) * 0.2 * near;
+      return c;
+    }
+    vec3 rugged(vec2 uv, vec3 c, float px) { // wool, knotted by hand: a border of teeth, and stars down the middle
+      vec2 S = vec2(0.84, 2.14), p = uv * S, e = min(p, S - p); float m = min(e.x, e.y), al = e.x < e.y ? p.y : p.x; vec3 cream = vec3(0.86, 0.79, 0.64), blue = vec3(0.2, 0.29, 0.37), gold = vec3(0.75, 0.55, 0.26);
+      p = floor(p / 0.01) * 0.01 + 0.005; // knots
+      float x = abs(p.x - 0.42), y = abs(fract(p.y / 0.428) - 0.5) * 0.428, d = x + y * 1.15; vec3 o = c;
+      o = mix(o, blue, step(d, 0.24)); o = mix(o, cream, step(d, 0.2)); o = mix(o, c * 0.8, step(d, 0.175)); o = mix(o, gold, step(d, 0.11)); o = mix(o, blue, step(d, 0.06)); o = mix(o, cream, step(max(x, y), 0.012));
+      { float a = abs(p.x - 0.42) - 0.235, b = abs(fract(p.y / 0.428 + 0.5) - 0.5) * 0.428; o = mix(o, gold, step(abs(a) + b, 0.045)); o = mix(o, blue, step(abs(a) + b, 0.02)); }
+      if (m < 0.115) { o = blue; float t = abs(fract(al / 0.07) - 0.5) * 0.07; if (m > 0.035 && m < 0.1) o = mix(blue, cream, step((m - 0.035) * 0.55, t)); } if (abs(m - 0.118) < 0.008 || abs(m - 0.03) < 0.007) o = gold; if (m < 0.014) o = c * 0.7;
+      return o * (0.9 + 0.2 * noise(vec3(uv * S * 130.0, 2.0)) * (1.0 - smoothstep(0.003, 0.012, px)));
+    }`;
+
   // ------------------------------------------------------------------ made things: machines, crates, dwarves
   const madeVert = (skin, bones) => `${LIB}
     in vec3 position; in vec4 aNor, aCol, aMore; in vec2 aUv;
@@ -163,6 +218,9 @@ ${THROW}
       float n = mix(noise(q + float(vMore.y)), noise(q * 0.5 + float(vMore.y)), e - f);
       return mix(n, 0.5, smoothstep(0.5, 1.4, gDist * uPix / want));
     }
+#ifdef INDOOR
+${ROOM}
+#endif
     float pupil(float size) { vec3 d = normalize(vOn); return smoothstep(size, size - 0.05, acos(clamp(dot(d, normalize(vec3(0.0, -0.04, 1.0))), -1.0, 1.0))); }
     void main() {
       vec4 pic = texture(uAtlas, vUv), crisp = texture(uAtlas, vUv, -2.5); // before any branch, or Direct3D will not have it
@@ -203,6 +261,19 @@ ${THROW}
         float w = crisp.r * step(0.4, crisp.a), on = step(0.5, crisp.g / max(crisp.r, 0.01)) * w; if (w < 0.3) discard; // sharper than it should be, or the windows melt away in the distance
         c = mix(vec3(0.07, 0.1, 0.24), vec3(1.0, 0.8, 0.36), on); c *= 1.0 - 0.6 * crisp.b * on; glow = vec3(1.0, 0.62, 0.22) * on * 0.75 * (1.0 - 0.7 * crisp.b); ao = 1.0;
       }
+#ifdef INDOOR
+      if (m == WOOD) c = wooden(c, vUv, float(vMore.y), px);
+      if (m == WEAVE) c = woven(c, vUv, flat2(vObj, vOn), float(vMore.y), px);
+      if (m == RUG) c = rugged(vUv, c, px);
+      if (m == EMBER) {
+        if (vCol.b > 0.9) { // a flame: a picture that stands on the logs. It licks upwards and never flashes
+          vec2 u = vUv; float f = fbm(vec3((u.x - 0.5) * 3.2 + float(vMore.y), u.y * 2.0 - uTime * 1.15, uTime * 0.25)), k = 1.12 - abs(u.x - 0.5) * 2.1 - u.y * (1.75 - uFire * 0.75) + (f - 0.5) * 1.5; if (k < 0.2) discard;
+          c = mix(vec3(0.93, 0.33, 0.1), vec3(1.0, 0.72, 0.25), smoothstep(0.38, 0.46, k)); c = mix(c, vec3(1.0, 0.95, 0.68), smoothstep(0.72, 0.8, k)); glow = c * 0.7; line = 0.0;
+        } else { // the pane of the stove: soot in its corners
+          vec2 u = abs(vUv - 0.5) * 2.0; float k = max(u.x, u.y) + (noise(vec3(vUv * 7.0, 2.0)) - 0.5) * 0.5; if (k < 0.86) discard; c = mix(vec3(0.1, 0.07, 0.06), vec3(0.5, 0.2, 0.08), uFire * smoothstep(1.2, 0.8, k)); line = 0.0;
+        }
+      }
+#endif
       float s = shadow(vPos, n), l = dot(n, uL) * 0.9 + 0.1; if (skin) s = max(s, 0.62);
       float t = min(l, s * 1.5 - 0.32) + (ao - 0.75) * 0.75 + (fbm(vObj * 17.0 * pow(1.4 / max(uTall.x, 1.4), 0.75)) - 0.5) * 0.3 + (g - 0.5) * 0.16;
       t -= uAir.w * 0.25;
@@ -218,6 +289,9 @@ ${THROW}
       o = mix(o, vec3(0.99), miss * 0.8 * (1.0 - uAir.w * 0.6));
       if (m == SKIN || m == HAIR || m == LEATHER) o = mix(o, vec3(0.03, 0.04, 0.12), smoothstep(-0.16, -0.36, vBend) * 0.92);
       if (m == SKIN || m == HAIR) o = mix(o, vec3(0.47, 0.72, 0.98), smoothstep(0.1, 0.3, vBend) * smoothstep(0.35, 0.6, l) * 0.55);
+#ifdef INDOOR
+      { vec3 q = (uRoom * vec4(vPos, 1.0)).xyz; float in_ = roomy(q); if (in_ > 0.0) { vec3 k = roomLight(c, q, normalize(mat3(uRoom) * n), ao, g, step(0.45, s) * smoothstep(0.1, 0.3, l)); o = mix(o, k, in_); line = mix(line, min(line, vMore.w == 1 ? 0.34 : 0.67), in_); } if (m == EMBER) o = c; }
+#endif
       if (m == EYE) o = mix(vec3(0.9, 0.95, 1.0), vec3(0.02, 0.03, 0.1), pupil(0.42));
       if (m == PANE) { // the sky in dark glass, with two strokes of paper
         vec3 r = reflect(-v, n); float a = dot(vObj, vec3(0.62, 0.7, 0.62)) / clamp(uTall.x * 0.09, 0.35, 3.0), k = abs(fract(a) - 0.5);
@@ -396,6 +470,7 @@ ${THROW}
       this.u = { uNoise: u(dice()), uEye: u(V3()), uL: u(V3(-0.6, 0.52, 0.6).normalize()), uTop: u(V3()), uMid: u(V3()), uHaze: u(V3()), uGlow: u(V3()), uDim: u(V3()), uDeep: u(V3()), uAir: u(new THREE.Vector4()), uDeck: u(new THREE.Vector4(0, 0, 0, 0)), uCloud: u(V3(0.8, 0.82, 0.85)), uTime: u(0), uPix: u(0.001),
         uShade: u(this.shade.depthTexture), uCast: u(CASTS.map(() => new THREE.Matrix4())), uCastSize: u(new THREE.Vector4(...CASTS)), uShadeOn: u(1), uLampAt: u(Array.from({ length: LAMPS }, () => new THREE.Vector4())), uLampCol: u(Array.from({ length: LAMPS }, () => V3())),
         uAtlas: u(H.atlas.paint()), uBlink: u(1), uMoon: u(V3(0.42, 0.4, -0.82).normalize()), uPaper: u(0), uSpan: u(3), uGale: u(new THREE.Vector4(1, 0, 0, 0)), uWet: u(new THREE.Vector2()), uNight: u(0) };
+      this.room = { uRoom: u(new THREE.Matrix4()), uRoomDim: u(new THREE.Vector4(0, 0, 0, 0)), uSunIn: u(V3()), uFire: u(0), uBulbAt: u(Array.from({ length: BULBS }, () => new THREE.Vector4())), uBulbCol: u(Array.from({ length: BULBS }, () => V3())) };
       this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
       this.quad.frustumCulled = false; this.flat = new THREE.Scene(); this.flat.add(this.quad);
       this.sky = this.raw(QUAD, SKY, { ...this.u, uBack: u(new THREE.Matrix4()) }, { depthTest: true, depthWrite: false }); // it lies behind everything (0.99999), so only what is left of the picture is painted
@@ -413,19 +488,19 @@ ${THROW}
       t.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.NearestFilter;
       return t;
     }
-    raw(vertexShader, fragmentShader, uniforms, more = {}) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, defines: this.soft ? { SUMS: 1 } : {}, ...more }); }
+    raw(vertexShader, fragmentShader, uniforms, { defines = {}, ...more } = {}) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, defines: { ...(this.soft ? { SUMS: 1 } : {}), ...defines }, ...more }); }
     screen(fragment, uniforms) { return this.raw(QUAD, fragment, uniforms, { depthTest: false, depthWrite: false }); }
 
     // ---------------------------------------------------------------- things
-    /** rig.m has the bones; a dwarf's too. at: a THREE.Object3D that carries it (its matrixWorld is used). */
-    made(geometry, rig, { skin = false, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55, balls = 0 } = {}) {
+    /** rig.m has the bones; a dwarf's too. at: a THREE.Object3D that carries it (its matrixWorld is used). indoor: the light of the room reaches it. */
+    made(geometry, rig, { skin = false, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55, balls = 0, indoor = false } = {}) {
       const n = skin ? 20 : [8, 16, 32, 64, 96, 128].find((k) => k * 16 >= rig.m.length), u = (value) => ({ value }), group = new THREE.Group(), bones = new Float32Array(n * 16);
       for (let i = 0; i < n; i++) bones[i * 16] = bones[i * 16 + 5] = bones[i * 16 + 10] = bones[i * 16 + 15] = 1;
       const belts = rig.model.belts || [];
-      const uniforms = { ...this.u, uBones: u(bones), uTall: u(new THREE.Vector2(tall, tall * 6)), uDust: u(cover ? new THREE.Vector4(...hex(cover[0]), cover[1]) : new THREE.Vector4(0, 0, 0, 0)), uDirt: u(new THREE.Vector4(...hex(dirt), dirty)), uPlain: u(0), uMine: u(0),
+      const uniforms = { ...this.u, ...(indoor ? this.room : {}), uBones: u(bones), uTall: u(new THREE.Vector2(tall, tall * 6)), uDust: u(cover ? new THREE.Vector4(...hex(cover[0]), cover[1]) : new THREE.Vector4(0, 0, 0, 0)), uDirt: u(new THREE.Vector4(...hex(dirt), dirty)), uPlain: u(0), uMine: u(0),
         uBelt: u(Array.from({ length: 4 }, (_, i) => { const b = belts[i]; return b ? new THREE.Vector4(b.y, b.r, b.z0, b.z1) : new THREE.Vector4(); })), uTurn: u(Array.from({ length: 4 }, (_, i) => new THREE.Vector4(belts[i] ? belts[i].n : 1, 0, 0, 0))) };
       const vert = madeVert(skin, n);
-      const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide });
+      const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide, defines: indoor ? { INDOOR: 1 } : {} }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry.solid, main);
       mesh.userData = { main, depth, tall, bits: geometry.bits, rig }; if (geometry.bits) this.inBits(mesh);
       const settle = cover && (([c, a], k) => { const d = uniforms.uDust.value; [...hex(c)].forEach((v, i) => d.setComponent(i, d.getComponent(i) + (v - d.getComponent(i)) * k)); d.w += (a - d.w) * k; }); // what lies on it turns into what lies about
@@ -683,6 +758,6 @@ ${THROW}
       for (const t of [this.main, this.g1, this.g2, this.r1, this.r2, this.last, this.shade, this.u.uNoise.value]) if (t) t.dispose(); this.gl.dispose(); }
   }
   H.makeLook = (canvas) => new Look(canvas);
-  H.shaders = { LIB, SHADOW, LAMP, OUT, PEN, DEPTH };
+  H.shaders = { LIB, SHADOW, LAMP, OUT, PEN, DEPTH, ROOM };
   H.AIRS = AIRS; H.SPLIT = SPLIT * 1.02;
 })();

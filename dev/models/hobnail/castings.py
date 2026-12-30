@@ -403,9 +403,9 @@ class Forge(Machine):
         self.metal('grab rails', colour, bone, True).pipe([a, a + o + k, b + o - k, b], r, 7, both, curve=False)
         return self
 
-    def canopy(self, corners, bone='base', frame='dark iron', r=0.04, blind=None, colour='mustard', glass='clear', at=(0, 0, 0), both=False, shrink=0.0, bars=()):
+    def canopy(self, corners, bone='base', frame='dark iron', r=0.04, blind=None, colour='mustard', glass='clear', at=(0, 0, 0), both=False, shrink=0.0, bars=(), leave=None):
         """A faceted cab: the hull of its corners, a tube along every edge and a sheet of glass in every face.
-        blind(normal, middle): faces that are plate instead. bars: extra tubes, pairs of points."""
+        blind(normal, middle): faces that are plate instead; leave(normal, middle): faces that stay open. bars: extra tubes, pairs of points."""
         P = np.asarray(corners, float) + np.asarray(at, float)
         H = ConvexHull(P)
         faces = {}
@@ -431,6 +431,8 @@ class Forge(Machine):
             for a, b in zip(o, np.roll(o, -1)):
                 edges[tuple(sorted((int(a), int(b))))] = 1
             q = P[o]
+            if leave and leave(n, m):
+                continue
             if blind and blind(n, m):
                 self.paint('cab plates', colour, bone)._flat([(q - n * 0.004, n), (q - n * 0.03, -n)], both=both)
             elif glass == 'clear':

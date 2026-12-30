@@ -5,7 +5,7 @@
 // a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
 //   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple, picture, grip, touch,
-//                                                 ride2, jobs2, boats
+//                                                 ride2, jobs2, boats, home (the inside of the truck)
 const assert = require('assert');
 const os = require('os');
 const { fork } = require('child_process');
@@ -592,6 +592,122 @@ const PARTS = {
     assert(gap > 4.5, `it is ${gap.toFixed(1)} m from the middle of a trunk of 4 m`);
     truck.stop();
     say(`drive: ${(top * 3.6).toFixed(0)} km/h after 8 s, bends ${bar.toFixed(0)}° at the truck and ${bend.toFixed(0)}° at the trailer, a tree stops it`);
+  },
+
+  // the inside of the truck: in by the steps, everything within reach and where the picture has it, every seat with a way out of it, a kettle that
+  // boils, doors that shut before it drives, and nothing that swings itself loose
+  async home() {
+    load('models/snug');
+    const { life, solids, dwarf } = await planet();
+    const a = life.find('burrow');
+    const drive = H.makeDriver(a, { solid: () => null });
+    const home = H.makeHome(globalThis.HobnailModels.snug, a, null);
+    dwarf.home = home;
+    const { SPOTS, PERCH, F, WIDE, EYE, DOOR, OUT } = H.HOME;
+    const run = (s, input = STILL, o = {}) => { for (let i = 0; i < s * 60; i++) { life.step(1 / 60); if (o.drive) drive.step(1 / 60, o.drive); home.step(1 / 60, o); dwarf.step(1 / 60, input); } };
+    run(1);
+    assert(home.open === 1 && a.rig.get('house door') > 100, 'the door stands open for him');
+
+    // in by the steps from several places, and only by the steps
+    const come = (x, z, s, more = {}) => { const p = a.world([x, 0, z]); dwarf.put(p[0], p[2]); run(0.6); run(s, { ...STILL, y: 1, yaw: a.yaw + Math.PI / 2, ...more }); };
+    for (const z of [DOOR - 0.3, DOOR, DOOR + 0.3]) { come(-6, z, 3); assert(dwarf.room && dwarf.q[0] > -1 && abs(dwarf.q[1] - F) < 0.02, `he gets in from ${z.toFixed(1)}: ${dwarf.q}`); }
+    come(-6, DOOR, 3, { fast: true }); assert(dwarf.room, 'and at a run');
+    for (const z of [-1.7, 2.6]) { come(-6, z, 2.5); assert(!dwarf.room, `there is no way in at ${z}`); }
+
+    // where he can stand, from the door: everything has to be joined up
+    const D = 0.05;
+    const seen = new Map();
+    const key = (x, z) => `${Math.round(x / D)},${Math.round(z / D)}`;
+    const free = (x, z) => { const q = [x, 0, z]; home.clear(q); return hypot(q[0] - x, q[2] - z) < 0.012; };
+    const queue = [[-0.5, DOOR]];
+    seen.set(key(-0.5, DOOR), queue[0]);
+    while (queue.length) for (const [x, z] of [queue.shift()]) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = [x + i * D, z + j * D]; if (!seen.has(key(...n)) && abs(n[0]) < 3 && abs(n[1]) < 4 && n[0] > OUT && free(...n)) { seen.set(key(...n), n); queue.push(n); } }
+    const floor = [...seen.values()];
+    const spans = [0, 1].map((k) => [min(...floor.map((p) => p[k])), max(...floor.map((p) => p[k]))]);
+    assert(floor.length > 400 && spans[1][1] > 1.8 && spans[1][1] < 2.2 && spans[0][0] < -2.4, `the floor: ${JSON.stringify(spans)}, ${floor.length} places`);
+    const near = (x, z) => floor.some((p) => hypot(p[0] - x, p[1] - z) < D);
+    for (const [n, P] of Object.entries(PERCH)) assert(near(...P.out), `${n}: he cannot stand where he gets up (${P.out})`);
+
+    // everything he can use: from somewhere he can stand, or from a seat, looking straight at it
+    for (const id of Object.keys(H.HOME.AT)) home.have = () => true;
+    let least = 1e9;
+    for (const s of SPOTS) {
+      if (!s.reach) continue;
+      const eyes = [...floor.filter((p) => p[0] > -1.3).map((p) => [[p[0], home.floor(dwarf, ...p) + EYE, p[1]], null]), ...Object.entries(PERCH).map(([n, P]) => [P.eye, n])];
+      let n = 0;
+      for (const [e, perch] of eyes) { const d = s.at.map((v, i) => v - e[i]); const l = hypot(...d); if (l > s.reach + 1) continue; const f = home.look(e, d.map((v) => v / l), { perch }); if (f && f.id === s.id) n++; }
+      if (n < least) least = n;
+      assert(n > 12, `${s.id}: he gets hold of it from ${n} places`);
+      assert(typeof s.text(home) === 'string' && s.text(home).length > 3 && !/undefined|NaN/.test(s.text(home)), s.id);
+    }
+
+    // what the words are about is where the picture has it
+    const m = globalThis.HobnailModels.snug;
+    const u = await H.unpack(m);
+    const T = u.T;
+    const P = u.r.pos;
+    for (const s of SPOTS) {
+      if (['door', 'step', 'cab', 'wheel', 'steering', 'mate', 'loft', 'hearth'].includes(s.id)) continue;
+      let d = 1e9;
+      for (let i = 0; i < m.tris * 3; i++) { const k = T[i] * 3; const l = hypot(P[k] - s.at[0], P[k + 1] - s.at[1], P[k + 2] - s.at[2]); if (l < d) d = l; }
+      assert(d < s.r + 0.06, `${s.id}: nothing there, the nearest is ${d.toFixed(2)} m off`);
+    }
+
+    // seats: down, and up again by walking
+    const use = (id) => { const s = SPOTS.find((q) => q.id === id); return home.use({ spot: s }, dwarf); };
+    for (const [n, q] of Object.entries(PERCH)) { home.put(dwarf, 0, 0.3); home.sit(dwarf, n); run(0.2); assert.strictEqual(dwarf.perch, n); const e = a.local(home.eyes(dwarf)); assert(far(e, q.eye) < 0.02, n); run(0.5, { ...STILL, y: 1 }); assert(!dwarf.perch && dwarf.room, `${n}: he gets up`); }
+    assert.strictEqual(use('wheel').go, 'drive');
+
+    // tea: water on, a fire, a wait, a mug, and it does not last for ever
+    home.fuel = 1;
+    use('kettle');
+    let wait = 0;
+    while (home.kettle.heat < 1 && wait < 120) { run(1); wait++; }
+    assert(wait > 15 && wait < 60, `the kettle takes ${wait} s`);
+    use('kettle');
+    assert(home.tea.left > 0 && !home.kettle.on, 'and there is tea');
+    let sips = 0;
+    while (home.tea.left > 0 && sips < 20) { use('tea'); run(3); sips++; }
+    assert(sips > 2 && sips < 9, `${sips} sips`);
+    home.fuel = 0.3;
+    use('stove door');
+    run(4);
+    assert(home.fuel > 0.6 && !home.to['stove door'], 'a log goes on and the stove shuts again');
+
+    // it is under way: everything shuts, nobody falls out, and what hangs swings but not without end
+    const swing = [];
+    home.put(dwarf, -0.5, DOOR, -Math.PI / 2);
+    drive.start();
+    const o = { packed: true, drive: { y: 1, x: 0 } };
+    let calm = 0;
+    for (let i = 0; i < 240; i++) { o.drive = { y: 1, x: Math.sin(i / 14) }; run(0.1, { ...STILL, y: 1, yaw: a.yaw - Math.PI / 2 }, o); swing.push(abs(home.rig.get('lantern x') || 0) + abs(home.rig.get('lantern z') || 0)); assert(i < 20 || dwarf.room, 'he stays in'); if (!dwarf.room) break; }
+    assert(home.open === 0 && home.up === 0 && (a.rig.get('steps') || 0) === 0, 'door, roof and steps are in');
+    assert(max(...swing) > 3 && max(...swing) < 75, `the lantern swings ${max(...swing).toFixed(0)}°`);
+    assert.strictEqual(use('door').say, 'Not while it is under way');
+    run(25, STILL, { packed: true, drive: { brake: true } });
+    calm = abs(home.rig.get('lantern x') || 0) + abs(home.rig.get('lantern z') || 0);
+    assert(calm < 4, `and hangs still again: ${calm.toFixed(1)}°`);
+
+    // out by the door, onto the ground
+    drive.stop();
+    use('door');
+    home.door = 1;
+    run(2);
+    home.put(dwarf, -0.6, DOOR, -Math.PI / 2);
+    run(2.2, { ...STILL, y: 1, yaw: a.yaw - Math.PI / 2 });
+    assert(!dwarf.room && dwarf.mode === 'walk' && a.local(dwarf.p)[0] < OUT, `he is outside: ${dwarf.mode} ${a.local(dwarf.p).map((v) => v.toFixed(1))}`);
+    // nor is there another way through the walls, wherever he pushes
+    let out = 0;
+    home.door = 0; run(2);
+    for (let k = 0; k < 48; k++) { const p = floor.filter((f) => f[0] > -1.1)[(k * 97) % 300]; home.put(dwarf, p[0], p[1], 0); run(1.5, { ...STILL, y: 1, fast: true, yaw: a.yaw + (k * Math.PI) / 24 }); if (!dwarf.room || dwarf.q[0] < -1.3 || dwarf.q[2] > 2.2 || dwarf.q[2] < -2.1) out++; }
+    assert.strictEqual(out, 0, 'no wall lets him through');
+
+    // and it is all as he left it the next time
+    home.lit.fairy = false; use('curtain');
+    const again = H.makeHome(m, a, JSON.parse(JSON.stringify(home.save())));
+    assert.deepStrictEqual(again.save(), home.save(), 'what is saved comes back');
+    assert.strictEqual(again.lit.fairy, false);
+    say(`home: ${SPOTS.length} things within reach (at least ${least} places for each), ${Object.keys(PERCH).length} places to sit, the kettle takes ${wait} s, the lantern swings ${max(...swing).toFixed(0)}°`);
   },
 
   // the planet: nobody walks through the Pit, off the map or into somebody else, and the way in and out of the Pit is walkable

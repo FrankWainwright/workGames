@@ -1,6 +1,6 @@
 # Would a game engine make Hobnail faster?
 
-Written in December 2026. Short answer: **no, not while it has to open by double-clicking `index.html`.** It would only help as a
+Written in December 2026. Short answer on **speed**: **no, not while it has to open by double-clicking `index.html`.** (For a much bigger game the answer is another one: see "When to switch".) It would only help as a
 separate PC game with an installer, and then only if the processor is what holds it back. The speed test in the game (Graphics,
 then Speed test) tells which it is.
 
@@ -67,6 +67,27 @@ Only if all three are true:
 3. somebody accepts that nothing new is added to it for as long as it takes to write it again.
 
 Then: Godot 4 as a PC program, one machine and one town first, compared with this version on the same PC.
+
+### The owner leans towards Godot (30 December 2026)
+
+Speed is not the reason: the game runs at 86 to 146 pictures a second on the owner's PC. Size is. A camper built from parts, with several rooms,
+trailers and modules, needs many more kinds of things on the screen, joints and wheels that are worked out rather than scripted, and an editor to put it
+together in. That is what an engine is good at, and point 2 above ("the game has to become much bigger") would be true.
+
+What follows for the order of work:
+
+- **Decide before the camper of one's own is built.** It touches driving, the room, the models, the jobs, the menus and the saves. Made here first, all
+  of that is written twice.
+- **Worth making here first**: whatever settles how the game feels and is mostly numbers. Reversing with two pivots is about one page of arithmetic; it carries
+  over line by line. So do the grip table, the gears and the jobs.
+- **Not worth making here any more, once it is decided**: effects, shaders, menus, sound and anything else that is drawing code.
+- **What is left of the present game after a move**: the models (after teaching `build_machines.py` to write glTF as well, with their joints), the land, the places,
+  the timetables, the numbers and the tests as a list of what has to be true. About 340 KB of rules and 380 KB of page and drawing code are written again.
+- **A trial first, with an end to it**: the camper with its room, Bellows, one giant that walks over it, one storm. Four questions: does it look like this game,
+  does it run better than here on the same PC, how long did it take, and can it be built and checked without somebody sitting in the editor. If two of the four
+  come out badly, stay.
+- **What is given up**: opening it by double-clicking `index.html`, and with that playing it on the locked-down PC at work unless that PC allows unknown programs.
+- **Not checked yet**: whether Godot can be installed in the container this is written in. It is not among the conda packages there; its own downloads were not tried.
 
 Cheaper steps before that: turn off what the speed test says costs most; put near machines together into fewer things to draw (drawing is the larger half now); let the rules run in a worker beside the picture (saves up to
 about 2 ms of the processor's time); skip what is hidden behind hills and houses.
