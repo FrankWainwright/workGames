@@ -1,7 +1,7 @@
 // Hobnail: from the packed files in models/ to geometry. Machines are written by dev/models/hobnail/build_machines.py,
 // the dwarves by build_dwarf.py; both become the same rows, so that one shader draws them all.
 //
-//   await Hobnail.geometry(HobnailModels.mudlark)   { solid, glass, coarse }: coarse is how much of solid is left from afar
+//   await Hobnail.geometry(HobnailModels.mudlark)   { solid, glass, bits }: bits say which triangles of solid to draw from how far (see lods.cjs)
 //   await Hobnail.body(DWARF_LOOKS.visor)           the same for a dwarf, with weights for the 18 bones
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE;
@@ -13,6 +13,9 @@
     for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
     return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   }
+  /** What pack() and shut() in lods.cjs made: the way from every corner to the next. */
+  function unpackList(b, Kind = Uint32Array) { const n = b.length / 3, a = new Kind(n); let was = 0; for (let i = 0; i < n; i++) { const z = b[i] | (b[n + i] << 8) | (b[2 * n + i] << 16); was += z & 1 ? -((z + 1) >> 1) : z >> 1; a[i] = was; } return a; }
+  function unpackSteps(b, n) { const P = new Int16Array(n * 3); for (let a = 0; a < 3; a++) { const lo = a * 2 * n, hi = lo + n; let was = 0; for (let i = 0; i < n; i++) { const z = b[lo + i] | (b[hi + i] << 8); was += (z >> 1) ^ -(z & 1); P[a * n + i] = was; } } return P; }
   const rgb = (c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16));
 
   function rows(n, weights) {
@@ -26,29 +29,30 @@
     return g;
   }
 
-  /** What is too small to see from some hundreds of metres: half the triangles of a giant. */
-  const SMALL = /clips|conduits|ladders|rails|fittings|rivets|bolts|folk|pipes|wares|stools|table|flags|lines|lamp (rings|posts|arms|drums)|poles|container posts|handles|door|battens|stays|chains|cab frames|hub (caps|rings|drums)|bollards|boxes|braces|counters|kegs|barrels|benches|knuckles|antenna|cables|hooks|ram eyes|hoses|hose collars|motor (caps|rings)|\bpins|duct rims|tank bands|chairs|reactor bars|cross-heads/;
   /** A machine. The rows are listed in pack() of build_machines.py. */
   async function unpack(m) {
-    const buf = await unzip(m.data), n = m.n;
-    let at = 0;
+    const buf = await unzip(m.data), n = m.n, P = unpackSteps(new Uint8Array(buf, 0, n * 6), n);
+    let at = n * 6;
     const take = (T, w) => { const a = new T(buf, at, n * w); at += a.byteLength; return a; };
-    const P = take(Int16Array, 3), N = take(Int8Array, 3), C = take(Uint8Array, 1), A = take(Uint8Array, 1), I = take(Uint8Array, 1), U = take(Uint8Array, 2);
-    at = (at + 3) & ~3;
-    const T0 = n < 65536 ? new Uint16Array(buf, at, m.tris * 3) : new Uint32Array(buf, at, m.tris * 3), T = new T0.constructor(T0.length);
-    { // the triangles in another order: first what is always drawn, then what is small, then glass; from here on the parts say where theirs are now
-      const kind = (p) => (p[1] === 'glass' ? 2 : p[7] || p[1] === 'decal' || ((m.step ? /hub|fingers|racks|palms|lamp rings/ : m.tall > 5 ? SMALL : /^$/).test(p[0]) && p[1] !== 'lit' && p[1] !== 'light') ? 1 : 0); let to = 0;
-      if (!m.sorted) { m.parts = m.parts.map((p) => [kind(p), p]).sort((a, b) => a[0] - b[0]).map(([k, p]) => { p = p.slice(); p.kind = k; p.from = p[4]; p[4] = to; to += p[5]; return p; }); m.sorted = true; }
+    const N = take(Int8Array, 3), C = take(Uint8Array, 1), A = take(Uint8Array, 1), I = take(Uint8Array, 1), U = take(Uint8Array, 2);
+    const T0 = unpackList(new Uint8Array(buf, at), n < 65536 ? Uint16Array : Uint32Array), T = new T0.constructor(T0.length);
+    { // the triangles in another order: glass comes last; from here on the parts say where theirs are now
+      let to = 0; if (!m.sorted) { m.parts = [...m.parts.filter((p) => p[1] !== 'glass'), ...m.parts.filter((p) => p[1] === 'glass')].map((p) => { p = p.slice(); p.from = p[4]; p[4] = to; to += p[5]; return p; }); m.sorted = true; }
       for (const p of m.parts) T.set(T0.subarray(p.from * 3, (p.from + p[5]) * 3), p[4] * 3);
     }
     const pal = m.colours.map(rgb), r = rows(n), belts = m.belts || [];
-    let glass = m.tris, coarse = 0;
+    // the simple versions for far away (dev/models/hobnail/lods.cjs): bits of the machine with a ball round each, and for every version where its triangles are
+    const L = unpackList(new Uint8Array(await unzip(m.lod))), own = m.bits.reduce((a, b) => a + b[5].reduce((q, r_) => q + r_[1], 0), 0) * 3, index = new (n < 65536 ? Uint16Array : Uint32Array)(own + L.length); let to = 0;
+    const bits = m.bits.map(([bone, x, y, z, r_, runs]) => { const s = to; for (const [t0, k] of runs) { index.set(T0.subarray(t0 * 3, (t0 + k) * 3), to); to += k * 3; } return { bone, at: [x, y, z], r: r_, v: [[s, to - s]] }; });
+    const most = Math.max(...m.bits.map((b) => b[6].length)); for (let l = 0; l < most; l++) m.bits.forEach((b, i) => { const k = b[6][l]; if (k === undefined) return; if (k < 0) bits[i].v.push(bits[i].v[l]); else { bits[i].v.push([to, k * 3]); to += k * 3; } });
+    index.set(L, own); const far = { bits, index };
+    let glass = m.tris;
     for (const part of m.parts) {
       const [name, mat, v0, nv, t0, nt, bone, fine, cell, x0, y0, z0, grain] = part;
       const k = MATS.indexOf(mat), c = cell ? H.atlas.uv[cell] : null, o = [x0, y0, z0], belt = mat === 'link' ? belts.findIndex((b) => b.bone === m.bones[bone]) : 0;
       if (k < 0) throw new Error(`${m.id}: no such material: ${mat} (${name})`);
       if (cell && !c) throw new Error(`${m.id}: no such picture: ${cell}`);
-      if (mat === 'glass') glass = Math.min(glass, t0); else if (part.kind === 0) coarse = Math.max(coarse, t0 + nt);
+      if (mat === 'glass') glass = Math.min(glass, t0); void nt;
       for (let i = v0; i < v0 + nv; i++) {
         const q = i * 4, p = pal[C[i]];
         for (let a = 0; a < 3; a++) { r.pos[i * 3 + a] = P[a * n + i] * grain + o[a]; r.nor[q + a] = N[a * n + i]; r.col[q + a] = p[a]; }
@@ -57,11 +61,11 @@
         r.uv[i * 2] = c ? c[0] + x * c[2] : mat === 'link' ? U[i] : x; r.uv[i * 2 + 1] = c ? c[1] + y * c[3] : mat === 'link' ? belt : y;
       }
     }
-    return { r, T, glass, coarse };
+    return { r, T, glass, far };
   }
   /** What the graphics chip gets; got: what unpack() gave, if that has been done. */
   async function geometry(m, got = null) {
-    const { r, T, glass, coarse } = got || (await unpack(m)), out = { solid: shape(r, T.slice(0, glass * 3)), glass: null, coarse: coarse * 3 };
+    const { r, T, glass, far } = got || (await unpack(m)), out = { solid: shape(r, far.index), glass: null, bits: far.bits };
     if (glass < m.tris) { out.glass = shape(r, T.slice(glass * 3)); for (const k of Object.keys(out.solid.attributes)) out.glass.setAttribute(k, out.solid.attributes[k]); }
     // where the lamps are: every loose piece of 'light' is one
     const at4 = [], tint = [];
@@ -149,5 +153,6 @@
   }
   const uv = Object.fromEntries(Object.entries(CELLS).map(([k, [x, y, w, h]]) => [k, [(x + 1.5) / SIZE, 1 - (y + h - 1.5) / SIZE, (w - 3) / SIZE, (h - 3) / SIZE]]));
 
+  H.OFF = [0.012, 0.03, 0.1, 0.4, 1.6, 6.4]; // how many metres a simple version may be off: the same as in lods.cjs
   Object.assign(H, { MATS, unpack, geometry, body, unzip, atlas: { paint, uv } });
 })();

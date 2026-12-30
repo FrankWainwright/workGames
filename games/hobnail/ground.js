@@ -9,7 +9,7 @@
   const VERT = `precision highp float; precision highp int; in vec3 position; in vec4 aNor, aMix, aMore; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; out vec3 vPos, vNor; out vec4 vMix, vMore;
     void main() { vec4 w = modelMatrix * vec4(position, 1.0); vPos = w.xyz; vNor = aNor.xyz; vMix = aMix; vMore = aMore; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const FRAG = (S) => `${S}
-    in vec3 vPos, vNor; in vec4 vMix, vMore; uniform sampler2D uRoads; uniform vec4 uHole;
+    in vec3 vPos, vNor; in vec4 vMix, vMore; uniform sampler2D uRoads; uniform vec4 uHole, uPrints[14]; uniform float uNow;
     void main() {
       vec3 n = normalize(vNor), p = vPos; float L = length(uEye - p), px = L * uPix, near = 1.0 - smoothstep(0.03, 0.35, px), mid = 1.0 - smoothstep(0.5, 5.0, px);
       vec4 w = vMix; float hole = smoothstep(uHole.z + 50.0, uHole.z - 20.0, length(p.xz - uHole.xy)) * smoothstep(60.0, 0.0, p.y); vec4 way = textureLod(uRoads, p.xz / ${H.PLACES.SIZE}.0 + 0.5, 0.0);
@@ -36,10 +36,16 @@
       // roads: beaten ground with ruts, and paving in the towns
       float far_ = way.b * 64.0, side = (way.r * 255.0 - 128.0) * 0.5, half_ = 4.2 + way.a * 2.6, on = smoothstep(half_ + 1.3, half_ - 0.5, abs(side) + (fine - 0.5) * 2.2) * step(far_, 40.0), rut = smoothstep(0.75, 0.3, abs(abs(abs(side) - half_ * 0.5) - 0.95)) * on * (1.0 - smoothstep(0.1, 0.8, px)); vec3 dirt = mix(vec3(0.33, 0.30, 0.28), c * 0.62, 0.42); c = mix(c, dirt, on * 0.9); c = mix(c, dirt * 0.66, rut * 0.75);
       float pave = smoothstep(0.42, 0.58, way.g + (broad - 0.5) * 0.35 + (fine - 0.5) * 0.12) * smoothstep(0.9, 0.96, n.y); vec2 slab = abs(fract(p.xz / vec2(4.0, 4.0) + 0.5) - 0.5) * 4.0; float seam = smoothstep(0.05 + px * 0.6, 0.02, min(slab.x, slab.y)) * (1.0 - smoothstep(0.03, 0.2, px)), tone = hash(vec3(floor(p.xz / 4.0 + 0.5), 1.0)); c = mix(c, (mix(vec3(0.37, 0.37, 0.38), vec3(0.44, 0.43, 0.42), tone) * (1.0 - seam * 0.45)) * mix(1.0, 0.8, smoothstep(0.55, 0.62, fbm(vec3(p.xz * 0.07, 4.0)))), pave * 0.92);
-      c *= 1.0 + (grit - 0.5) * 0.10 * near;
+      c *= 1.0 + (grit - 0.5) * 0.10 * near; float wet = uWet.x * clamp(w.w + vMore.x + 0.5 * vMore.z, 0.0, 1.0) * (1.0 - hole); c *= 1.0 - 0.3 * wet;
       float s = shadow(p, n), l = dot(n, uL) * 0.9 + 0.1, g = noise(vec3(p.x * 3.0 + p.z, p.z * 0.4, 1.0)) * near + 0.5 * (1.0 - near), t = min(l, s * 1.5 - 0.32) + (broad - 0.5) * 0.18 + (fine - 0.5) * 0.12 * near;
       t -= uAir.w * 0.25; vec4 lm = lamps(p, n); float pool = smoothstep(0.1, 0.16, lm.a + (g - 0.5) * 0.1); t += pool * 0.3;
+      // where a giant has just stood: pressed flat and dark, with a rim of what it pushed aside. It fills up again in four minutes
+      if (L < 2600.0 && hole < 0.5) for (int i = 0; i < 14; i++) { if (uPrints[i].z <= 0.0) break; vec2 e = p.xz - uPrints[i].xy; float l = length(e) / uPrints[i].z; if (l > 1.6) continue; float k = clamp(1.0 - (uNow - floor(uPrints[i].w)) / 240.0, 0.0, 1.0), a = atan(e.x, e.y + 1e-4), toe = abs(mod(a - fract(uPrints[i].w) * 6.28318 + 3.14159, 6.28318) - 3.14159), lob = smoothstep(0.05, 0.5, min(toe, min(abs(toe - 1.082), 3.1416 - toe))), edge = max(l, l * (0.98 + 1.6 * lob * smoothstep(0.2, 0.45, l))) + (noise(vec3(e * 0.16, 3.0)) - 0.5) * 0.12; float in_ = smoothstep(1.0, 0.95, edge), rim = smoothstep(0.96, 1.02, edge) * smoothstep(1.3, 1.05, edge + (noise(vec3(a * 6.0, l * 4.0, 1.0)) - 0.5) * 0.3), crack = smoothstep(0.035, 0.0, abs(noise(vec3(a * 3.2, l * 0.9, 2.0)) - 0.5)) * smoothstep(1.6, 1.05, l) * step(0.98, edge); c = mix(c, c * 0.5, in_ * k * 0.9); c = mix(c, c * 1.14, rim * k); c = mix(c, c * 0.45, crack * k * 0.8); t += (in_ * -0.14 + rim * dot(normalize(vec3(e.x, 0.8, e.y)), uL) * 0.16) * k; }
       vec3 o = pen(c, t, g); if (pool > 0.0) o = mix(o, o * 0.7 + lm.rgb / max(lm.a, 0.001) * 0.42, pool * 0.45);
+      // puddles in the hollows, and what the wind takes along: snow, sand and ash in long snakes over the ground
+      if (wet > 0.01) { float pud = smoothstep(0.40, 0.36, noise(vec3(p.xz * 0.16, 7.0)) * 0.8 + fine * 0.2) * smoothstep(0.985, 0.995, n.y) * (1.0 - smoothstep(0.3, 3.0, px)) * wet; vec3 d = normalize(p - uEye); o = mix(o, mix(uMid, uHaze, 0.6) * mix(0.62, 1.0, clamp(1.0 + d.y * 1.6, 0.0, 1.0)), pud * 0.75); if (px < 0.02) { vec2 h_ = p.xz * 4.5, cel = floor(h_); float beat = uTime * 2.2 + hash(vec3(cel, 4.0)) * 9.0, ph = fract(beat); vec2 mid_ = vec2(hash(vec3(cel, floor(beat))), hash(vec3(cel, floor(beat) + 0.5))) * 0.6 + 0.2; float drop = smoothstep(0.07, 0.02, abs(length(fract(h_) - mid_) - ph * 0.3)) * (1.0 - ph) * smoothstep(0.012, 0.004, px) * uGale.w; o = mix(o, uHaze * 1.15, drop * 0.42 * wet); } }
+      float loose = (w.x + 0.75 * w.y + 0.85 * w.z + 0.7 * vMore.y) * uGale.z * (1.0 - hole) * smoothstep(0.7, 0.9, n.y) * smoothstep(1.0, 3.0, p.y) * smoothstep(520.0, 60.0, L);
+      if (loose > 0.01) { vec2 g_ = vec2(dot(p.xz, uGale.xy), dot(p.xz, vec2(-uGale.y, uGale.x))); g_.y += (noise(vec3(p.xz * 0.018, uTime * 0.05)) - 0.5) * 26.0; float sn = noise(vec3((g_.x - uWet.y) * 0.03, g_.y * 0.34, 1.0)) * 0.62 + noise(vec3((g_.x - uWet.y * 1.25) * 0.09, g_.y * 0.9, 5.0)) * 0.38, gr = noise(vec3((g_.x - uWet.y * 0.8) * 0.008, g_.y * 0.02, 9.0)); o = mix(o, mix(uHaze, vec3(1.0), 0.12) * mix(vec3(1.0), vec3(0.45), vMore.y), smoothstep(0.52, 0.72, sn + (gr - 0.5) * 0.5) * min(loose, 1.0) * 0.72); }
       vec3 glow = vec3(1.0, 0.36, 0.10) * hot; put(o + glow * 0.8, glow * 0.8, p, n, 1.0, 0.0);
     }`;
 
@@ -60,7 +66,7 @@
   }
 
   H.makeGround = (look) => {
-    const L = H.Land, all = new THREE.Group(), root = { x: 0, z: 0, size: 16384, kids: null, mesh: null }, jobs = [], u = { uRoads: { value: roads(L) }, uHole: { value: new THREE.Vector4(L.PIT.x, L.PIT.z, L.PIT.r, 0) } };
+    const L = H.Land, all = new THREE.Group(), root = { x: 0, z: 0, size: 16384, kids: null, mesh: null }, jobs = [], u = { uRoads: { value: roads(L) }, uHole: { value: new THREE.Vector4(L.PIT.x, L.PIT.z, L.PIT.r, 0) }, uPrints: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uNow: { value: 0 } }, prints = [];
     const parts = H.shaders, main = look.own(VERT, FRAG(parts.LIB + parts.SHADOW + parts.LAMP + parts.OUT + parts.PEN), u, { side: THREE.DoubleSide }), depth = look.own(VERT, 'precision highp float; out vec4 o; void main() { o = vec4(1.0); }', u, { side: THREE.DoubleSide });
     // one list of corners for every square: a grid, and a skirt round it that hides the cracks to its neighbours
     const W = N + 3, index = []; for (let j = 0; j < W - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i; index.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
@@ -75,7 +81,7 @@
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aNor', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aMix', new THREE.BufferAttribute(mix, 4, true)); g.setAttribute('aMore', new THREE.BufferAttribute(more, 4, true)); g.setIndex(IDX);
       q.lo = lo; q.hi = hi; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q.x, (lo + hi) / 2, q.z), Math.hypot(q.size * 0.71, (hi - lo) / 2 + 10));
-      const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts: q.size > 2100 ? 8 : q.size > 520 ? 12 : 15 }; m.matrixAutoUpdate = false; m.visible = false; q.mesh = m; all.add(m);
+      const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts: q.size > 2100 ? 8 : q.size > 520 ? 12 : 15, floor: q.size * 0.4 }; m.matrixAutoUpdate = false; m.visible = false; q.mesh = m; all.add(m);
     }
     const drop = (q) => { if (q.kids) { q.kids.forEach(drop); q.kids = null; } if (q.mesh) { q.mesh.geometry.setIndex(null); q.mesh.geometry.dispose(); all.remove(q.mesh); q.mesh = null; } };
     const hide = (q) => { if (q.mesh) q.mesh.visible = false; if (q.kids) q.kids.forEach(hide); };
@@ -90,7 +96,9 @@
       } else if (q.kids && d > q.size * 1.6) { q.kids.forEach(drop); q.kids = null; } else if (q.kids) q.kids.forEach(hide);
       q.mesh.visible = true; return true;
     }
-    build(root);
-    return { all, main, follow(eye, ms = 6) { const t0 = performance.now(); let more = true; while (more) { jobs.length = 0; visit(root, eye); jobs.sort((a, b) => a[0] - b[0]); more = jobs.length > 0; for (const [, q] of jobs) { build(q); if (performance.now() - t0 > ms) { visit(root, eye); return false; } } } return true; } };
+    all.userData.still = true; build(root);
+    /** A giant has put its four toes down here, r metres from the middle, at time t. show: the ones nearest to the eye are drawn. */
+    const print = (at, r, t, yaw) => { prints.push([at[0], at[2], r, Math.floor(t) + ((yaw / 6.28318) % 1 + 1) % 1 * 0.999]); if (prints.length > 90) prints.shift(); }, show = (eye, t) => { u.uNow.value = t; const near = prints.filter((q) => t - q[3] < 240).map((q) => [Math.hypot(q[0] - eye.x, q[1] - eye.z) - q[2] * 3, q]).sort((a, b) => a[0] - b[0]); u.uPrints.value.forEach((v, i) => (near[i] ? v.set(...near[i][1]) : v.set(0, 0, 0, 0))); };
+    return { print, show, all, main, follow(eye, ms = 6) { const t0 = performance.now(); let more = true; while (more) { jobs.length = 0; visit(root, eye); jobs.sort((a, b) => a[0] - b[0]); more = jobs.length > 0; for (const [, q] of jobs) { build(q); if (performance.now() - t0 > ms) { visit(root, eye); return false; } } } return true; } };
   };
 })();

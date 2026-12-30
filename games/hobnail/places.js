@@ -24,6 +24,26 @@
     /** An open mine: a floor of r at height y, and walls in benches out to `out`. */
     mine: { x: -800, z: -1950, r: 325, out: 520, y: 20, heap: 105 },
 
+    /** Places to find (finds.js). Nobody sends the player there: `clue` is what the logbook says before. is: what stands there; yaw in
+     *  degrees; bare: nothing grows and no rock lies within it, [metres along x, metres along z] of the place itself; stand: where
+     *  the map puts him, in its own metres; near: how close counts as found; y: how high it stands, if not on the ground. */
+    finds: [
+      { id: 'upline', name: 'The Upline', is: ['upfoot', 'climber', 'upstop'], x: 650, z: 1750, y: 0, yaw: 180, stand: 'pontoon', near: 150, bare: 130, clue: 'A line in the sky, over the bay north of Bellows', hint: 'Follow the shore north of Bellows and look for the line in the sky. Nobody knows who put it there.', text: 'A cable that goes up and does not stop. It was here before anybody. The truck can swim up to its pontoon, a lift goes to the deck, and the car still runs by the clock.', top: 'The end of the line for the car, 1,500 m up. The cable goes on. Up here one sees that the planet is round.' },
+      { id: 'elder', name: 'Number One', is: ['elder'], x: -3800, z: -3600, yaw: -24, stand: [-30, 190], near: 215, bare: 190, clue: 'Something in the snow west of Coldharbour that is not a hill', hint: 'There is a hill west of Coldharbour that is not a hill. It has hands.', text: 'The Sleeper is not the first. This one got up by itself, walked north and sat down. Nobody has found out why. Somebody has put a hut in its hand.' },
+      { id: 'hulk', name: 'Long Patience', is: ['hulk'], x: 1550, z: 6050, yaw: 90, y: 4.6, stand: [125, 40], near: 230, bare: [265, 80], clue: 'Ribs on the south coast', hint: 'Ribs on the south coast, longer than the town. We cut our front door out of it.', text: 'The ship that brought the first of them, four hundred years late. The towns were cut out of it. The breakers say there is work for another eighty years.' },
+      { id: 'ear', name: 'The Ear', is: ['ear'], x: 4600, z: 150, yaw: 20, stand: [40, 178], near: 200, bare: 135, clue: 'A bowl on the high rock of the Shelves', hint: 'Up on the high rock they listen to the sky. It never says anything.', text: 'It listens to one spot in the sky. Once a night the crew writes down what it heard. In ninety years that has always been: nothing.' },
+      { id: 'bit', name: 'Wrong Turn', is: ['bit'], x: 5000, z: -3860, yaw: 180, stand: [-24, 135], near: 150, bare: 130, clue: 'The north side of the volcano, where there should be no hole', hint: 'Some diggers came out of the wrong side of the volcano. They call it a stop.', text: 'They set out from the Cut to dig a road under the sea, and came out here. The crew calls it a stop. Every so often the head turns a little, to show that it could.' },
+    ],
+    /** The way of the Long Mile (mile.js): knots, how high her street is at 28 places along it, and where she lets her lift down. */
+    mile: {
+      knots: [[20, -1560], [780, -1250], [1110, -500], [900, 300], [440, 1050], [250, 1800], [420, 2600], [800, 3400], [1010, 4200], [730, 5040], [-110, 5400], [-950, 5040], [-1300, 4200], [-1300, 3000], [-1300, 1600], [-1220, 300], [-1150, -500], [-780, -1250]],
+      high: [390, 357, 345, 375, 401, 401, 401, 401, 411, 411, 411, 411, 411, 411, 411, 411, 442, 457, 457, 480, 497, 497, 497, 497, 497, 489, 456, 423],
+      stops: [{ id: 'moor', name: 'Mile End', x: 1104, z: -323 }, { id: 'heath', name: 'Mile Down', x: 784, z: 4972 }],
+    },
+    /** Hot water under the ice and steam out of the lava: every so many seconds one of these blows. */
+    geysers: [{ x: 1060, z: -4390, high: 95, every: 170, o: 20 }, { x: 1510, z: -4300, high: 140, every: 240, o: 150 }, { x: 2770, z: -3760, high: 170, every: 210, o: 60 }, { x: 3980, z: -3160, high: 120, every: 190, o: 100 }, { x: 5820, z: -1720, high: 110, every: 230, o: 10 }],
+    /** Where the volcano smokes: at the top, which is mostly in the clouds, and out of its side. */
+    vent: { x: 5420, z: -2800, y: 690, side: { x: 4830, z: -2620, y: 330 } },
     /** Ways that something big has trodden or cut. knots: a closed loop. wide: metres to either side that are made even, soft: over
      *  how many more the old ground comes back, keep: how much of the bumps stays, low and high: how deep and how high the way may
      *  lie, cut: it is sunk into the rock and has walls. */
@@ -63,10 +83,25 @@
       { id: 'skid', half: 38, steep: 0.2, ends: [166, 10], logs: true, way: [[-2855, 2425], [-2855, 2335], [-2815, 2272], [-2740, 2250], [-2690, 2250], [-2600, 2228], [-2480, 2172], [-2402, 2072], [-2440, 1962], [-2520, 1880], [-2486, 1790], [-2385, 1765], [-2300, 1830]] },
       { id: 'drag', half: 40, steep: 0.14, ends: [136, 126], logs: true, way: [[-4300, 2322], [-4307, 2400], [-4275, 2437], [-4225, 2446], [-4085, 2446]] },
     ],
+    /** The Hoop, the railway on magnets: a closed line through these points, [x, z, how high its beams lie]. A halt is a straight piece;
+     *  `turn` is which way it runs there (0 south, 90 east, 180 north), y the level yard under it. Where the ground is higher than the line
+     *  a gorge is cut (dev/art/hobnail-land.cjs). gaps: [x, z, r] where no post may stand. rail.js lays it. */
+    rail: {
+      way: [
+        { halt: 'rimside', at: [60, -1510], turn: 146, y: 11 }, [255, -1850, 42], [270, -2150, 42], [180, -2500, 36], [10, -2900, 34], [-120, -3300, 34], [-130, -3680, 34], [40, -4010, 34], [400, -4210, 34],
+        { halt: 'thaw', at: [1120, -4240], turn: 90, y: 8 }, [1560, -4210, 34], [1930, -4040, 34], [2190, -3700, 34], [2400, -3280, 34], [2700, -2870, 34], [3080, -2620, 34], [3500, -2520, 36], [3930, -2370, 46], [4220, -2080, 58], [4470, -1850, 62], [4740, -1770, 56], [4910, -1630, 49],
+        { halt: 'clinker', at: [4960, -1300], turn: 0, y: 20 }, [4930, -970, 48], [4760, -790, 55], [4450, -740, 60], [4050, -760, 55], [3600, -780, 48], [3050, -770, 44], [2500, -620, 40], [2050, -420, 48], [1650, -200, 70], [1300, 60, 92], [1060, 420, 106], [970, 850, 104], [960, 1300, 86], [980, 1800, 62], [1030, 2250, 46], [1120, 2650, 48],
+        { halt: 'ledge', at: [1230, 3110], turn: 12, y: 22 }, [1270, 3650, 58], [1320, 4080, 66], [1400, 4440, 45],
+        { halt: 'bellows', at: [1440, 4850], turn: 0, y: 14 }, [1410, 5200, 42], [1230, 5440, 52], [880, 5500, 64], [440, 5320, 72], [0, 4950, 68], [-500, 4430, 60], [-950, 3900, 64], [-1330, 3330, 74], [-1520, 2750, 66], [-1540, 2200, 48],
+        { halt: 'rootfast', at: [-1490, 1650], turn: 180, y: 14 }, [-1560, 1100, 48], [-1760, 600, 50], [-1930, 100, 38], [-1930, -400, 32],
+        { halt: 'coldharbour', at: [-1880, -1080], turn: 176, y: 6 }, [-1860, -1410, 34], [-1700, -1620, 42], [-1400, -1640, 54], [-1050, -1460, 66], [-700, -1300, 68], [-380, -1240, 58], [-160, -1300, 46],
+      ],
+      gaps: [],
+    },
     /** Where the camper stands, and where he stands on the title page. */
     home: { truck: [392, -1452], yaw: 2.5, stand: [401, -1461] },
     /** Sea bed that has to be deep enough, or shallow enough, for something that is not a town: [x, z, r, soft, lowest, highest]. */
-    beds: [[3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126], [-4340, 2396, 24, 50, 133, 133]],
+    beds: [[3270, -2560, 300, 330, -32, -29], [3760, -1960, 190, 160, -34, -30], [-1050, -3650, 150, 100, -20, -9], [-2283, 1846, 52, 50, 10, 10], [-4100, 2442, 50, 70, 126, 126], [-4340, 2396, 24, 50, 133, 133]],
     /** The wood that is worked in Tallwood. stages: where the ropeway takes logs up and puts them down, near this place, and whether the
      *  chain goes down to its other side. heaps: where logs lie; turn: which way they point, in degrees (0 is north to south). boughs: the middle of each grafted bough, which way it runs, and where its Dawdle puts logs
      *  down, in metres along it. */

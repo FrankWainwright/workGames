@@ -91,16 +91,17 @@
       put(o + glow * 0.5, glow * 0.5, p, n, floor(mod(vWho * 61.0, 250.0)) + 2.0, clamp(1.05 - px / vBig * 30.0, 0.0, 0.75));
     }`;
 
+  H.ROCK = FRAG;
   H.makeCountry = (look, { more = 1 } = {}) => {
     const all = new THREE.Group(), P = H.shaders, SH = shapes(), Land = H.Land, V = P.LIB + VERT, F = P.LIB + P.SHADOW + P.LAMP + P.OUT + P.PEN + FRAG, herds = [], solids = new Map();
     const row = (m) => { const f = (a) => new THREE.BufferAttribute(new Float32Array(a), 3); return { position: f(m.pos), aNor: f(m.nor), aCol: f(m.col), index: new THREE.BufferAttribute(m.pos.length / 3 < 65536 ? new Uint16Array(m.idx) : new Uint32Array(m.idx), 1), r: Math.sqrt(m.pos.reduce((a, _, i) => (i % 3 ? a : max(a, m.pos[i] ** 2 + m.pos[i + 1] ** 2 + m.pos[i + 2] ** 2)), 0)), seen: m.seen }; };
-    /** Two shapes in one: what is seen, and after it what its shadow is made of. */
+    /** Two shapes in one: what is seen, and after it what its shadow is made of; from the middle distance on that is what is seen, too. */
     const both = (seen, cast) => { const n = seen.pos.length / 3, on = (k) => [...seen[k], ...cast[k]]; return { pos: on('pos'), nor: on('nor'), col: on('col'), idx: [...seen.idx, ...Array.from(cast.idx, (i) => i + n)], seen: seen.idx.length }; };
     function herd(rows, { make, kinds = 3, size = 1, tile = 700, whole = 700, gone = 20000, sway = 0, cap = [0, 0, 0, 0], glow = 0, casts = 15, solid = 0, tall = 1, lean = false }) {
       const un = { uSize: { value: size }, uSway: { value: sway }, uCap: { value: new THREE.Vector4(...cap) }, uGlows: { value: glow } }, main = look.own(V, F, un, { side: THREE.DoubleSide }), depth = look.own(V, 'precision highp float; out vec4 o; void main() { o = vec4(1.0); }', un, { side: THREE.DoubleSide });
       const near = [], far = []; for (let k = 0; k < kinds; k++) { near.push(row(lean ? both(make(k, true), make(k, true, true)) : make(k, true))); far.push(row(make(k, false))); }
       const lots = new Map(); rows.forEach((r, i) => { const id = [r[5], floor(r[0] / tile), floor(r[2] / tile)].join(); if (!lots.has(id)) lots.set(id, []); lots.get(id).push([...r, i]); });
-      const mesh = (s, at, how, n, ball) => { const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aNor', 'aCol']) g.setAttribute(k, s[k]); g.setIndex(s.index); g.setAttribute('aAt', at); g.setAttribute('aHow', how); g.instanceCount = n; g.boundingSphere = ball; const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts }; m.matrixAutoUpdate = false; m.visible = false; all.add(m); if (s.seen) m.onBeforeRender = (r_, sc, cam) => (cam.isOrthographicCamera ? g.setDrawRange(s.seen, Infinity) : g.setDrawRange(0, s.seen)); return m; };
+      const mesh = (s, at, how, n, ball) => { const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aNor', 'aCol']) g.setAttribute(k, s[k]); g.setIndex(s.index); g.setAttribute('aAt', at); g.setAttribute('aHow', how); g.instanceCount = n; g.boundingSphere = ball; const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts }; m.matrixAutoUpdate = false; m.parent = all; look.spare.push(m); if (s.seen) m.onBeforeRender = (r_, sc, cam) => (cam.isOrthographicCamera || m.userData.plain ? g.setDrawRange(s.seen, Infinity) : g.setDrawRange(0, s.seen)); return m; };
       for (const [, L] of lots) {
         const n = L.length, at = new Float32Array(n * 4), how = new Float32Array(n * 2), mid = [0, 0, 0]; L.forEach((r, i) => { at.set([r[0], r[1], r[2], r[3]], i * 4); how.set([r[4], ((r[6] * 0.618) % 1) + 0.001], i * 2); for (let c = 0; c < 3; c++) mid[c] += r[c] / n; });
         let R = 0; for (const r of L) R = max(R, hypot(r[0] - mid[0], r[1] - mid[1], r[2] - mid[2]) + r[3] * size * near[L[0][5]].r); const ball = new THREE.Sphere(new THREE.Vector3(...mid), R), A = new THREE.InstancedBufferAttribute(at, 4), B = new THREE.InstancedBufferAttribute(how, 2), k = L[0][5];
@@ -109,7 +110,7 @@
       if (solid) for (const r of rows) { const rr = r[3] * size * solid, id = floor(r[0] / 60) + ',' + floor(r[2] / 60); if (rr < 0.4) continue; const q = [r[0], r[1], r[2], rr, r[3] * size * tall]; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const id2 = (floor(r[0] / 60) + a) + ',' + (floor(r[2] / 60) + b); void id; if (!solids.has(id2)) solids.set(id2, []); solids.get(id2).push(q); } }
     }
     const some = (list, k) => (more >= 1 ? list : list.filter((_, i) => (i * 0.618) % 1 < more * k));
-    herd(Land.scatter('trees'), { make: SH.tree, lean: true, size: 175, whole: 620, sway: 0.004, solid: 0.05, tall: 0.9 });
+    herd(Land.scatter('trees'), { make: SH.tree, lean: true, size: 175, tile: 350, whole: 620, sway: 0.004, solid: 0.05, tall: 0.9 });
     herd(Land.scatter('stumps'), { make: SH.stump, size: 175, whole: 500, gone: 5000, solid: 0.045, tall: 0.03 });
     { const m = [0, 0, 0]; for (const t of H.rope().masts) for (let i = 0; i < 3; i++) m[i] += t.at[i] / H.rope().masts.length; herd([[...m, 1, 0, 0]], { make: (_, near) => SH.ropeway(m, near), kinds: 1, size: 10, tile: 1e5, whole: 700, casts: 7 }); for (const t of H.rope().masts) look.lamps.push({ at: new THREE.Vector3(t.at[0], t.at[1] + 4, t.at[2]), r: 26, colour: new THREE.Vector3(1, 0.72, 0.42), on: true }); all.add(look.halos(H.rope().masts.map((t) => [t.at[0] + t.inn[0] * 1.1, t.at[1] + 3.2, t.at[2] + t.inn[2] * 1.1, 0.5]), '#ffb060')); }
     herd(some(Land.scatter('saplings'), 1), { make: SH.tree, lean: true, size: 175, tile: 500, whole: 110, gone: 2600, sway: 0.01, casts: 7, solid: 0.03, tall: 0.9 });
@@ -144,10 +145,12 @@
       for (const s of small) { s.g.instanceCount = s.n; s.A.needsUpdate = s.B.needsUpdate = true; }
     }
 
+    const rest = all.children.slice(); all.userData.still = true;
     return {
       all, herds,
       follow(eye, foot = null, near = 1) {
-        for (const h of herds) { const d = h.ball.center.distanceTo(eye) - h.ball.radius, w = d < h.whole * near, g = d > h.gone * (0.4 + 0.6 * near); h.near.visible = w && !g; h.far.visible = !w && !g; }
+        all.children.length = 0; all.children.push(...rest); // only what is there to be seen hangs in the scene, so that nobody has to walk past the thousands that are not
+        for (const h of herds) { const d = h.ball.center.distanceTo(eye) - h.ball.radius; if (d < h.gone * (0.4 + 0.6 * near)) all.children.push(d < h.whole * near ? h.near : h.far); h.near.userData.plain = d > h.whole * near * 0.25; }
         const low = foot || (eye.y - Land.at(eye.x, eye.z) < 25 ? eye : null); for (const s of small) s.m.visible = !!low; if (low) feet(low.x, low.z);
       },
       solid(x, z, y, r) { const L = solids.get(floor(x / 60) + ',' + floor(z / 60)); if (!L) return null; for (const [a, b, c, q, h] of L) { const dx = x - a, dz = z - c, d = hypot(dx, dz); if (d < q + r && y < b + h && y > b - 30) return [dx / (d || 1), dz / (d || 1), q + r - d]; } return null; },
