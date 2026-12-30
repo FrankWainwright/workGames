@@ -11,7 +11,7 @@
   let M = null;
   function mile() {
     if (M) return M; const P = H.PLACES.mile, path = H.loopOf(P.knots), L = path.L, L_ = H.Land, n = P.high.length;
-    const stops = P.stops.map((s) => { const u = path.near(s.x, s.z), p = path.at(u); let y = -1e9; for (let r = 0; r <= 9; r += 3) for (let a = 0; a < 6.3; a += 0.52) y = max(y, L_.plain(p.x + cos(a) * r, p.z + sin(a) * r)); return { ...s, u, x: p.x, z: p.z, yaw: p.yaw, y: y + 0.02 }; }).sort((a, b) => a.u - b.u);
+    const stops = P.stops.map((s) => { const u = path.near(s.x, s.z), p = path.at(u); let y = -1e9; for (let r = 0; r <= 9; r += 3) for (let a = 0; a < 6.3; a += 0.52) y = max(y, L_.at(p.x + cos(a) * r, p.z + sin(a) * r)); return { ...s, u, x: p.x, z: p.z, yaw: p.yaw, y: y + 0.02 }; }).sort((a, b) => a.u - b.u);
     const base = (u) => { const k = ((((u / L) % 1) + 1) % 1) * n, i = floor(k), f = soft(k - i); return P.high[i % n] + (P.high[(i + 1) % n] - P.high[i % n]) * f; };
     for (const s of stops) s.high = base(s.u);
     /** How high the street is at a place on the way; level round a stop, so that the ropes hang straight. */

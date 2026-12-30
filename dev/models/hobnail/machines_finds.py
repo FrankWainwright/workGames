@@ -414,7 +414,7 @@ def hulk():
         t.fire(p, (0.2, 0.5, 1), 0.22, 'base', 'azure', 2.2)
     organs.dress(t, 70, 12, names=('stern', 'bow', 'plates'), walls=0.95, big=1.5)
     t.seat('ribs', (0, 0.1, 46))
-    t.seat('deck', (-8, 32.05, -58))
+    t.seat('deck', (-8, 32.05, -66))
     t.info['smokes'] = [[20.0, 60.0, -80.0, 'base', 2.0]]
     return t
 

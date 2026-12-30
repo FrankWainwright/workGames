@@ -13,8 +13,8 @@
   const NAMES = { snow: 'A blizzard', rain: 'Rain', sand: 'A sandstorm', ash: 'Falling ash', bloom: 'A cloud of spores' };
   H.WEATHER = { NAMES, PACE, RUN };
   H.fronts = (t) => LOTS.map((f, i) => { const u = ((((f.x + RUN / 2 + PACE * t) % RUN) + RUN) % RUN) - RUN / 2; return { x: u, z: f.z + f.sway * sin(u / 3900 + i * 2), r: f.r, k: soft(-RUN / 2, -RUN / 2 + 2600, u) * soft(RUN / 2, RUN / 2 - 2600, u) }; });
-  /** How much of a front is over a place: its rim is not a circle, and it thins out over half a kilometre. */
-  const over = (f, x, z) => { const a = atan2(z - f.z, x - f.x), d = hypot(x - f.x, z - f.z) / (1 + 0.07 * sin(a * 3 + 1) + 0.04 * sin(a * 7)); return f.k * soft(f.r + 120, f.r - 420, d); };
+  /** How much of a front is over a place: its rim is not a circle, and it thins out over 800 m. */
+  const over = (f, x, z) => { const a = atan2(z - f.z, x - f.x), d = hypot(x - f.x, z - f.z) / (1 + 0.07 * sin(a * 3 + 1) + 0.04 * sin(a * 7)); return f.k * soft(f.r + 200, f.r - 640, d); };
   const mix = [0, 0, 0, 0, 0, 0, 0];
   H.weatherAt = (t, x, z) => {
     let k = 0; for (const f of H.fronts(t)) k = max(k, over(f, x, z)); const w = H.Land.mix(x, z, mix), out = soft(0, -40, H.Land.plain(x, z)) * 0.8, o = { k }, a = 0.42 + 0.3 * sin(t * 0.011) + 0.12 * sin(t * 0.047), gust = 0.62 + 0.38 * sin(t * 0.9 + x * 0.01) * sin(t * 0.37 + 2);

@@ -41,7 +41,7 @@
       stops: [{ id: 'moor', name: 'Mile End', x: 1104, z: -323 }, { id: 'heath', name: 'Mile Down', x: 784, z: 4972 }],
     },
     /** Hot water under the ice and steam out of the lava: every so many seconds one of these blows. */
-    geysers: [{ x: 1060, z: -4390, high: 95, every: 170, o: 20 }, { x: 1510, z: -4300, high: 140, every: 240, o: 150 }, { x: 2770, z: -3760, high: 170, every: 210, o: 60 }, { x: 4030, z: -2410, high: 120, every: 190, o: 100 }, { x: 5290, z: -1690, high: 110, every: 230, o: 10 }],
+    geysers: [{ x: 1060, z: -4390, high: 95, every: 170, o: 20 }, { x: 1510, z: -4300, high: 140, every: 240, o: 150 }, { x: 2770, z: -3760, high: 170, every: 210, o: 60 }, { x: 3980, z: -3160, high: 120, every: 190, o: 100 }, { x: 5820, z: -1720, high: 110, every: 230, o: 10 }],
     /** Where the volcano smokes: at the top, which is mostly in the clouds, and out of its side. */
     vent: { x: 5420, z: -2800, y: 690, side: { x: 4830, z: -2620, y: 330 } },
     /** Ways that something big has trodden or cut. knots: a closed loop. wide: metres to either side that are made even, soft: over

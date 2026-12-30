@@ -389,7 +389,7 @@ const PARTS = {
   async world() {
     IDS.forEach((id) => load(`models/${id}`));
     const life = H.makeLife(globalThis.HobnailModels);
-    const big = life.all.filter((a) => a.tall > 100 && a.id !== 'bough');
+    const big = life.all.filter((a) => a.tall > 100 && a.id !== 'bough' && !['mile', 'upstop', 'climber'].includes(a.id)); // these are far above everybody: see `mile` and `finds`
     let close = 1e9;
     let pair = '';
     const t0 = process.hrtime.bigint();
@@ -801,6 +801,203 @@ const PARTS = {
     const air = min(...[...seen.values()].map((s) => s.air));
     assert(!wrong.size, `\n${[...wrong].slice(0, 25).map(([t, n]) => `  ${t} (${n} times)`).join('\n')}`);
     say(`boats: ${[...seen.keys()].filter((a) => a.boat).length} boats came down ${stops} times in 25 minutes, ${air < 1e8 ? `${air.toFixed(0)} m over the roofs at least` : 'never over a roof'}; trucks and giants keep out of the houses`);
+  },
+
+  // ---------------------------------------------------------------- places to find: clear of all ways, the car, the lift, the logbook
+  async finds() {
+    const { life, dwarf, go } = await planet();
+    const L = H.Land;
+    const F = H.PLACES.finds;
+    const UP = H.UPLINE;
+    // nothing of it stands on a road, on the rails, or in the way of a giant
+    for (const a of life.all.filter((q) => q.finds)) {
+      const B = a.model.box;
+      const R = [B[0][0], B[0][2], B[1][0], B[1][2]].map((v) => v * 0.9);
+      if (a.id === 'climber' || a.id === 'upstop') continue;
+      for (let u = R[0]; u <= R[2]; u += 12) {
+        for (let v = R[1]; v <= R[3]; v += 12) {
+          const [x, , z] = a.world([u, 0, v]);
+          assert(abs(L.road(x, z)) > 5, `${a.key} stands on a road`);
+          assert(H.rail().off(x, z) > 12, `${a.key} stands on the rails`);
+        }
+      }
+      for (const g of life.all) {
+        if (!g.feet || g.tall < 80 || !g.path) continue;
+        const near = g.path.near(a.x, a.z);
+        const p = g.path.at(near);
+        const wide = max(...g.rig.legs.map((l) => abs(l.ankle[0]))) + 12;
+        const half = max(abs(R[0]), abs(R[2]), abs(R[1]), abs(R[3]));
+        assert(hypot(p.x - a.x, p.z - a.z) > wide + half * 0.7 || a.id === 'upfoot', `${g.name} walks through ${a.key}`);
+      }
+    }
+    // the clock of the car: no jumps, and the sign tells the truth
+    let was = H.upline(0).y;
+    let fast = 0;
+    for (let t = 0; t < UP.round * 2; t += 0.1) {
+      const q = H.upline(t);
+      fast = max(fast, abs(q.y - was) * 10);
+      was = q.y;
+      if (abs((t % 30) - 15) < 0.05) assert.strictEqual(H.upline(t + q.until('top') + 1).at, 'top', 'the car is where its sign said');
+    }
+    assert(fast < UP.v + 0.5, `the car makes ${fast.toFixed(0)} m/s`);
+    // he stands in the car, and it takes him to the top
+    const car = life.find('climber');
+    const seat = car.model.seats[0];
+    while (H.upline(life.t).at !== 'deck') life.t += 1;
+    go(0.2);
+    dwarf.aboard(car, seat);
+    go(0.5);
+    assert(dwarf.on && dwarf.on.who === car, 'he stands in the car');
+    let shook = 0;
+    let last = dwarf.p[1];
+    let v = 0;
+    go(UP.wait + UP.ride + 3, STILL, () => { const w = (dwarf.p[1] - last) * 60; shook = max(shook, abs(w - v)); v = w; last = dwarf.p[1]; });
+    assert(dwarf.on && dwarf.on.who === car && dwarf.p[1] > UP.top - 5, `the car took him ${dwarf.p[1].toFixed(0)} m up`);
+    // the logbook: only on foot or in the truck, each thing once, and all of it can be found
+    const log = H.makeLog(life, null);
+    const note = (p, how) => { log.step(1, p, how); return log.events.map((e) => e.id); };
+    assert.deepStrictEqual(note([F[1].x, 60, F[1].z], 'fly'), [], 'nothing is found from the air');
+    assert(note([F[1].x, L.at(F[1].x, F[1].z), F[1].z], 'walk').includes(F[1].id), 'found on foot');
+    assert(!note([F[1].x, L.at(F[1].x, F[1].z), F[1].z], 'walk').includes(F[1].id), 'only once');
+    const pages = log.pages();
+    assert(pages.length >= 30 && pages.filter((q) => q.found).length >= 1);
+    for (const g of pages) {
+      if (g.kind === 'machine') continue;
+      const y = g.over ? g.over + 45 : max(0, L.at(g.x, g.z));
+      log.step(1, [g.x, y, g.z], 'walk');
+      assert(log.has(g.id), `${g.name} cannot be found where it is`);
+    }
+    say(`finds: ${F.length} places clear of roads, rails and giants; the car goes ${(UP.way / 1000).toFixed(1)} km up at ${fast.toFixed(0)} m/s with him in it; ${pages.length} pages in the logbook`);
+  },
+
+  // ---------------------------------------------------------------- the Long Mile: her clock, her bends, what she flies over, and her lift
+  async mile() {
+    const { life, dwarf, go } = await planet();
+    const L = H.Land;
+    const M = H.mile();
+    const ship = life.find('mile');
+    // what stands below her, in squares of 40 m
+    const C = 40;
+    const top = new Map();
+    const put = (x, z, y, r, who) => { for (let i = Math.floor((x - r) / C); i <= (x + r) / C; i++) for (let j = Math.floor((z - r) / C); j <= (z + r) / C; j++) { const k = `${i} ${j}`; const o = top.get(k); if (!o || o[0] < y) top.set(k, [y, who]); } };
+    for (const a of life.all) {
+      const B = a.model.box;
+      if (a === ship || a.set) continue;
+      if (a.id === 'climber' || a.id === 'upstop') { put(a.x, a.z, 3000, 150, a.key); continue; }
+      if (!a.path || a.id === 'ropewalk') { put(a.x, a.z, a.y + B[1][1], max(B[1][0], B[1][2]), a.key); continue; }
+      const n = Math.ceil(a.path.L / 50);
+      for (let i = 0; i < n; i++) {
+        const p = a.path.at((i / n) * a.path.L);
+        const y = a.high ? a.level(p.x, p.z) + 6 : p.y === undefined ? L.at(p.x, p.z) : p.y;
+        put(p.x, p.z, y + B[1][1], max(10, a.id === 'cloudwader' ? 420 : min(B[1][0], B[1][2])), a.key);
+      }
+    }
+    for (const q of L.scatter('trees')) put(q[0], q[2], q[1] + q[3] * 180, 20, 'a tree');
+    const lifts = Object.keys(ship.model.move);
+    const R = ship.rig;
+    let room = 1e9;
+    let under = '';
+    let bend = 0;
+    let jump = 0;
+    let was = null;
+    const t0 = life.t;
+    for (let t = 0; t < M.round; t += 2) {
+      ship.life = null;
+      ship.t = t;
+      H.mileGo(ship, 2);
+      for (const b of lifts) {
+        const m = ship.model.move[b];
+        if (m.kind === 'hinge' && !/fan/.test(b)) { const v = R.get(b); assert(v >= m.lo - 1e-6 && v <= m.hi + 1e-6, `${b} is bent to ${v}`); if (/^(fore|aft) \d$/.test(b)) bend = max(bend, abs(v) / max(abs(m.lo), abs(m.hi))); }
+      }
+      if (was) jump = max(jump, hypot(ship.x - was[0], ship.y - was[1], ship.z - was[2]));
+      was = [ship.x, ship.y, ship.z];
+      const q = H.mileAt(t);
+      for (let s = -760; s <= 760; s += 95) {
+        const p = M.path.at(q.u + s);
+        const keel = M.high(q.u + s) - 78;
+        for (const w of [-95, 0, 95]) {
+          const x = p.x + Math.cos(p.yaw) * w;
+          const z = p.z - Math.sin(p.yaw) * w;
+          const o = top.get(`${Math.floor(x / C)} ${Math.floor(z / C)}`) || [L.plain(x, z), 'the land'];
+          const h = keel - max(o[0], L.plain(x, z));
+          if (h < room) { room = h; under = o[1]; }
+        }
+      }
+    }
+    assert(room > 5, `she comes within ${room.toFixed(0)} m of ${under}`);
+    assert(bend < 0.95, `her hinges go to ${(bend * 100).toFixed(0)}% of what they can`);
+    assert(jump < 50, `she jumps ${jump.toFixed(0)} m in two seconds`);
+    ship.life = life;
+    life.t = t0;
+    // the clock: the sign says when she comes
+    for (const s of M.stops) {
+      assert(L.plain(s.x, s.z) > 1 && L.slope(s.x, s.z)[1] > 0.99, `${s.name} is no place for a lift`);
+      assert(abs(L.road(s.x, s.z)) > 18 && H.rail().off(s.x, s.z) > 60, `${s.name} is on a road or the rails`);
+      const i = H.mileIn(500, s.id);
+      const q = H.mileAt(500 + i + 1);
+      assert(q.at && q.at.id === s.id, `she is not over ${s.name} when the sign says so`);
+    }
+    // he walks onto the lift from the ground, and it takes him to her street
+    const s = M.stops[0];
+    life.t += H.mileIn(life.t, s.id) + 41;
+    dwarf.put(s.x + Math.sin(s.yaw) * 24, s.z + Math.cos(s.yaw) * 24);
+    go(1.5);
+    assert(!dwarf.on || dwarf.on.who !== ship, 'he starts beside the lift');
+    const left = H.mileAt(life.t);
+    assert(left.drop > 0.999, 'the lift is down');
+    go(12, () => { const d = hypot(s.x - dwarf.p[0], s.z - dwarf.p[2]); return { ...STILL, y: d > 2 ? 1 : 0, yaw: Math.atan2(s.x - dwarf.p[0], s.z - dwarf.p[2]) }; });
+    assert(dwarf.on && dwarf.on.who === ship, `he is not on the lift: ${dwarf.mode}, ${hypot(s.x - dwarf.p[0], s.z - dwarf.p[2]).toFixed(1)} m from its middle, ${(dwarf.p[1] - s.y).toFixed(2)} m up`);
+    go(80);
+    assert(dwarf.on && dwarf.on.who === ship && dwarf.p[1] > s.high - 60, `the lift took him to ${dwarf.p[1].toFixed(0)} m; her street is at ${s.high.toFixed(0)}`);
+    say(`mile: round in ${(M.round / 60).toFixed(0)} minutes, ${room.toFixed(0)} m over ${under} at the closest, hinges at ${(bend * 100).toFixed(0)}%, and the lift took him ${(dwarf.p[1] - s.y).toFixed(0)} m up`);
+  },
+
+  // ---------------------------------------------------------------- the weather goes by the clock, and what people say about it is true
+  async weather() {
+    const life = (IDS.forEach((id) => load(`models/${id}`)), H.makeLife(globalThis.HobnailModels));
+    const folk = H.makeFolk(H.makeStreets(life));
+    const L = H.Land;
+    const spots = H.PLACES.towns.map((t) => [t.x, t.z, t.id]);
+    const seen = new Map();
+    const kinds = new Set();
+    let step = 0;
+    for (const [x, z, id] of spots) {
+      let k = null;
+      let on = 0;
+      for (let t = 0; t < 3200; t += 4) {
+        const q = H.weatherAt(t, x, z);
+        for (const n of ['snow', 'rain', 'sand', 'ash', 'bloom']) assert(q[n] >= 0 && q[n] <= 1.0001, `${n} is ${q[n]}`);
+        if (k !== null) step = max(step, abs(q.k - k));
+        k = q.k;
+        if (k > 0.5) { on++; kinds.add(q.kind); }
+      }
+      seen.set(id, on / 800);
+    }
+    assert(step < 0.12, `a storm is there at once: ${step.toFixed(2)} in 4 seconds`);
+    assert([...seen.values()].some((v) => v > 0) && [...seen.values()].every((v) => v < 0.45), 'it storms all the time somewhere');
+    assert(kinds.size >= 3, `towns only see ${[...kinds]}`);
+    // whoever says that it comes is right
+    for (const [x, z, id] of spots) { const i = H.weatherIn(100, x, z); if (i !== null) assert(H.weatherAt(100 + i, x, z).k > 0.29, `nothing comes to ${id} when they said`); }
+    for (let i = 0; i < H.PLACES.geysers.length; i++) { const g = H.PLACES.geysers[i]; let up = 0; for (let t = 0; t < g.every; t++) up += H.geyser(t, i) > 0.5 ? 1 : 0; assert(up > 5 && up < 30, `geyser ${i} blows for ${up} s`); assert(L.plain(g.x, g.z) > 1 && L.slope(g.x, g.z)[1] > 0.9 && abs(L.road(g.x, g.z)) > 40 && H.rail().off(g.x, g.z) > 80, `geyser ${i} is on a slope, a road, the rails or in the sea`); for (const a of life.all) { if (a.high || a.id === 'mile') continue; let d = hypot(a.x - g.x, a.z - g.z); if (a.path) for (let u = 0; u < a.path.L; u += 30) { const p = a.path.at(u); d = min(d, hypot(p.x - g.x, p.z - g.z)); } assert(d > 80, `geyser ${i} blows under ${a.key}, ${d.toFixed(0)} m off`); } }
+    // talk: everybody in every town has something to say, nobody says the same thing twice in a row, and the words fit a bubble
+    const log = new Set();
+    const talk = H.makeTalk(life, folk, life.haul, { knows: (id) => log.has(id) });
+    for (const t of H.PLACES.towns) {
+      const w = folk.all.find((q) => q.town === t.id);
+      if (!w) continue;
+      assert((talk.TOWN[t.id] || []).length >= 3, `${t.name} has nothing to say of its own`);
+      const said = talk.lines(w, { x: w.x, z: w.z, t: 100, dusk: 1 });
+      for (const l of said) assert(l.text.length < 120 && /^[ -~]+$/.test(l.text), `too long or strange: ${l.text}`);
+    }
+    const w = folk.all.find((q) => q.town === 'bellows');
+    const lines = [];
+    for (let t = 0; t < 900; t += 0.5) {
+      for (const q of folk.all) q.far = hypot(q.x - w.x, q.z - w.z);
+      const n = talk.step(0.5, { x: w.x + 1, z: w.z, t, dusk: 0 });
+      if (n && n.text !== lines[lines.length - 1]) lines.push(n.text);
+    }
+    assert(new Set(lines).size >= 8, `in 15 minutes they only said: ${[...new Set(lines)].join(' / ')}`);
+    say(`weather: ${[...kinds].join(', ')} in the towns, ${Math.round((max(...seen.values())) * 100)}% of the time at most; ${new Set(lines).size} different lines in 15 minutes`);
   },
 };
 

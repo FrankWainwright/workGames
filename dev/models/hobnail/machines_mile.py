@@ -232,8 +232,8 @@ def mile():
     t.rail([(9.4, 0, 9.4), (9.4, 0, -9.4)], 1.1, b[0], O, 2, 0.05).rail([(-9.4, 0, 9.4), (-9.4, 0, -9.4)], 1.1, b[0], O, 2, 0.05)
     li = t.slide('shore lift', (0, 0, 0), Y, -420, 0, b[0])
     floor(t, box(-7.6, -7.6, 7.6, 7.6), -0.36, 0, M_, 'lift floors', 'paint', li)
-    for q in (1, -1):  # a flap at both ends, to walk up
-        t.metal('lift flaps', K, li).slab([[7.5, 0], [8.9, -0.36], [7.5, -0.36]], -7, 7, 'x', 0, rot=np.column_stack([Z * q, Y, X * -q]), at=(0, 0, 0))
+    for q in (1, -1):  # a ramp at both ends, to walk up: the ground is never quite level
+        t.metal('lift flaps', K, li).slab([[7.5 * q, 0], [9.4 * q, -1.25], [7.5 * q, -1.25]], -7, 7, 'x')
     t.metal('lift frames', K, li).block((0, -0.2, 0), (7.7, 0.14, 7.7), 0)
     for s in (1, -1):
         t.rail([(7.3 * s, 0, -7.3), (7.3 * s, 0, 7.3)], 1.1, li, O, 2, 0.05)
