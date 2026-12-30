@@ -55,6 +55,11 @@
 .hb-acts:not(:empty) ~ .hb-hint { bottom: 118px; }
 
 .hb-list__say { margin: 0 0 8px; color: var(--hb-dim); font-size: 1.05rem; font-weight: 500; }
+.hb .kit-panel:has(.hb-book) { width: min(920px, 100%); }
+.hb-book { text-align: left; max-height: max(280px, min(560px, 62vh)); }
+.hb-log { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.hb-log .hb-row { align-items: start; }
+.hb-log .hb-row.is-blank b { color: var(--hb-dim); }
 .hb-stops { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; max-height: none; overflow: visible; }
 .hb .kit-panel:has(.hb-stops) { width: min(620px, 100%); }
 .hb .kit-content:has(.hb-stops) { max-height: none; overflow: visible; }
@@ -133,6 +138,7 @@
   .hb-machines { grid-template-columns: 1fr; }
   .hb-map { max-width: 260px; }
   .hb-list { max-height: none; }
+  .hb-log { grid-template-columns: 1fr; }
   .hb-row { flex-direction: column; align-items: flex-start; }
   .hb-keys { font-size: 0.9rem; }
   .hb-goal { max-width: 46%; }

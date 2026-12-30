@@ -24,6 +24,16 @@
     /** An open mine: a floor of r at height y, and walls in benches out to `out`. */
     mine: { x: -800, z: -1950, r: 325, out: 520, y: 20, heap: 105 },
 
+    /** Places to find (finds.js). Nobody sends the player there: `clue` is what the logbook says before. is: what stands there; yaw in
+     *  degrees; bare: nothing grows and no rock lies within it, [metres along x, metres along z] of the place itself; stand: where
+     *  the map puts him, in its own metres; near: how close counts as found; y: how high it stands, if not on the ground. */
+    finds: [
+      { id: 'upline', name: 'The Upline', is: ['upfoot', 'climber', 'upstop'], x: 650, z: 1750, y: 0, yaw: 180, stand: 'pontoon', near: 150, bare: 130, clue: 'A line in the sky, over the bay north of Bellows', text: 'A cable that goes up and does not stop. It was here before anybody. The truck can swim up to its pontoon, a lift goes to the deck, and the car still runs by the clock.', top: 'The end of the line for the car, 1,500 m up. The cable goes on. Up here one sees that the planet is round.' },
+      { id: 'elder', name: 'Number One', is: ['elder'], x: -3800, z: -3600, yaw: -24, stand: [-30, 190], near: 190, bare: 190, clue: 'Something in the snow west of Coldharbour that is not a hill', text: 'The Sleeper is not the first. This one got up by itself, walked north and sat down. Nobody has found out why. Somebody has put a hut in its hand.' },
+      { id: 'hulk', name: 'Long Patience', is: ['hulk'], x: 1550, z: 6050, yaw: 90, y: 4.6, stand: [125, 40], near: 230, bare: [265, 80], clue: 'Ribs on the south coast', text: 'The ship that brought the first of them, four hundred years late. The towns were cut out of it. The breakers say there is work for another eighty years.' },
+      { id: 'ear', name: 'The Ear', is: ['ear'], x: 4600, z: 150, yaw: 20, stand: [40, 178], near: 150, bare: 135, clue: 'A bowl on the high rock of the Shelves', text: 'It listens to one spot in the sky. Once a night the crew writes down what it heard. In ninety years that has always been: nothing.' },
+      { id: 'bit', name: 'Wrong Turn', is: ['bit'], x: 5000, z: -3860, yaw: 180, stand: [-24, 135], near: 150, bare: 130, clue: 'The north side of the volcano, where there should be no hole', text: 'They set out from the Cut to dig a road under the sea, and came out here. The crew calls it a stop. Every so often the head turns a little, to show that it could.' },
+    ],
     /** Ways that something big has trodden or cut. knots: a closed loop. wide: metres to either side that are made even, soft: over
      *  how many more the old ground comes back, keep: how much of the bumps stays, low and high: how deep and how high the way may
      *  lie, cut: it is sunk into the rock and has walls. */
