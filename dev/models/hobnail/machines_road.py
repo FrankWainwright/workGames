@@ -65,7 +65,7 @@ def hauler():
         t.metal('stacks', K).pipe([(x, 3.6, 0.6), (x, 5, 0.6), (x, y - 0.6, 0.6), (x - 0.1, y, 0.1)], 0.2, 10, seg=3)
         t.metal('stack guards', 'pale steel', fine=True).lathe([[0.3, 5.0], [0.3, 6.6]], (x, 0, 0.6), Y, 10)
     t.tray('tanks', 'metal', 'pale steel').lathe([[0, -1.4], [0.6, -1.3], [0.72, -1.0], [0.72, 1.0], [0.6, 1.3], [0, 1.4]], (-2.7, 3.0, 1.75), Z, 14)
-    t.put(cast(curve([(1.3, 4.3, 1), (-6.2, 3.4, 1), (-6.2, 3.0, 1), (1.3, 3.0, 1)]), 3.2, ((0, 0.8), (0.1, 1)), 1.0), side(), S_, name='back mudguards', mat='metal')
+    t.put(cast(curve([(1.3, 4.5, 1), (-6.2, 4.15, 1), (-6.2, 3.75, 1), (1.3, 3.75, 1)]), 3.2, ((0, 0.8), (0.1, 1)), 1.0), side(), S_, name='back mudguards', mat='metal')
     # ------------------------------------------------------------ the hinge, and a hopper on six more wheels
     h0 = (0, 2.5, -7.6)
     p = t.hinge('hitch', h0, Y, -62, 62)

@@ -125,7 +125,7 @@ ${THROW}
     in vec3 position; in vec4 aNor, aCol, aMore; in vec2 aUv;
     ${skin ? 'in vec4 aBones, aWeights;' : ''}
     uniform mat4 uBones[${bones}], modelMatrix, viewMatrix, projectionMatrix; uniform vec4 uBelt[4], uTurn[4];
-    out vec3 vPos, vObj, vNor, vOn; out vec4 vCol; out vec2 vUv; out float vBend; flat out ivec4 vMore;
+    out vec3 vPos, vObj, vNor, vOn; out vec4 vCol; out vec2 vUv; out float vBend; flat out ivec4 vMore; out float vMine;
     ${skin ? '' : `
     // a link of a crawler track: from its place at rest to where the track has taken it
     void frame(vec4 b, float d, out vec2 p, out float a) {
@@ -147,13 +147,13 @@ ${THROW}
         ? 'mat4 B = uBones[int(aBones.x + 0.5)] * aWeights.x + uBones[int(aBones.y + 0.5)] * aWeights.y + uBones[int(aBones.z + 0.5)] * aWeights.z + uBones[int(aBones.w + 0.5)] * aWeights.w;'
         : 'if (vMore.x == LINK) link(p, n); mat4 B = uBones[vMore.z];'}
       vec4 w = modelMatrix * (B * vec4(p, 1.0));
-      vPos = w.xyz; vObj = position; vOn = aNor.xyz; vNor = mat3(modelMatrix) * (mat3(B) * n); vCol = aCol; vUv = aUv; vBend = aNor.w;
+      vPos = w.xyz; vObj = position; vOn = aNor.xyz; vNor = mat3(modelMatrix) * (mat3(B) * n); vCol = aCol; vUv = aUv; vBend = aNor.w; vMine = ${skin ? 'dot(aWeights, vec4(greaterThan(aBones, vec4(1.5))) * vec4(lessThan(aBones, vec4(4.5))))' : '0.0'};
       gl_Position = projectionMatrix * viewMatrix * w;
     }`;
 
   const MADE = `${LIB} ${SHADOW} ${LAMP} ${OUT} ${PEN}
-    in vec3 vPos, vObj, vNor, vOn; in vec4 vCol; in vec2 vUv; in float vBend; flat in ivec4 vMore;
-    uniform sampler2D uAtlas; uniform vec4 uDust, uDirt; uniform vec2 uTall; uniform float uBlink, uPlain; // uTall: how big the whole thing is, and when its lines start to fade
+    in vec3 vPos, vObj, vNor, vOn; in vec4 vCol; in vec2 vUv; in float vBend, vMine; flat in ivec4 vMore;
+    uniform sampler2D uAtlas; uniform vec4 uDust, uDirt; uniform vec2 uTall; uniform float uBlink, uPlain, uMine; // uTall: how big the whole thing is, and when its lines start to fade
     float gDist;
     // strokes as wide on the picture as a marker makes them, however far away the thing is, but never wider than suits it
     float streak(float turn, float k) {
@@ -166,6 +166,8 @@ ${THROW}
     float pupil(float size) { vec3 d = normalize(vOn); return smoothstep(size, size - 0.05, acos(clamp(dot(d, normalize(vec3(0.0, -0.04, 1.0))), -1.0, 1.0))); }
     void main() {
       vec4 pic = texture(uAtlas, vUv), crisp = texture(uAtlas, vUv, -2.5); // before any branch, or Direct3D will not have it
+      // seen with his own eyes: the head round the camera is gone, and where one would look into the hollow suit it is filled up
+      bool filled = uMine > 0.5 && !gl_FrontFacing; if (uMine > 0.5 && (vMine > 0.5 || (vObj.y > 0.9 && abs(vObj.x) < 0.27))) discard;
       int m = vMore.x; bool skin = m == SKIN || m == HAIR || m == EYE || m == LINING;
       vec3 n = normalize(vNor), d = uEye - vPos, v; gDist = length(d); v = d / gDist;
       vec3 bends = fwidth(vNor); float round_ = step(1e-4, bends.x + bends.y + bends.z); // a bulb is round and gets a highlight, a lit panel is flat and does not
@@ -206,8 +208,8 @@ ${THROW}
       t -= uAir.w * 0.25;
       vec4 w = lamps(vPos, n); float pool = smoothstep(0.1, 0.16, w.a + (g - 0.5) * 0.1); t += pool * 0.3;
       vec3 up = vNor / max(length(vNor), 0.01);
-      if (uDust.a > 0.0 && m != LIGHT && m != LIT && m != DECAL) { // snow, dust or moss on whatever looks up
-        float k = up.y + (noise(vPos * 0.9) - 0.5) * 0.7 + (noise(vPos * 5.0) - 0.5) * 0.3; k = smoothstep(1.32 - uDust.a * 0.6, 1.37 - uDust.a * 0.6, k) * step(0.35, ao); c = mix(c, uDust.rgb, k);
+      if (uDust.a > 0.0 && m != LIGHT && m != LIT && m != DECAL) { // snow, dust or moss on whatever looks up. It lies on the machine, so it goes where the machine goes: vObj, never vPos
+        float k = up.y + (noise(vObj * 0.9 + float(vMore.y)) - 0.5) * 0.7 + (noise(vObj * 5.0) - 0.5) * 0.3; k = smoothstep(1.32 - uDust.a * 0.6, 1.37 - uDust.a * 0.6, k) * step(0.35, ao); c = mix(c, uDust.rgb, k);
       }
       vec3 o = pen(c, t, g); float one = smoothstep(0.17, 0.12, t);
       o *= 1.0 - smoothstep(0.55, 0.62, g) * 0.045;
@@ -223,6 +225,7 @@ ${THROW}
       }
       if (m == LIT) o = c;
       if (m == LIGHT) { float b = vCol.g < 0.4 && vCol.r > 0.9 ? uBlink : 1.0; o = mix(c, vec3(1.0), smoothstep(0.72, 0.8, dot(n, normalize(uL + v * 0.6))) * 0.9 * round_); glow = c * 0.75 * b; o *= 0.55 + 0.45 * b; }
+      if (filled) { o = vec3(0.045, 0.045, 0.06); glow = vec3(0.0); line = 0.0; }
       put(o, glow, vPos, n, float(vMore.y), line);
     }`;
 
@@ -419,12 +422,13 @@ ${THROW}
       const n = skin ? 20 : [8, 16, 32, 64, 96, 128].find((k) => k * 16 >= rig.m.length), u = (value) => ({ value }), group = new THREE.Group(), bones = new Float32Array(n * 16);
       for (let i = 0; i < n; i++) bones[i * 16] = bones[i * 16 + 5] = bones[i * 16 + 10] = bones[i * 16 + 15] = 1;
       const belts = rig.model.belts || [];
-      const uniforms = { ...this.u, uBones: u(bones), uTall: u(new THREE.Vector2(tall, tall * 6)), uDust: u(cover ? new THREE.Vector4(...hex(cover[0]), cover[1]) : new THREE.Vector4(0, 0, 0, 0)), uDirt: u(new THREE.Vector4(...hex(dirt), dirty)), uPlain: u(0),
+      const uniforms = { ...this.u, uBones: u(bones), uTall: u(new THREE.Vector2(tall, tall * 6)), uDust: u(cover ? new THREE.Vector4(...hex(cover[0]), cover[1]) : new THREE.Vector4(0, 0, 0, 0)), uDirt: u(new THREE.Vector4(...hex(dirt), dirty)), uPlain: u(0), uMine: u(0),
         uBelt: u(Array.from({ length: 4 }, (_, i) => { const b = belts[i]; return b ? new THREE.Vector4(b.y, b.r, b.z0, b.z1) : new THREE.Vector4(); })), uTurn: u(Array.from({ length: 4 }, (_, i) => new THREE.Vector4(belts[i] ? belts[i].n : 1, 0, 0, 0))) };
       const vert = madeVert(skin, n);
       const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry.solid, main);
       mesh.userData = { main, depth, tall, bits: geometry.bits, rig }; if (geometry.bits) this.inBits(mesh);
+      const settle = cover && (([c, a], k) => { const d = uniforms.uDust.value; [...hex(c)].forEach((v, i) => d.setComponent(i, d.getComponent(i) + (v - d.getComponent(i)) * k)); d.w += (a - d.w) * k; }); // what lies on it turns into what lies about
       group.add(mesh);
       if (geometry.glass) {
         const g = new THREE.Mesh(geometry.glass, this.raw(vert, MADE, uniforms, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide }));
@@ -441,7 +445,7 @@ ${THROW}
         { const b = geometry.solid.boundingSphere; q.boundingSphere = new THREE.Sphere(b.center.clone(), b.radius * 1.08 + 5); } h.renderOrder = 7; h.userData = { main: h.material, part: 'glow' }; group.add(h);
       }
       if (rig.model.smokes && rig.model.smokes.length) group.add(this.smoke(rig.model.smokes.map((q) => [q[0], q[1], q[2], q[4] || 0.32, rig.index[q[3]]]), uniforms, n, geometry.solid.boundingSphere));
-      group.userData = { uniforms, rig, wear: () => { bones.set(rig.m); belts.forEach((b, i) => { uniforms.uTurn.value[i].y = rig.get(b.bone) || 0; }); }, tall };
+      group.userData = { uniforms, rig, settle, mine: uniforms.uMine, wear: () => { bones.set(rig.m); belts.forEach((b, i) => { uniforms.uTurn.value[i].y = rig.get(b.bone) || 0; }); }, tall };
       if (balls) group.userData.balls = Array.from({ length: balls }, () => new THREE.Sphere()); // a very long thing says where it is with several balls, because the one ball round all of it would be in every picture
       for (const c of group.children) { c.matrixWorld = group.matrixWorld; c.matrixAutoUpdate = false; c.userData.still = true; } // one matrix for all of it
       group.userData.wear();
@@ -476,9 +480,9 @@ ${THROW}
       const S = model.step || { leg: 1, swing: 1, knee: 0, arm: 0, hold: 0 }, V = geometry.bits[0].v, tiers = [];
       // what each bone is: 1 head, 2 arm, 3 forearm, 4 thigh, 5 shin; plus or minus for left and right. And what it hangs on
       const bones = model.bones.map((b) => { const m = model.move[b], k = ['head', 'arm', 'fore', 'thigh', 'shin'].findIndex((q) => b.startsWith(q)) + 1; return new THREE.Vector4(...(m ? m.at : [0, 0, 0]), k * (b.endsWith('R') ? -1 : 1)); }), up = model.bones.map((b) => (model.move[b] ? Math.max(0, model.bones.indexOf(model.move[b].up)) : 0)); while (bones.length < 12) { bones.push(new THREE.Vector4()); up.push(0); }
-      const rad = Math.PI / 180, uniforms = { ...this.u, uTall: { value: new THREE.Vector2(model.tall, model.tall * 6) }, uDust: { value: new THREE.Vector4(0, 0, 0, 0) }, uDirt: { value: new THREE.Vector4(...hex('#7a4a2c'), 0.4) }, uPlain: { value: 0 }, uJoint: { value: bones }, uUp: { value: up }, uStep: { value: new THREE.Vector4(S.leg, S.swing * rad, S.knee * rad, S.arm * rad) }, uHold: { value: S.hold * rad }, uDye: { value: ['#873f35', '#b48b3c', '#46706e', '#454f5c', '#667552', '#c4bba6', '#3c5170', '#a45b48', '#7d4a33'].map((c) => new THREE.Vector3(...hex(c))) } }; // worn paint, as on the machines
+      const rad = Math.PI / 180, uniforms = { ...this.u, uTall: { value: new THREE.Vector2(model.tall, model.tall * 6) }, uDust: { value: new THREE.Vector4(0, 0, 0, 0) }, uDirt: { value: new THREE.Vector4(...hex('#7a4a2c'), 0.4) }, uPlain: { value: 0 }, uMine: { value: 0 }, uJoint: { value: bones }, uUp: { value: up }, uStep: { value: new THREE.Vector4(S.leg, S.swing * rad, S.knee * rad, S.arm * rad) }, uHold: { value: S.hold * rad }, uDye: { value: ['#873f35', '#b48b3c', '#46706e', '#454f5c', '#667552', '#c4bba6', '#3c5170', '#a45b48', '#7d4a33'].map((c) => new THREE.Vector3(...hex(c))) } }; // worn paint, as on the machines
       const vert = `${LIB} in vec3 position, aLie; in vec4 aNor, aCol, aMore, aAt, aHow; in vec2 aUv; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform vec4 uJoint[12], uStep; uniform float uUp[12], uHold; uniform vec3 uDye[9];
-        out vec3 vPos, vObj, vNor, vOn; out vec4 vCol; out vec2 vUv; out float vBend; flat out ivec4 vMore;
+        out vec3 vPos, vObj, vNor, vOn; out vec4 vCol; out vec2 vUv; out float vBend; flat out ivec4 vMore; out float vMine;
         float swing(float kind, float ph, float go) { float s = kind < 0.0 ? -1.0 : 1.0, k = abs(kind), a = sin(ph) * s, b = cos(ph) * s;
           if (k > 4.5) return (max(b, 0.0) * uStep.z + 0.06) * go; if (k > 3.5) return -a * uStep.y * go; if (k > 2.5) return min(uHold * 0.35 - 0.32 * go, 0.0); if (k > 1.5) return a * uStep.w * go + uHold; return 0.0; }
         void turn(inout vec3 p, inout vec3 n, vec3 at, float a) { float c = cos(a), s = sin(a); p -= at; p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); p += at; n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); }
@@ -488,7 +492,7 @@ ${THROW}
           float roll = sin(ph) * 0.055 * go, sway = sin(ph) * uStep.y * go; p.y += -uStep.x * (1.0 - cos(sway)) + (1.0 - go) * sin(uTime * 1.6 + seed * 30.0) * 0.004 * p.y * step(0.01, uStep.z); p.xy += vec2(-p.y, p.x) * roll; n.xy += vec2(-n.y, n.x) * roll;
           p.z = min(p.z, aLie.z); { float e = cos(aLie.y), f = sin(aLie.y); p.xy = vec2(p.x * e - p.y * f, p.x * f + p.y * e); n.xy = vec2(n.x * e - n.y * f, n.x * f + n.y * e); e = cos(aLie.x); f = sin(aLie.x); p.yz = vec2(p.y * e - p.z * f, p.y * f + p.z * e); n.yz = vec2(n.y * e - n.z * f, n.y * f + n.z * e); } // cut off, leaning
           float c = cos(aAt.w), s = sin(aAt.w); vec3 w = vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s) * aHow.x + aAt.xyz; vNor = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
-          vPos = w; vObj = position; vOn = aNor.xyz; vCol = aCol; vUv = aUv; vBend = aNor.w;
+          vPos = w; vObj = position; vOn = aNor.xyz; vCol = aCol; vUv = aUv; vBend = aNor.w; vMine = 0.0;
           float hi = max(aCol.r, max(aCol.g, aCol.b)), lo = min(aCol.r, min(aCol.g, aCol.b)); // the coloured parts of a suit, in another colour
           if (vMore.x != LIGHT && hi - lo > 0.13 && dye > 0.02) { vec3 q = uDye[int(dye * 63.0 + 0.5) % 9]; vCol.rgb = mix(aCol.rgb, q * (0.45 + hi), 0.88); }
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`;

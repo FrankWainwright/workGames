@@ -4,7 +4,7 @@
 // in anybody's way: walkers, trucks, giants and flying boats. The crane of the Dray gets to every heap, workshop and landing, and
 // a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple, picture,
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple, picture, grip, touch,
 //                                                 ride2, jobs2, boats
 const assert = require('assert');
 const os = require('os');
@@ -444,6 +444,121 @@ const PARTS = {
   async jobs() { await jobs(0, 4); },
   async jobs2() { await jobs(4, 7); },
 
+  // six tonnes and a diesel: slow to pull away, slower with a load, and what the ground is made of matters. Roads are worth it
+  async grip() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const life = H.makeLife(globalThis.HobnailModels);
+    const truck = life.find('burrow');
+    const { bench, measure, until } = require('./hobnail-truck.cjs');
+    const L = H.Land;
+    const ROAD = { grip: 0.82, drag: 0.1, sink: 0 };
+    const road = measure(H, truck, ROAD);
+    const full = measure(H, truck, ROAD, { wagon: true, weight: 28 });
+    assert(road.t50 > 9 && road.t50 < 16, `0 to 50 on a road takes ${road.t50} s`);
+    assert(full.t50 > road.t50 * 1.6, `with 28 t it takes ${full.t50} s`);
+    assert(road.stop > 14 && road.stop < 26 && full.stop > road.stop, `it stops in ${road.stop.toFixed(0)} m, and with a load in ${full.stop.toFixed(0)}`);
+    let worst = 0;
+    for (const [land, [firm, soft]] of Object.entries(H.GROUND)) {
+      const a = measure(H, truck, firm);
+      const b = measure(H, truck, soft);
+      assert(a.top < road.top * 0.86 || land === 'ice', `${land}: no faster across country than on a road (${a.top.toFixed(0)} and ${road.top.toFixed(0)})`);
+      assert(a.stop >= road.stop - 1, `${land}: it brakes no better than on a road`);
+      assert(b.top < a.top * 0.85, `${land}: soft ground is slower`);
+      assert(b.top > 4, `${land}: it always gets out of it, at a walk (${b.top.toFixed(1)} km/h)`);
+      worst = max(worst, a.stop);
+    }
+    assert(worst > road.stop * 2.2, 'on ice it goes on and on');
+    { // a run-up carries it through what it cannot start in
+      const go = (v) => { const b = bench(H, truck); b.on.put(H.GROUND.heath[1]); b.d.speed = v; b.d.engine.gear = v ? 4 : 1; b.d.engine.throttle = v ? 1 : 0; const z = truck.z; until(b, { y: 1 }, () => false, 12); const far_ = truck.z - z; b.end(); return far_; };
+      assert(go(12.5) > go(0) * 3, 'a run-up helps in a bog');
+    }
+    // where soft ground lies: never on a road, in a town, at a heap or in the mine; in every land, and close enough to a road to be seen from it
+    let roads = 0; let beside = 0; let there = 0; const lands = {};
+    for (const w of L.ways) for (let i = 1; i < w.P.length - 1; i++) {
+      const [x, z] = w.P[i];
+      assert.strictEqual(H.softAt(x, z), 0, `soft ground on the road ${w.id}`);
+      const g = H.groundAt(x, z);
+      if (L.plain(x, z) > 0.5) { assert(g.grip >= 0.55 && g.drag < 0.2, `${w.id} at ${x.toFixed(0)}, ${z.toFixed(0)} is no road: ${JSON.stringify(g)}`); roads++; }
+      const [a, b] = w.P[i + 1]; const l = hypot(a - x, b - z) || 1;
+      for (const s of [30, -30]) { const p = [x + ((b - z) / l) * s, z - ((a - x) / l) * s]; if (L.plain(...p) > 2) { beside++; there += H.softAt(...p) > 0.45; } }
+    }
+    assert(there / beside > 0.06 && there / beside < 0.35, `${((there / beside) * 100).toFixed(0)} % of the verge is soft`);
+    for (const s of H.PLACES.stores) assert(H.softAt(s.x, s.z) === 0, `soft ground at the heap ${s.id}`);
+    for (const t of H.PLACES.towns) assert(H.softAt(t.x + 20, t.z + 20) === 0, `soft ground in ${t.id}`);
+    for (let i = 0; i < 40000; i++) { const x = ((i * 0.754877) % 1 - 0.5) * 15000; const z = ((i * 0.569840) % 1 - 0.5) * 15000; if (L.plain(x, z) < 2) continue; const m = L.mix(x, z, [0, 0, 0, 0, 0, 0, 0]); const k = [...m].findIndex((v) => v > 0.8); if (k < 0) continue; const o = lands[k] || (lands[k] = [0, 0]); o[0]++; o[1] += H.softAt(x, z) > 0.45; }
+    for (const [k, [n, s]] of Object.entries(lands)) assert(s / n > 0.02 && s / n < 0.35, `${H.PLACES.KINDS[k]}: ${((s / n) * 100).toFixed(0)} % is soft`);
+    // a storm makes it worse, everywhere
+    const wet = H.groundAt(1500, 3600, { k: 1, rain: 1 }); const dry = H.groundAt(1500, 3600);
+    assert(wet.grip < dry.grip && wet.drag > dry.drag, 'rain makes the heath slippery');
+    say(`grip: 0 to 50 km/h in ${road.t50.toFixed(0)} s, with 28 t in ${full.t50.toFixed(0)}; ${road.top.toFixed(0)} km/h on a road; stops in ${road.stop.toFixed(0)} m, on ice in ${worst.toFixed(0)}; ${roads} points of road all hard, ${((there / beside) * 100).toFixed(0)} % of the verge soft`);
+  },
+
+  // tracks and wheels: what touches the ground stands still while the machine goes over it. Railings stop him, stairs and tracks carry him
+  async touch() {
+    const { life, solids, dwarf, go } = await planet();
+    const dt = 1 / 30;
+    let belts = 0; let wheels = 0; const bad = new Set();
+    const was = new Map();
+    for (let i = 0; i < 30 * 40; i++) {
+      life.step(dt);
+      for (const a of life.all) {
+        const w = was.get(a); const f = [Math.sin(a.yaw), Math.cos(a.yaw)];
+        const now = { p: [a.x, a.z], v: {} };
+        for (const b of a.model.belts || []) now.v[b.bone] = a.rig.get(b.bone);
+        for (const n of a.model.bones) { const j = a.model.move[n]; if (j && j.kind === 'spin' && /wheel/.test(n) && !/steering|saw|bucket|mill|spare|prayer|gantry|hand|gear/.test(n) && abs(j.axis[0]) > 0.95) now.v[n] = a.rig.get(n) * Math.sign(j.axis[0]); }
+        if (w) {
+          const gone = (a.x - w.p[0]) * f[0] + (a.z - w.p[1]) * f[1];
+          if (abs(gone) > 0.004 && abs(gone) < 2 && !a.boat) {
+            for (const b of a.model.belts || []) { belts++; if (abs(now.v[b.bone] - w.v[b.bone] + gone) > abs(gone) * 0.3) bad.add(`${a.id}: the links of ${b.bone} slide over the ground (${gone.toFixed(3)} m on, ${(now.v[b.bone] - w.v[b.bone]).toFixed(3)} m of track)`); }
+            for (const n of Object.keys(now.v)) if (/wheel/.test(n)) { const d = (((now.v[n] - w.v[n] + 0.5) % 1) + 1) % 1 - 0.5; if (abs(d) > 1e-4 && abs(d) < 0.3) { wheels++; if (d * gone < 0) bad.add(`${a.id}: ${n} turns backwards`); } }
+          }
+        }
+        was.set(a, now);
+      }
+    }
+    assert(!bad.size, [...bad].join('\n'));
+    assert(belts > 2000 && wheels > 2000, `${belts} looks at tracks, ${wheels} at wheels`);
+    // a ball of his size in the middle of every railing is pushed out sideways, and every flight of stairs is there to stand on
+    let rails = 0; let flights = 0; const seen = new Set();
+    for (const a of life.all) {
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      const B = a.model.bones;
+      const there = (b) => !(a.model.move[B[b]] && a.model.move[B[b]].kind === 'load'); // a part the Sleeper does not have yet
+      for (const [x0, y0, z0, x1, y1, z1, h, bone] of a.model.fences || []) {
+        if (!there(bone)) continue;
+        const l = hypot(x1 - x0, z1 - z0) || 1; const p = a.world([(x0 + x1) / 2 + ((z1 - z0) / l) * 0.1, (y0 + y1) / 2 + min(0.7, h * 0.6), (z0 + z1) / 2 - ((x1 - x0) / l) * 0.1], B[bone]);
+        solids.near(p, 3);
+        assert(solids.push(p, 0.34), `${a.id}: he can walk through the railing at ${[x0, y0, z0]}`);
+        rails++;
+      }
+      for (const [x0, y0, z0, x1, y1, z1, , bone] of a.model.ramps || []) {
+        if (!there(bone)) continue;
+        for (const k of [0.15, 0.5, 0.85]) {
+          const p = a.world([x0 + (x1 - x0) * k, y0 + (y1 - y0) * k + 0.6, z0 + (z1 - z0) * k], B[bone]);
+          solids.near(p, 4);
+          const t = solids.ray(p, [0, -1, 0], 2.5);
+          assert(t && t.t < 1.2 && t.n[1] > 0.46, `${a.id}: the stairs at ${[x0, y0, z0]} are not there to walk on (${t ? `${t.t.toFixed(2)} m down, ${t.n[1].toFixed(2)}` : 'nothing'})`);
+        }
+        flights++;
+      }
+    }
+    assert(rails > 3000 && flights > 60, `${rails} railings, ${flights} flights`);
+    // on the track of the digger: it takes him along, faster than the digger goes, and does not throw him off
+    const dig = life.find('graveyard'); const b = dig.model.belts[0];
+    solids.near(dig.world([b.x, b.y + b.r, (b.z0 + b.z1) / 2], b.bone), 6);
+    dwarf.p = dig.world([b.x, b.y + b.r + 0.9, b.z0 + 4], b.bone); dwarf.v = [0, 0, 0]; dwarf.mode = 'fall'; dwarf.on = null;
+    go(3);
+    assert(dwarf.on && dwarf.on.who === dig, 'he stands on the track');
+    const u0 = dig.u; const z = dig.local(dwarf.p)[2]; go(6);
+    assert(dwarf.on && dwarf.on.who === dig, 'and stays on it');
+    const along = dig.local(dwarf.p)[2] - z; assert(abs(along - (dig.u - u0)) < 0.8, `the track takes him ${along.toFixed(1)} m on while it goes ${(dig.u - u0).toFixed(1)} m`);
+    // the dust on a machine belongs to the machine: a pattern made from places in the world would slide over it as it goes
+    const look = require('fs').readFileSync(require('path').join(__dirname, '../../games/hobnail/look.js'), 'utf8'); const made = look.slice(look.indexOf('const MADE'), look.indexOf('const DEPTH'));
+    assert(made.length > 2000 && !/noise\(vPos/.test(made), 'a pattern on a machine that is made from places in the world');
+    say(`touch: ${belts} looks at tracks and ${wheels} at wheels, none slides; ${rails} railings stop him, ${flights} flights of stairs carry him, and a track took him ${along.toFixed(1)} m along`);
+  },
+
   // the truck
   async drive() {
     IDS.forEach((id) => load(`models/${id}`));
@@ -459,8 +574,8 @@ const PARTS = {
     const from = [a.x, a.z];
     go(8, { y: 1 });
     const top = truck.speed;
-    assert(top > 14 && top < 27, `8 s of throttle give ${(top * 3.6).toFixed(0)} km/h`);
-    assert(hypot(a.x - from[0], a.z - from[1]) > 60, 'it gets somewhere');
+    assert(top > 8 && top < 14, `8 s of throttle give ${(top * 3.6).toFixed(0)} km/h`); // six tonnes and a diesel: 50 km/h take twelve seconds
+    assert(hypot(a.x - from[0], a.z - from[1]) > 35, 'it gets somewhere');
     const yaw = a.yaw;
     let bend = 0;
     let bar = 0;
@@ -1194,17 +1309,18 @@ async function jobs(from, to) {
   const long = [];
   for (let n = from; n < to; n++) long.push(me.job(n));
   const gap = me.gap;
-  assert(me.gap < 1, `the wagon is ${me.gap.toFixed(2)} m from its hook somewhere`);
+  assert(me.gap < 1, `the wagon is ${me.gap.toFixed(2)} m from its hook ${me.where}`);
   assert(max(...long) < 45, `one job takes ${max(...long).toFixed(0)} minutes`);
   assert.strictEqual(life.haul.fitted, to - from, 'every part is in him');
-  assert(me.stuck < 8, `he got stuck ${me.stuck} times`);
+  assert(me.stuck < 14, // he backs off and turns when he stands in front of a heap, which with six tonnes takes a while
+     `he got stuck ${me.stuck} times`);
   // the wagon stays where it is unhooked, and can be hooked on again
   const { d, step } = me;
   const w = life.haul.a;
   const at = [w.x, w.z];
   step({ x: 0, y: 0, brake: true });
   assert.strictEqual(d.couple(), 'off');
-  for (let i = 0; i < 60; i++) step({ x: 0, y: 1 });
+  for (let i = 0; i < 130; i++) step({ x: 0, y: 1 });
   assert(hypot(w.x - at[0], w.z - at[1]) < 0.6, 'the wagon stays behind');
   assert.strictEqual(d.couple(), 'far', 'it cannot be hooked on from far off');
   for (let i = 0; i < 90; i++) step({ x: 0, y: 0, brake: true });

@@ -133,6 +133,7 @@ def longshanks():
     # cables that trail under it
     for x, z, h in ((6, 30, 22), (-7, 2, 30), (3, -40, 26)):
         a = V(x, -13, z)
+        t.metal('hose roots', K).bar(a + Y * 9, a - Y * 0.5, 0.45, 0.05, 10)
         t.tray('hoses', 'rubber', K).pipe([a, a + V(0.6, -h * 0.4, -1), a + V(-0.6, -h * 0.75, -4), a + V(0.3, -h, -7)], 0.2, 6)
     t.seat('spine', (0, top(40) + deep_(40) * 0.36, 40))
     organs.dress(t, 70, 13, names=('spine', 'head', 'outriggers', 'fin'), walls=0.98, big=0.9)
@@ -171,9 +172,9 @@ def plumbline():
     for h, r in ((59, 7.0), (63.4, 7.35), (69.6, 6.4)):
         for i in range(8):
             t.windows((math.sin(math.radians(i * 45)) * r, h, math.cos(math.radians(i * 45)) * r), 4.4, 2, about(Y, i * 45))
-    m_ = t.spin('radar', (0, 88, 0), Y, 0.7)
+    m_ = t.spin('radar', (0, 93.6, 0), Y, 0.7)  # above the tops of the other two masts
     t.metal('masts', K).bar((0, 83, 0), (0, 96, 0), 0.32, 0.02, 8).bar((2.4, 81.5, 1), (2.4, 92, 1), 0.14, 0, 6).bar((-2.0, 81.5, -1.6), (-2.0, 90, -1.6), 0.14, 0, 6)
-    t.metal('radars', O, m_).slab([[-3.6, -0.4], [3.6, -0.4], [3.6, 0.4], [-3.6, 0.4]], 0.4, 0.7, 'z', 0.0, at=(0, 88, 0))
+    t.metal('radars', O, m_).slab([[-3.6, -0.4], [3.6, -0.4], [3.6, 0.4], [-3.6, 0.4]], 0.4, 0.7, 'z', 0.0, at=(0, 93.6, 0)).bar((0, 93.2, 0), (0, 94, 0), 0.75, 0, 10)
     t.lamp((0, 96.6, 0), Y, 0.6, 'signal')
     # ------------------------------------------------------------ the string: three globes, each in a cage of its own, on one mast
     t.metal('mast', K).bar((0, -58, 0), (0, 50, 0), 1.7, 0, 12)

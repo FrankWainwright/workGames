@@ -190,6 +190,8 @@ def slip():
     t.metal('masts', K).block(m + V(0, 0.12, 0), (0.3, 0.12, 0.3), 0.04).bar(m, m + V(0, 7.0, 0), 0.09, 0.02, 8)
     t.metal('masts', K).bar(m + V(0, 6.6, 0), m + V(0.0, 6.6, -1.7), 0.05, 0.01, 6)
     hexa = Hex(0.72)
+    for z in (-0.65, -1.35):
+        t.metal('masts', K).bar(m + V(0, 6.62, z), m + V(0, 6.1, z), 0.025, 0, 5)
     for s, c, k in ((1.0, O, 0.05), (0.8, D, 0.07)):
         t.put(cast(shut([(x * s, y * s) for x, y in hexa]), k), side(m + V(0, 5.7, -1.0)), c, name='signs', crease=20)
     # a wheel with teeth, and in it the head of a dwarf, asleep: two lines for the eyes

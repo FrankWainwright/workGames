@@ -62,6 +62,121 @@ def pane_in(t, p, frame, bone='base', trim='dark iron', wide=0.06, bars=0):
         t.metal('window bars', trim, bone).bar(M @ V(x, y0, 0.01) + a, M @ V(x, y1, 0.01) + a, 0.018, 0.002, 6)
 
 
+WHEEL_AT, WHEEL_WAY = V(0.56, 2.7, 2.62), unit(V(0, 0.76, -0.65))
+
+
+def dial(t, c, n, r, lo, hi, name=None, red=None, marks=9, face='cream'):
+    """A round instrument in a panel that looks along n, with a needle of its own if it has a name: the joint `<name> needle`, 0 to 1 over
+    the scale. lo, hi: where the scale begins and ends, in degrees from straight up, clockwise as the driver sees it. red: from where on."""
+    c, n = np.asarray(c, float), unit(np.asarray(n, float))
+    right = unit(np.cross(n, Y))  # to the driver's right, who looks against n
+    up = np.cross(right, n)
+    way = lambda a: up * math.cos(math.radians(a)) + right * math.sin(math.radians(a))
+    t.metal('dial rims', 'brass', fine=True).hoop(c + n * 0.012, n, r * 1.06, r * 0.11, 24, 6)
+    t.paint('dial faces', face, fine=True).bar(c - n * 0.02, c + n * 0.006, r, 0.0, 24)
+    for i in range(marks):
+        a = lo + (hi - lo) * i / (marks - 1)
+        big = i % 2 == 0
+        w = way(a)
+        t.metal('dial marks', 'signal' if red is not None and i / (marks - 1) >= red else 'coal', fine=True).bar(c + w * r * (0.66 if big else 0.78) + n * 0.008, c + w * r * 0.93 + n * 0.008, r * (0.045 if big else 0.028), 0, 4)
+    if name:
+        b = t.hinge(name + ' needle', c + n * 0.012, -n, 0, hi - lo)
+        t.metal('needles', 'signal', b, True).bar(c - way(lo) * r * 0.2 + n * 0.014, c + way(lo) * r * 0.82 + n * 0.014, r * 0.035, 0, 4).bar(c + n * 0.006, c + n * 0.022, r * 0.12, 0.002, 10)
+    else:
+        a = lo + (hi - lo) * 0.62
+        t.metal('needles', 'coal', fine=True).bar(c - way(a) * r * 0.2 + n * 0.014, c + way(a) * r * 0.8 + n * 0.014, r * 0.045, 0, 4)
+
+
+def cockpit(t):
+    """Where the driver sits: what one looks at for hours. Everything has a use: dials behind the wheel, the engine's gauges and the radio in
+    the middle, the map board in front of the other seat, switches overhead, and blocks on the pedals because the maker had longer legs."""
+    K, O = 'dark iron', 'signal'
+    W, A = WHEEL_AT, WHEEL_WAY
+    # the floor, the tunnel over the gearbox, and the firewall in front of the knees
+    t.metal('cab floor', 'coal').cube((0, 1.8, 2.06), (1.05, 0.02, 0.98))
+    t.tray('cab mats', 'rubber', K).cube((0.6, 1.828, 2.5), (0.34, 0.012, 0.42)).cube((-0.6, 1.828, 2.5), (0.34, 0.012, 0.42))
+    t.put(cast(shut([(1.1, 1.8), (3.0, 1.8), (3.0, 2.12), (2.3, 2.06), (1.1, 2.06)]), 0.17, ((0, 0.6), (0.05, 1))), side((0, 0, 0)), 'dark bottle', name='tunnels', mat='paint')
+    # the dash: a shelf under the glass, a panel that leans back, and a hood over the big dials
+    dash = shut([(2.98, 2.28), (3.12, 2.28), (3.6, 2.5), (3.6, 2.6), (3.1, 2.7), (2.98, 2.62)])
+    t.put(place(cast(dash, 1.16, ((0, 0.5), (0.04, 1))), side()) ^ place(prism(shut(mirrored([(0, 3.62), (0.8, 3.62), (1.17, 3.0), (1.2, 2.9), (0, 2.9)])), 0, 5), plan()), (np.eye(3), V(0, 0, 0)), 'dark bottle', name='dashes', mat='paint')
+    t.tray('dash pads', 'cloth', 'rust').bar((-1.1, 2.69, 3.04), (1.1, 2.69, 3.04), 0.045, 0.02, 10)
+    n = unit(V(0, 0.34, -0.94))
+    at = lambda x, y: V(x, y, 2.975 + (y - 2.45) * 0.12)
+    # behind the wheel: how fast, and how hard the engine works, under a hood
+    hood = shut(mirrored([(0, 2.99), (0.24, 2.98), (0.34, 2.9), (0.34, 2.62), (0, 2.62)]))
+    t.put(cast(hood, 0.14, ((0, 0.5), (0.03, 1))), front((0.56, 0, 3.06)), 'coal', name='hoods', mat='metal')
+    f = lambda x, y: V(0.56 + x, y, 2.886 if abs(x) > 0.1 else 2.912)
+    m = unit(V(0, 0.2, -0.98))
+    dial(t, f(0.155, 2.83), m, 0.118, -125, 125, 'speed', None, 11)
+    dial(t, f(-0.155, 2.83), m, 0.118, -125, 125, 'revs', 0.79, 9)
+    dial(t, f(0, 2.72), m, 0.042, -70, 70, 'grip', None, 5, 'pale steel')
+    for i, k in enumerate((O, 'glow', 'azure')):
+        t.light('tell-tales', k, 'base', False).ball(f(-0.05 + 0.05 * i, 2.935) + V(0, 0, -0.002), 0.012, 8, 5)
+    # the middle: four gauges, a row of switches, the radio
+    t.metal('panels', 'iron').cube((-0.02, 2.46, 2.972), (0.24, 0.17, 0.012))
+    for i, (x, y) in enumerate(((-0.17, 2.55), (-0.07, 2.55), (0.03, 2.55), (0.13, 2.55))):
+        dial(t, V(x, y, 2.955), V(0, 0.1, -1), 0.04, -100, 100, None, 0.8 if i < 2 else None, 5)
+    for i in range(7):
+        x = -0.2 + i * 0.06
+        t.metal('switches', 'pale steel', fine=True).bar((x, 2.465, 2.962), (x, 2.478 if i % 3 else 2.452, 2.928), 0.008, 0.002, 6)
+        t.metal('switch plates', 'brass', fine=True).cube((x, 2.465, 2.958), (0.014, 0.022, 0.003))
+    t.metal('radios', 'coal').cube((-0.02, 2.36, 2.965), (0.2, 0.055, 0.03))
+    t.light('radio dials', 'glow', 'base', False).cube((-0.07, 2.375, 2.932), (0.09, 0.018, 0.003))
+    for x in (-0.17, 0.09, 0.15):
+        t.metal('radio knobs', 'brass', fine=True).bar((x, 2.35, 2.94), (x, 2.35, 2.915), 0.018, 0.004, 10)
+    t.metal('microphones', K).block((0.27, 2.44, 2.93), (0.03, 0.05, 0.02), 0.012)
+    t.tray('mic leads', 'rubber', K).pipe([(0.27, 2.39, 2.93), (0.25, 2.2, 2.88), (0.17, 2.18, 2.88), (0.14, 2.31, 2.94)], 0.008, 5)
+    # in front of the other seat: a board with the job on it, a locker, and a rail to hold on to
+    t.paint('job boards', 'timber').cube((-0.66, 2.68, 3.02), (0.24, 0.16, 0.012), turn(14, 0, 0))
+    t.paint('job sheets', 'cream', fine=True).cube((-0.7, 2.69, 3.005), (0.14, 0.12, 0.004), turn(14, 0, 4)).cube((-0.53, 2.67, 3.0), (0.09, 0.09, 0.004), turn(14, 0, -6))
+    for i in range(5):
+        t.metal('writing', 'coal', fine=True).cube((-0.7 - (i % 2) * 0.012, 2.75 - i * 0.03, 2.989 - i * 0.0076), (0.09 - (i % 3) * 0.018, 0.004, 0.002), turn(14, 0, 4))
+    t.put(cast(shut([(-0.95, 2.32), (-0.4, 2.32), (-0.4, 2.52), (-0.95, 2.52)]), 0.012, ((0, 0.3), (0.01, 1))), front((0, 0, 2.965)), 'bottle', name='lockers inside', mat='paint')
+    t.metal('locker knobs', 'brass', fine=True).bar((-0.675, 2.42, 2.95), (-0.675, 2.42, 2.92), 0.018, 0.004, 10)
+    t.metal('grab rails', 'pale steel').pipe([(-0.98, 2.6, 3.0), (-0.98, 2.62, 2.9), (-0.36, 2.62, 2.9), (-0.36, 2.6, 3.0)], 0.014, 7)
+    t.metal('mugs', 'cream', fine=True).lathe([[0, 0], [0.04, 0], [0.044, 0.09], [0.036, 0.09], [0.034, 0.02], [0, 0.02]], V(-0.24, 2.735, 3.05), Y, 14)
+    t.metal('bells', 'brass', fine=True).lathe([[0.0, 0.075], [0.022, 0.07], [0.034, 0.03], [0.052, 0.0], [0.044, 0.0], [0, 0.05]], V(1.0, 2.735, 3.03), Y, 14)
+    # the wheel on its column, and the levers
+    t.metal('columns', K).bar(W - A * 0.03, W - A * 0.62, 0.045, 0.006, 10).block(W - A * 0.16, (0.07, 0.05, 0.05), 0.02)
+    sw = t.spin('steering wheel', W, A, 1)
+    q = t.metal('steering wheel', K, sw).hoop(W, A, 0.23, 0.021, 28, 9)
+    e1, e2 = X, unit(np.cross(A, X))
+    for a in (90, 210, 330):
+        d = e1 * math.cos(math.radians(a)) + e2 * math.sin(math.radians(a))
+        q.bar(W + d * 0.03 - A * 0.02, W + d * 0.22, 0.014, 0.002, 6)
+    t.metal('horn buttons', 'brass', sw, True).bar(W - A * 0.035, W + A * 0.012, 0.055, 0.008, 16)
+    t.metal('stalks', K, fine=True).bar(W - A * 0.14 + X * 0.06, W - A * 0.1 + X * 0.24, 0.009, 0.002, 6).bar(W - A * 0.14 - X * 0.06, W - A * 0.1 - X * 0.24, 0.009, 0.002, 6)
+    g = t.hinge('gear lever', (0.16, 2.06, 2.56), X, -14, 14)
+    t.metal('levers', 'pale steel', g).pipe([(0.16, 2.06, 2.56), (0.17, 2.3, 2.58), (0.2, 2.47, 2.52)], 0.014, 7)
+    t.metal('lever knobs', O, g).ball((0.2, 2.49, 2.515), 0.036, 12, 8)
+    t.tray('gaiters', 'rubber', K).lathe([[0.09, 0], [0.075, 0.05], [0.05, 0.08], [0.03, 0.12]], V(0.16, 2.05, 2.56), Y, 12)
+    t.metal('levers', K).bar((0.0, 2.05, 2.36), (0.0, 2.3, 2.52), 0.016, 0.003, 7)
+    t.metal('lever knobs', 'hull red').bar((0.0, 2.27, 2.5), (0.0, 2.38, 2.571), 0.022, 0.006, 9)
+    # the seats stand on boxes, and there are blocks on the pedals
+    for sx in (1, -1):
+        c = V(0.56 * sx, 0, 2.06)
+        t.paint('seat boxes', 'dark bottle').block(c + V(0, 1.99, 0), (0.24, 0.18, 0.22), 0.03)
+        t.tray('seat springs', 'rubber', 'coal').bar(c + V(0, 2.16, 0), c + V(0, 2.22, 0), 0.12, 0.02, 12)
+        q = t.paint('seats', 'rust')
+        q.block(c + V(0, 2.265, 0.0), (0.27, 0.055, 0.25), 0.045).block(c + V(0, 2.6, -0.27), (0.25, 0.32, 0.055), 0.045, turn(-9, 0, 0)).block(c + V(0, 2.98, -0.335), (0.15, 0.08, 0.045), 0.035, turn(-9, 0, 0))
+        for y in (2.42, 2.58, 2.74):
+            t.metal('seat seams', K, fine=True).cube(c + V(0, y, -0.208 - (y - 2.6) * 0.16), (0.21, 0.004, 0.004), turn(-9, 0, 0))
+    t.metal('foot plates', 'iron').cube((0.56, 1.975, 2.58), (0.25, 0.015, 0.16)).cube((0.56, 1.9, 2.72), (0.24, 0.08, 0.012))
+    for x, h in ((0.43, 0.05), (0.56, 0.05), (0.69, 0.035)):
+        t.paint('pedal blocks', 'timber').cube((x, 2.07, 2.74), (0.045, h, 0.022), turn(-28, 0, 0))
+        t.metal('pedals', 'pale steel', fine=True).bar((x, 2.05, 2.76), (x, 1.98, 2.96), 0.012, 0.002, 6)
+    # overhead: a shelf with switches, a lamp to read by, blinds, a mirror
+    t.paint('roof shelves', 'dark bottle').cube((-0.02, 3.35, 3.0), (0.27, 0.03, 0.09), turn(18, 0, 0))
+    for i in range(6):
+        t.metal('switches', 'pale steel', fine=True).bar((0.16 - i * 0.07, 3.32, 2.96), (0.16 - i * 0.07, 3.285, 2.94), 0.009, 0.002, 6)
+        t.light('tell-tales', ('glow', 'azure', O)[i % 3], 'base', False).ball((0.16 - i * 0.07, 3.322, 2.918), 0.008, 6, 4)
+    t.metal('mirrors inside', K).block((-0.02, 3.24, 3.1), (0.13, 0.035, 0.016), 0.012)
+    t.lamp((-0.36, 3.34, 2.2), V(0, -1, 0), 0.05, 'glow')
+    for sx in (1, -1):  # the walls: a ledge for the elbow, a net for papers
+        t.tray('door pads', 'cloth', 'rust').bar((1.25 * sx, 2.52, 1.5), (1.24 * sx, 2.52, 2.75), 0.04, 0.02, 8)
+        t.metal('window winders', 'pale steel', fine=True).bar((1.27 * sx, 2.3, 2.2), (1.2 * sx, 2.3, 2.2), 0.02, 0.003, 8).bar((1.21 * sx, 2.3, 2.2), (1.21 * sx, 2.18, 2.26), 0.01, 0.002, 6)
+
+
 def burrow():
     t = Forge('burrow', 'Burrow', 4.2, kind='truck', about='A camper that goes anywhere, with a forge on two wheels behind it. Home')
     G, D, L, K, O = 'bottle', 'dark bottle', 'cream', 'dark iron', 'signal'
@@ -84,11 +199,19 @@ def burrow():
         t.hazard((1.565 * sx, 0.72, 0.43), 1.7, 0.09, turn(0, 90 * sx, 0))
     for z in (0.12, 0.72):
         t.metal('locker latches', 'pale steel', fine=True).cube((1.39, 1.22, z), (0.02, 0.035, 0.07))
+    # the exhaust: out of the engine, along the frame and up the side, where its smoke clears the roof
+    t.metal('exhausts', 'iron').pipe([(-0.4, 1.3, 3.0), (-0.9, 1.42, 1.5), (-1.5, 1.5, 1.16), (-1.6, 1.75, 1.16), (-1.6, 4.7, 1.16), (-1.6, 4.86, 1.09)], 0.06, 10, curve=False)
+    t.metal('heat shields', 'pale steel').bar((-1.6, 2.0, 1.16), (-1.6, 3.7, 1.16), 0.095, 0.01, 12)
+    for y in (2.1, 3.0, 3.6):
+        t.metal('exhaust straps', K).cube((-1.53, y, 1.16), (0.1, 0.03, 0.05))
     # ------------------------------------------------------------ the cab: a wedge with a chin
     prof = shut([(1.1, 1.62), (1.95, 1.72), (3.35, 1.72), (3.5, 1.3), (3.95, 1.3), (4.12, 1.62), (3.98, 2.3), (3.62, 2.5), (1.1, 2.56)])
     nose = boxy(prof, [(0, 1.0), (1.12, 1.0), (1.38, 1.5), (1.42, 2.2), (1.3, 2.7), (0, 2.7)]) ^ place(prism(shut(mirrored([(0, 4.2), (0.95, 4.16), (1.32, 3.72), (1.45, 2.9), (1.45, 1.0), (0, 1.0)])), 0, 5), plan())
     nose = nose - union([place(prism(shut([(0.62 * s - 0.012, 4.4), (0.62 * s + 0.012, 4.4), (0.8 * s + 0.012, 3.4), (0.8 * s - 0.012, 3.4)]), 2.36, 3), plan()) for s in (1, -1)])
+    # room for two: the wedge is hollow from the firewall to the house, and in front of that is the engine
+    nose = nose - boxy(shut([(1.0, 1.79), (3.02, 1.79), (3.02, 2.44), (3.16, 2.8), (1.0, 2.8)]), [(0, 1.7), (1.06, 1.7), (1.3, 1.9), (1.34, 2.2), (1.24, 2.8), (0, 2.8)])
     t.put(nose, front(), G, name='cab', crease=20)
+    cockpit(t)
     c0 = [(0.86, 2.46, 3.66), (1.3, 2.52, 2.95), (1.33, 2.54, 1.2), (0.74, 3.42, 3.2), (1.12, 3.42, 2.6), (1.14, 3.42, 1.2)]
     t.canopy([p for q in c0 for p in (q, (-q[0], q[1], q[2]))], 'base', K, 0.05, lambda n, m: n[2] < -0.8 or abs(n[1]) > 0.8, G, bars=[((1.315, 2.53, 2.2), (1.13, 3.42, 2.05)), ((-1.315, 2.53, 2.2), (-1.13, 3.42, 2.05)), ((0, 2.48, 3.67), (0, 3.42, 3.21))])
     # chin, grille and lamps sit back in a dark mask
@@ -110,11 +233,6 @@ def burrow():
     w = t.spin('winch', (0, 1.38, 4.2), X, 1)
     t.metal('winch', 'brass', w).bar((-0.3, 1.38, 4.2), (0.3, 1.38, 4.2), 0.12, 0.01, 12)
     t.metal('skid plates', 'pale steel').slab([[3.3, 0.98], [3.95, 1.24], [3.93, 1.32], [3.3, 1.06]], -0.6, 0.6, 'x', 0.0)
-    t.chair((0.56, 2.0, 2.02), 0.76, 'base', 'rust')
-    t.chair((-0.56, 2.0, 2.02), 0.76, 'base', 'rust')
-    ax = unit(V(0, 0.72, -0.7))
-    sw = t.spin('steering wheel', (0.56, 2.68, 2.72), ax, 1)
-    t.metal('steering wheel', K, sw).hoop((0.56, 2.68, 2.72), ax, 0.23, 0.022, 20, 8).bar((0.35, 2.68, 2.72), (0.77, 2.68, 2.72), 0.016, 0.002, 6)
     for sd, n in ((1, 'left'), (-1, 'right')):
         d = t.hinge('cab door ' + n, (1.42 * sd, 1.9, 2.86), Y, -72 if sd > 0 else 0, 0 if sd > 0 else 72, lid=True)
         p = shut([(1.62, 1.86), (2.8, 1.98), (2.78, 2.4), (1.62, 2.42)])

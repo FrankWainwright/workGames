@@ -403,6 +403,8 @@ def flaskwagon():
             t.hose([(1.4 * s, y - 1.3, z + 2.6), (1.9 * s, y - 1.9, z + 3.0), (2.0 * s, FLOOR + 0.1, z + 3.4)], 0.07)
         t.light('dim gauges', DIM, 'base', False).lathe([[0, 0], [0.16, 0]], (0, y, z + 3.14), Z, 14, hint=Y)
     t.metal('steps', 'iron').cube((0, FLOOR + 1.0, 4.1), (0.6, 0.04, 0.3))
+    for s in (1, -1):
+        t.metal('steps', 'iron').cube((0.58 * s, FLOOR + 0.5, 4.1), (0.03, 0.52, 0.26))
     t.metal('roof walks', 'iron').cube((0, FLOOR + 4.28, 0), (0.3, 0.03, 9.6))
     for w in (1, -1):
         t.metal('couplings', K).block((0, 0.5, (H + 0.3) * w), (0.22, 0.16, 0.36), 0.04)

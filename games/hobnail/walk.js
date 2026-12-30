@@ -55,9 +55,14 @@
       this.drift = [0, 0, 0]; this.turned = 0;
       if (this.near) this.ride(); if (this.mode === 'fall' && this.near) { const n = this.near, p = n.who.world(n.at), y = n.who.yaw; this.turned = wrap(y - n.yaw); this.yaw += this.turned; n.yaw = y; if (dt > 0) this.drift = p.map((v, i) => (v - this.p[i]) / dt); this.p = p; return; }
       const h = this.mode === 'climb' ? null : this.mode === 'hang' || this.mode === 'line' ? this.hook : this.on; if (!h || !h.who) return;
-      const p = this.now(h); if (this.mode === 'line') { return; }
+      if (this.mode === 'walk') this.belt(h); const p = this.now(h); if (this.mode === 'line') { return; }
       const was = this.mode === 'hang' ? this.spot : this.p, to = this.mode === 'hang' ? this.under(p) : p, d = [to[0] - was[0], to[1] - was[1], to[2] - was[2]]; this.p = [...to]; if (this.mode === 'hang') this.spot = [...to]; if (dt > 0) this.drift = d.map((v) => v / dt);
       const y = this.facing(h.who, h.bone); this.turned = wrap(y - h.yaw); this.yaw += this.turned; h.yaw = y;
+    }
+    /** A crawler track takes along whoever stands on it: on top it runs ahead at twice the speed of the machine, so it goes that much ahead of the machine itself. */
+    belt(h) {
+      const b = h.who.model.belts && h.who.model.belts.find((q) => q.bone === h.who.model.bones[h.bone]); const was = this.track; this.track = b ? { who: h.who, u: h.who.u } : null; if (!b || !was || was.who !== h.who) return; const go = h.who.u - was.u; if (!go || abs(go) > 3 || h.at[1] < b.y) return;
+      h.at[2] += go; const over = h.at[2] - b.z1, back = b.z0 - h.at[2], r = b.r * 1.08, out = max(over, back); if (out > 0) h.at[1] = b.y + Math.sqrt(max(0, r * r - min(out, r) ** 2)); // and down over the drum at the end
     }
     /** In the air inside a train, or just over its roof, he goes with it, as everybody does who jumps in one. Once he is out of it he only has its speed. */
     ride() { const n = this.near, q = n.at, [lo, hi] = n.who.model.box; if (this.mode !== 'fall') { if (this.mode !== 'walk') this.near = null; return; } if (abs(q[0]) > hi[0] + 0.5 || q[1] < 0 || q[1] > hi[1] + 5 || q[2] < lo[2] - 2 || q[2] > hi[2] + 2) { this.near = null; this.v = this.v.map((v, i) => v + n.v[i]); } }
@@ -69,7 +74,7 @@
       this.tank = min(TANK, this.tank + dt * 1.6);
       if (jump) { this.leave(); this.v[1] += JUMP; this.events.push({ kind: 'jump' }); return this.fall(dt, input, false); }
       const was = [...this.p]; this.p[0] += this.v[0] * dt; this.p[2] += this.v[2] * dt; this.clear();
-      const f = this.floor(this.p, STEP, 0.55), steep = f && f.n[1] < (f.who ? 0.5 : 0.42);
+      const f = this.floor(this.p, STEP, 0.55), steep = f && f.n[1] < (f.who ? 0.45 : 0.42);
       if (f && !steep) { this.stand(f); if (go > 0.3) this.grab(w); }
       else if (f && steep) { // too steep: he slides off it
         if (f.y > was[1] + 0.05) { this.p = was; this.v[0] = this.v[2] = 0; const g = this.floor(was, STEP, 0.7); if (g) this.stand(g); } else { this.leave(); this.v[0] += f.n[0] * 2; this.v[2] += f.n[2] * 2; }

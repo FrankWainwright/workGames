@@ -557,8 +557,12 @@ def bit():
         w = float(rng.uniform(1.6, 6.5))
         m = snake([c - Y * w * 0.6, c, c + Y * w * 0.5, c + Y * w * 0.8], [(w * 1.3, w), (w * 1.2, w * 1.1), (w * 0.8, w * 0.7), (w * 0.3, w * 0.25)], Z, 7, 2.2)
         t.put(m, (about(Y, 0), V(0, 0, 0)), ('#5d5350', '#6d605a', '#4b4443')[i % 3], name='rubble', mat='hull', crease=10)
-    t.truss((22, 16, -28), (30, 3.4, 58), 5, 3, 0.4, 18, colour=I, side=(1, 0, 0))
-    t.put(prism(rect(-2.2, 0, 2.2, 88), -0.15, 0.15), (np.column_stack([X, unit(V(8, -12.6, 86)), np.cross(X, unit(V(8, -12.6, 86)))]), V(22, 17.9, -28)), 'coal', name='belts', mat='rubber')
+    way = V(6, -9.6, 42)  # the belt begins clear of the head, which still turns now and then: what the head breaks loose falls into its hopper
+    t.truss((24, 13, 16), (30, 3.4, 58), 5, 3, 0.4, 10, colour=I, side=(1, 0, 0))
+    t.put(prism(rect(-2.2, 0, 2.2, float(np.linalg.norm(way))), -0.15, 0.15), (np.column_stack([X, unit(way), np.cross(X, unit(way))]), V(24, 14.9, 16)), 'coal', name='belts', mat='rubber')
+    t.metal('hoppers', M_).slab([[-3.4, 15.4], [3.4, 15.4], [5.0, 20.6], [-5.0, 20.6]], 13.6, 14.2, 'z', 0.05, at=(24, 0, 0)).slab([[-3.4, 15.4], [3.4, 15.4], [5.0, 20.6], [-5.0, 20.6]], 20.0, 20.6, 'z', 0.05, at=(24, 0, 0))
+    for s in (1, -1):
+        t.metal('hoppers', M_).bar((24 + 4.2 * s, 18, 13.8), (24 + 4.2 * s, 18, 20.4), 1.5, 0, 4).bar((24 + 2.6 * s, 0, 17), (24 + 2.6 * s, 13, 17), 0.35, 0, 6)
     top_ = cy + R_ - 3
     t.tray('decks', 'hull', I).slab([[-26, -66], [26, -66], [26, -19], [-26, -19]], top_ - 1.6, top_ + 0.4, 'y', 0.2)
     t.rail([(-25.6, top_ + 0.4, -66), (-25.6, top_ + 0.4, -19.4), (25.6, top_ + 0.4, -19.4), (25.6, top_ + 0.4, -66)], 1.1, 'base', O, 3, 0.05)
@@ -568,9 +572,18 @@ def bit():
     organs.stairs(t, (R_ * 1.05, 0, -22), (R_ * 1.05, 34, -66), 1.8, colour=K, step=0.45)
     t.ladder((-R_ + 1.4, 0, -20.6), (-R_ + 1.4, cy, -20.6), Z, 0.6, 'base', 'brass', 0.45)
     # a string of lamps down to the ground, and a table in front of the heap: somebody sells soup here
-    for i in range(9):
+    string = []
+    for i in range(9):  # every other lamp hangs from a post, the ones between from the wire
         a = math.radians(-60 + i * 15)
-        t.light('strings', 'glow', 'base', False).ball((math.sin(a) * 66, 7.5 - 3 * math.cos(i * math.pi), 74 + math.cos(a) * 16), 0.32, 8, 5)
+        q = V(math.sin(a) * 66, 7.5 - 1.6 * math.cos(i * math.pi), 74 + math.cos(a) * 16)
+        string.append(q + Y * 0.3)
+        t.light('strings', 'glow', 'base', False).ball(q, 0.32, 8, 5)
+        if i % 2:
+            t.metal('string posts', K).bar(q * [1, 0, 1], q + Y * 0.6, 0.13, 0, 6)
+        elif i in (0, 8):
+            string.insert(0, q * [1.06, 0, 1]) if i == 0 else string.append(q * [1.06, 0, 1])
+    for a, b in zip(string, string[1:]):
+        t.metal('string wires', K).bar(a, b, 0.05, 0, 5)
     homes.home(t, 'base', (-34, 0, 78), (4.2, 2.4, 3.0), 'cream', 'hull red', about(Y, 20), seed=77, foot=0.6)
     people(t, [(-28, 86), (-26, 85), (-30, 88), (6, 84), (30, 66), (40, 80)], 0.05, 17)
     organs.dress(t, 40, 18, names=('shield',), walls=0.9, big=1.4)

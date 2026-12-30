@@ -117,7 +117,7 @@ def drum(t, bone, name, s, z):
     """One of the ten that carry it: a drum on an arm, with a fan in it and heat under it. It leans to steer."""
     a, q = V(56 * s, -14, z), V(100 * s, -34, z)
     for dz in (-9, 9):
-        t.truss(a + Z * dz, q + V(-14 * s, 6, dz * 0.6), 5, 7, 0.7, 5, bone, colour=O, side=(0, 0, 1))
+        t.truss(a + Z * dz, q + V(-17 * s, -3, dz * 0.6), 5, 7, 0.7, 5, bone, colour=O, side=(0, 0, 1))
     t.metal('drum rams', S, bone).bar(a + V(0, -16, 0), q + V(-18 * s, -14, 0), 1.4, 0.2, 12)
     j = t.hinge(name, q, X, -24, 24, bone)
     # a wide mouth, a waist full of machinery, and a skirt that flares

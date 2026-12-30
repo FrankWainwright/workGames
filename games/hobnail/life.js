@@ -169,15 +169,16 @@
     }
     crawl(dt) {
       this.put(this.path.at(this.u)); this.sit(dt ? 1 - Math.exp(-dt * max(0.3, (this.speed / this.lie[1]) * 4)) : 1); this.place();
-      for (const b of this.model.belts || []) this.rig.set(b.bone, this.u);
-      for (const w of this.model.wheels || []) this.rig.set(w.bone, (((this.u / (TAU * w.r)) % 1) + 1) % 1);
+      const round = (r) => (((this.u / (TAU * r)) % 1) + 1) % 1; // forwards: the top of a wheel goes ahead, and the links on the ground stay where they are
+      for (const b of this.model.belts || []) { this.rig.set(b.bone, -this.u); for (const [k, r] of b.turn || []) this.rig.set(k, round(r)); }
+      for (const w of this.model.wheels || []) this.rig.set(w.bone, round(w.r));
       const T = this.model.trails; if (T) { const y = clamp(wrap(this.path.at(this.u + T.nose).yaw - this.yaw) / RAD * 1.4, -32, 32); for (const j of [].concat(T.steer)) this.rig.set(j, y); if (T.tail) this.rig.set(T.tail, clamp(wrap(this.path.at(this.u - T.back).yaw - this.yaw) / RAD, -60, 60)); }
     }
     // ------------------------------------------------------------ one great wheel
     wheels(dt) {
       this.put(this.path.at(this.u)); const L = H.Land, a = cos(this.yaw), b = sin(this.yaw); let y = -1e9; for (const x of [-40, 0, 40]) y = max(y, L.at(this.x + x * a, this.z - x * b)); y -= 2;
       this.y += (y - this.y) * (dt ? 1 - Math.exp(-dt * 0.5) : 1); this.place();
-      const w = (((this.u / (TAU * this.wheel)) % 1) + 1) % 1; this.rig.set('wheel', w); for (let i = 1; i <= 14; i++) this.rig.set('house ' + i, -w * 360 + sin(this.t * 0.7 + i * 1.7) * 3.5);
+      const turns = this.u / (TAU * this.wheel), w = ((turns % 1) + 1) % 1; this.rig.set('wheel', w); for (const side of ['left', 'right']) this.rig.set('pinion ' + side, ((((-turns * 69) / 12) % 1) + 1) % 1); // 12 teeth of the motors on 69 of the hub for (let i = 1; i <= 14; i++) this.rig.set('house ' + i, -w * 360 + sin(this.t * 0.7 + i * 1.7) * 3.5);
     }
     // ------------------------------------------------------------ on a cable: the middle car goes along it, the other two bend after it
     hang(dt) {

@@ -1,6 +1,6 @@
 // A driver for Hobnail who does the jobs of the Sleeper from the first load of iron to the landing at his boot, through the same
 // keys as a player: wheel, throttle, brake, load, unload. t-hobnail-rules.cjs uses it, and it also prints how long a job takes:
-//   node dev/tests/hobnail-driver.cjs          all seven, one after the other (half a minute)
+//   node dev/tests/hobnail-driver.cjs          all seven, one after the other (a minute)
 //   node dev/tests/hobnail-driver.cjs 2 4      from the third to the fourth
 // Only the truck, the crane, the workshops and the lifters move here. No boats come by, so the heaps are filled up for him.
 const { sin, cos, hypot, PI, max, min, abs, atan2 } = Math;
@@ -29,7 +29,7 @@ function makeDriver(H, { life, dt = 1 / 30, tell = () => {} } = {}) {
     life.chain.step(dt);
     haul.step(dt);
     me.t += dt;
-    if (haul.hooked && me.t > 2) me.gap = max(me.gap, hook());
+    if (haul.hooked && me.t > 2) { const g = hook(); if (g > me.gap) { me.gap = g; me.where = `at ${truck.x.toFixed(0)}, ${truck.z.toFixed(0)}, ${(d.speed * 3.6).toFixed(0)} km/h, ${d.ground.name}, ${(-Math.tan(truck.pitch) * 100).toFixed(0)} % up, the wagon ${(-Math.tan(haul.a.pitch) * 100).toFixed(0)} %`; } }
     for (const v of [truck.x, truck.z, haul.a.x, haul.a.z, haul.a.y]) if (!Number.isFinite(v)) throw new Error('the truck is nowhere');
   }
   const steer = (way, most, k = 2.2) => step({ x: max(-1, min(1, -wrap(way - truck.yaw) * k)), y: d.speed < most ? 1 : 0, brake: d.speed > most + 2 });
@@ -49,9 +49,10 @@ function makeDriver(H, { life, dt = 1 / 30, tell = () => {} } = {}) {
       i = on.i;
       if (left < end) return (me.t - t0) / 60;
       if (on.left + on.off < best - 3) { best = on.left + on.off; bestAt = me.t; }
-      if (me.t - bestAt > 12) { // back a little, and another way round
+      if (me.t - bestAt > 18) { // back a little, and another way round
         if (++stuck > 8) { tell(`stuck at ${truck.x.toFixed(0)}, ${truck.z.toFixed(0)}`); return null; }
         me.stuck++;
+        tell(`  (caught at ${truck.x.toFixed(0)}, ${truck.z.toFixed(0)}: ${d.ground.name}, ${(-Math.tan(truck.pitch) * 100).toFixed(0)} % up, dug in ${d.sunk.toFixed(1)}, ${on.left.toFixed(0)} m to go)`);
         for (let k = 0; k < 90; k++) step({ x: stuck % 2 ? 0.7 : -0.7, y: -1 });
         for (let k = 0; k < 60; k++) step({ x: stuck % 2 ? -0.8 : 0.8, y: 1 });
         way = H.route([truck.x, truck.z], to);
@@ -64,7 +65,7 @@ function makeDriver(H, { life, dt = 1 / 30, tell = () => {} } = {}) {
       const want = atan2(on.mark[0] - truck.x, on.mark[1] - truck.z);
       const round = left > 16 ? [0, 0.2, -0.2, 0.4, -0.4, 0.65, -0.65, 0.95, -0.95, 1.3, -1.3].find((q) => free(want + q)) || 0 : 0;
       const bend = H.along(way, i, truck.x, truck.z, 45).mark;
-      steer(want + round, max(4, min(24 - abs(wrap(atan2(bend[0] - truck.x, bend[1] - truck.z) - truck.yaw)) * 26, 3 + left * 0.35)));
+      steer(want + round, max(4, min(24 - abs(wrap(atan2(bend[0] - truck.x, bend[1] - truck.z) - truck.yaw)) * 26 * min(1.7, 0.7 / ((d.ground && d.ground.grip) || 0.7)), 2 + Math.sqrt(4 * left))));
     }
     return null;
   }
@@ -74,14 +75,15 @@ function makeDriver(H, { life, dt = 1 / 30, tell = () => {} } = {}) {
     const f = [sin(yaw), cos(yaw)];
     const at = [x + f[1] * off, z - f[0] * off]; // the crane; the truck stands 11 m further on
     const goal = [at[0] + f[0] * 11.04, at[1] + f[1] * 11.04];
-    const start = [goal[0] - f[0] * 55, goal[1] - f[1] * 55];
+    const back = L.wet(goal[0], goal[1]) > 0.5 ? 70 : 55; // afloat it drifts out of a bend, and needs longer to come straight
+    const start = [goal[0] - f[0] * back, goal[1] - f[1] * back];
     drive(start, 8);
     const t0 = me.t;
     while (me.t - t0 < 60) {
       const along = (truck.x - goal[0]) * f[0] + (truck.z - goal[1]) * f[1];
       const beside = (truck.x - goal[0]) * f[1] - (truck.z - goal[1]) * f[0];
       if (along > -0.3) break;
-      const most = min(8, max(0.8, -along * 0.55));
+      const most = min(8, max(0.8, Math.sqrt(2.6 * max(0, -along)) - 0.4)); // it is heavy and needs room to stop
       step({ x: max(-1, min(1, -wrap(yaw - Math.atan(beside / 9) - truck.yaw) * 2.6)), y: d.speed < most ? 0.7 : 0, brake: d.speed > most + 0.8 });
     }
     for (let k = 0; k < 30; k++) step({ x: 0, y: 0, brake: true });

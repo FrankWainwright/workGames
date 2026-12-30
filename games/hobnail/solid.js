@@ -5,14 +5,18 @@
 //   S.near(p, r);                           once a step: which bones are within r metres of p, and where they are now
 //   S.ray(from, way, far)                   what is hit first: { t, at, n, who, bone, name } or null
 //   S.skip                                  an actor that near() leaves out, or a Set of them
-//   S.push(p, r)                            a ball at p: how it has to move to be clear of everything, or null
+//   S.push(p, r)                            a ball at p: how it has to move to be clear of everything, or null. Railings only count here
 //
 // Every bone has a tree of boxes round its triangles, in the place where the machine was built. A question is turned into that
 // place, so a leg 700 m long that swings costs no more than a wall that stands still.
+//
+// Three things are simpler to the touch than they look: a railing is a wall as high as it is (model.fences; one can still look, shoot
+// and climb through it), a flight of stairs a smooth slope (model.ramps), and a crawler track a belt (model.belts) that takes along
+// whoever stands on it (walk.js).
 (() => {
-  const H = (globalThis.Hobnail = globalThis.Hobnail || {}), { mul, back, point, way, one, clamp } = H.math, { min, max, abs, sqrt, hypot } = Math;
+  const H = (globalThis.Hobnail = globalThis.Hobnail || {}), { mul, back, point, way, one, clamp } = H.math, { min, max, abs, sqrt, hypot, sin, cos, PI } = Math;
   /** What nobody can stand on or bump into. */
-  const SOFT = /rail|ladder|lamp|clip|rope|cable|stay|antenna|window|bracket|hose|wire|strand/i, THIN = new Set(['light', 'decal', 'decal2', 'lit', 'link']);
+  const SOFT = /rail|^stairs$|ladder|lamp|clip|rope|cable|stay|antenna|window|bracket|hose|wire|strand/i, THIN = new Set(['light', 'decal', 'decal2', 'lit', 'link']);
   const LEAF = 6;
 
   /** Has this triangle a size? One with none (a cone that ends in a point is made with them) has no direction to push anybody. */
@@ -85,11 +89,26 @@
     return out;
   }
 
+  /** Railings, stairs and tracks as the few triangles they are to the touch. first: the number of the first new corner. */
+  function shapes(model, first) {
+    const pos = [], hard = model.bones.map(() => []), soft = model.bones.map(() => []);
+    const quad = (l, ...p) => { const k = first + pos.length / 3; for (const q of p) pos.push(...q); l.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+    for (const [a, b, c, d, e, f, h, bone] of model.fences || []) quad(soft[bone], [a, b, c], [d, e, f], [d, e + h, f], [a, b + h, c]);
+    for (const [a, b, c, d, e, f, w, bone] of model.ramps || []) { const l = hypot(d - a, f - c) || 1, x = ((f - c) / l) * w * 0.5, z = (-(d - a) / l) * w * 0.5; quad(hard[bone], [a - x, b, c - z], [a + x, b, c + z], [d + x, e, f + z], [d - x, e, f - z]); }
+    for (const b of model.belts || []) { // round both drums, and closed at the sides
+      const l = hard[model.bones.indexOf(b.bone)], r = b.r * 1.08, s = b.wide / 2, line = []; for (let i = 0; i <= 8; i++) line.push([b.y - cos((i / 8) * PI) * r, b.z1 + sin((i / 8) * PI) * r]); for (let i = 0; i <= 8; i++) line.push([b.y + cos((i / 8) * PI) * r, b.z0 - sin((i / 8) * PI) * r]);
+      const mid = [b.y, (b.z0 + b.z1) / 2]; line.forEach((p, i) => { const q = line[(i + 1) % line.length]; quad(l, [b.x - s, ...p], [b.x + s, ...p], [b.x + s, ...q], [b.x - s, ...q]); for (const k of [-s, s]) { const n = first + pos.length / 3; pos.push(b.x + k, ...p, b.x + k, ...q, b.x + k, ...mid); l.push(n, n + 1, n + 2); } });
+    }
+    return { pos, hard, soft };
+  }
+
   const kept = new Map(); // by model: the trees of its bones
   function treesOf(model, rows, index) {
     if (kept.has(model)) return kept.get(model);
     const lists = model.bones.map(() => []); for (const [name, mat, , , t0, nt, bone] of model.parts) { if (THIN.has(mat) || SOFT.test(name)) continue; const L = lists[bone]; for (let i = t0 * 3; i < (t0 + nt) * 3; i++) L.push(index[i]); }
-    const trees = lists.map((l, i) => { const j = model.move[model.bones[i]], t = treeOf(rows.pos, j && (j.kind === 'line' || j.kind === 'ram') ? [] : l); if (t.n) { const b = t.box; t.mid = [0, 1, 2].map((c) => (b[c] + b[c + 3]) / 2); t.R = hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2; } return t; });
+    const extra = shapes(model, rows.pos.length / 3), pos = extra.pos.length ? new Float32Array(rows.pos.length + extra.pos.length) : rows.pos; if (extra.pos.length) { pos.set(rows.pos); pos.set(extra.pos, rows.pos.length); }
+    extra.hard.forEach((l, i) => { for (const k of l) lists[i].push(k); });
+    const trees = [...lists, ...extra.soft].map((l, i) => { const j = model.move[model.bones[i]], t = treeOf(pos, j && (j.kind === 'line' || j.kind === 'ram') ? [] : l); t.soft = i >= lists.length; if (t.n) { const b = t.box; t.mid = [0, 1, 2].map((c) => (b[c] + b[c + 3]) / 2); t.R = hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2; } return t; });
     kept.set(model, trees); return trees;
   }
 
@@ -103,13 +122,14 @@
         here = []; const q = [0, 0, 0];
         for (const a of all) {
           const c = a.actor; if ((this.skip && (c === this.skip || (this.skip.has && this.skip.has(c)))) || hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z) > r + c.R * 1.8) continue;
-          a.trees.forEach((t, i) => { if (!t.n) return; const m = mul(a.m[i], c.m, c.rig.bone[i]); point(m, t.mid, q); if (hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > r + t.R) return; back(m, a.inv[i]); here.push({ a, i, t, m, inv: a.inv[i], mid: [...q] }); });
+          a.trees.forEach((t, k) => { if (!t.n) return; const i = k % c.rig.bone.length, m = mul(a.m[k], c.m, c.rig.bone[i]); point(m, t.mid, q); if (hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > r + t.R) return; back(m, a.inv[k]); here.push({ a, i, t, m, inv: a.inv[k], mid: [...q] }); });
         }
         return here;
       },
       ray(o, d, far) {
         let best = null; const a = [0, 0, 0], b = [0, 0, 0];
         for (const h of here) {
+          if (h.t.soft) continue;
           const x = h.mid[0] - o[0], y = h.mid[1] - o[1], z = h.mid[2] - o[2], s = clamp(x * d[0] + y * d[1] + z * d[2], 0, best ? best.t : far); if (hypot(x - d[0] * s, y - d[1] * s, z - d[2] * s) > h.t.R) continue;
           const hit = rayIn(h.t, point(h.inv, o, a), way(h.inv, d, b), best ? best.t : far, null); if (hit) best = { t: hit.t, n: way(h.m, hit.n), who: h.a.actor, bone: h.i, inv: h.inv };
         }
