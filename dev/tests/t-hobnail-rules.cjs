@@ -105,6 +105,121 @@ const PARTS = {
   },
 
   // a dwarf who does nothing stays where he is put, on every machine that can be boarded
+  // bumping into things never sends him nowhere: the models are full of triangles without a size, and one of those
+  // once turned his place into no number at all, which stopped the game while he waited in a train
+  async walls() {
+    const { life, solids, dwarf, go } = await planet();
+    const dice = H.lib ? H.lib.rng('walls') : (() => { let q = 7; return () => (q = (q * 16807) % 2147483647) / 2147483647; })();
+    const ok = (o) => !o || [...o.n, o.deep || 0, o.t || 0].every(Number.isFinite);
+    const seen = new Set();
+    let n = 0;
+    let flat = 0;
+    for (const a of life.all) {
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      const { r, T } = await H.unpack(a.model);
+      const P = r.pos;
+      const long = (p, q) => hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2]);
+      const bad = [];
+      const all = [];
+      for (const [, , , , t0, nt, bone] of a.model.parts) for (let i = t0; i < t0 + nt; i++) { const [x, y, z] = [T[i * 3], T[i * 3 + 1], T[i * 3 + 2]]; (min(long(x, y), long(y, z), long(z, x)) < 1e-6 ? bad : all).push([x, bone]); }
+      flat += bad.length;
+      for (const [list, many] of [[bad, 60], [all, 20]]) {
+        for (let k = 0; k < min(many, list.length); k++) {
+          const [c, bone] = list[Math.floor(dice() * list.length)];
+          const w = a.world([P[c * 3], P[c * 3 + 1], P[c * 3 + 2]], bone);
+          solids.near(w, 4);
+          for (let j = 0; j < 6; j++) {
+            const p = w.map((v) => v + (dice() - 0.5) * 0.7);
+            const d = [dice() - 0.5, dice() - 0.5, dice() - 0.5];
+            const l = hypot(...d);
+            assert(ok(solids.push(p, 0.34)), `${a.id}: a push that is no number at ${p}`);
+            assert(ok(solids.ray(p, d.map((v) => v / l), 3)), `${a.id}: a ray that is no number at ${p}`);
+            n++;
+          }
+        }
+      }
+    }
+    // about in every carriage while the train pulls out
+    let steps = 0;
+    for (const S of life.trains.sets.slice(0, 2)) {
+      const stop = S.line.stops[0];
+      S.t += S.line.when(stop.id, S.t) + 5;
+      S.now = S.line.time(S.t);
+      S.t += S.now.wait - 3;
+      life.step(0.001);
+      for (const car of S.cars) {
+        dwarf.aboard(car, car.model.seats[0]);
+        go(1.6, (i) => { steps++; assert([...dwarf.p, ...dwarf.v].every(Number.isFinite), `nowhere in a ${car.id}`); return { ...STILL, y: 1, x: Math.sin(i / 9), yaw: car.yaw + i * 0.11 }; });
+      }
+    }
+    assert(!dwarf.lost, `he had to be put back ${dwarf.lost} times`);
+    // and if it ever happens again he is put back where he stood
+    const h = life.find('halt');
+    dwarf.aboard(h, h.model.seats[0]);
+    go(1);
+    const was = [...dwarf.p];
+    dwarf.v = [NaN, 0, NaN];
+    go(1);
+    assert(dwarf.lost >= 1 && far(dwarf.p, was) < 1, `put back ${dwarf.lost} times, to ${dwarf.p}, not ${was}`);
+    say(`walls: ${n} pushes and rays at ${seen.size} machines (${flat} of their triangles have no size), ${steps} steps in trains`);
+  },
+  // cranes swing slowly and clear of what they stand on, and nothing else spins like a top. (They were once told degrees where
+  // they count in whole turns, and went round fourteen times a second.)
+  async turns() {
+    const { life, solids } = await planet();
+    const FAST = /wheel|fan|blade|drill|bit|drum|winch|thruster|sheave|rotor|gyro|motor|hook turn/;
+    const was = new Map();
+    const most = new Map();
+    const dt = 1 / 20;
+    const hoists = life.all.filter((a) => a.model.bones.some((b) => /crane hook$/.test(b)));
+    let hits = 0;
+    let looks = 0;
+    for (let i = 0; i < 20 * 150; i++) {
+      life.step(dt);
+      if (i < 40) continue;
+      for (const a of life.all) {
+        const R = a.rig;
+        const w = was.get(a) || was.set(a, []).get(a);
+        for (const n of R.order) {
+          const j = R.j[n];
+          const name = a.model.bones[n];
+          if (j.kind !== 'spin' || FAST.test(name)) continue;
+          const v = R.v[n];
+          if (w[n] !== undefined) {
+            const d = abs((((v - w[n] + 0.5) % 1) + 1) % 1 - 0.5) * 360 / dt;
+            const k = `${a.id} ${name}`;
+            if (d > (most.get(k) || 0)) most.set(k, d);
+          }
+          w[n] = v;
+        }
+      }
+      if (i % 30) continue;
+      for (const a of hoists) {
+        for (const b of a.model.bones.filter((q) => / hook$/.test(q) && /crane/.test(q))) {
+          const name = b.slice(0, -5);
+          const jib = `${name} jib`;
+          if (!a.model.move[jib] || !a.model.move[name]) continue;
+          const foot = a.world(a.model.move[jib].at, jib);
+          const tip = a.world(a.model.move[b].at, jib);
+          const long = far(foot, tip);
+          const d = tip.map((v, c) => (v - foot[c]) / long);
+          const near = solids.near(tip.map((v, c) => (v + foot[c]) / 2), long);
+          const own = new Set([name, jib, b]);
+          for (let q = near.length - 1; q >= 0; q--) if (near[q].a.actor !== a || own.has(a.model.bones[near[q].i])) near.splice(q, 1);
+          const from = foot.map((v, c) => v + d[c] * long * 0.2);
+          looks++;
+          const hit = solids.ray(from, d, long * 0.8);
+          if (hit) { hits++; say(`turns: the ${name} of ${a.key} is in its own ${hit.name}, ${(hit.t + long * 0.2).toFixed(1)} of ${long.toFixed(1)} m along`); }
+        }
+      }
+    }
+    const quick = [...most].filter(([k, v]) => v > (/crane/.test(k) ? 12 : 190));
+    assert(!quick.length, `too fast: ${quick.map(([k, v]) => `${k} ${v.toFixed(0)} degrees a second`).join(', ')}`);
+    assert(looks > 900 && hits === 0, `${hits} of ${looks} times a jib was in its own machine`);
+    const cranes = [...most].filter(([k]) => /crane/.test(k)).map(([, v]) => v);
+    say(`turns: ${cranes.length} cranes, ${min(...cranes).toFixed(0)} to ${max(...cranes).toFixed(0)} degrees a second, clear of their machines ${looks} times out of ${looks}`);
+  },
   async ride() { await ride(1); },
   async ride2() { await ride(0); }, // the other half of the machines, on another core
 

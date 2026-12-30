@@ -419,6 +419,12 @@ WorkGames.registerGame('hobnail', {
     }
     G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: Land.time, ...o });
 
+    // An error in one picture must not stop the game, which is what happens to a loop nobody catches it for. It is told to the browser,
+    // the next picture is tried, and if that goes wrong too he starts again at the truck. Only if nothing helps does the game say so and stop.
+    let faults = 0, fine = 0; const fault = (e) => {
+      faults++; fine = 0; if (faults === 1 || faults === 40) (window.reportError || console.error)(e); if (faults === 40) { const words = `Hobnail, ${mode}, ${dw.p.map((v) => round(v))}\n${e.stack || e}`; pause(); panel.show({ kicker: 'Sorry', title: 'Something broke', text: 'The game cannot go on from here. What you have done is saved.', content: h('pre', { class: 'hb-broke' }, words.slice(0, 700)), buttons: [{ label: 'Start again', primary: true, onClick: () => location.reload() }, { label: 'Leave', onClick: exit }] }); return; }
+      if (faults % 10 === 3) try { dw.back(); if (dw.lost > 1 || faults > 12) { if (mode !== 'fly') { mode = 'walk'; GO.home(); } else toFly({ x: burrow.x, y: burrow.y + 60, z: burrow.z }); say('Something went wrong there. You are back at the truck', 6); } } catch { /* the next picture says what is left of it */ }
+    };
     const frame = (dt, now, draw = true) => {
       fit(now); if (yardOpen) { t += dt; yardOpen.step(dt); return; }
       const go = !paused || mode === 'title', step = go ? dt : 0; t += step; if (stale > 0) { stale--; if (!go) { hurry(); weather(0); dress(0); } } // twice, because what is worth drawing depends on the size of the picture before
@@ -440,7 +446,7 @@ WorkGames.registerGame('hobnail', {
       meter.draw(() => look.frame({ eye: e, aim: e.clone().add(f), fov: wide, time: Land.time, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3 }), pic.rate || screen === 'picture'); look.hurry = false;
     }, loop = kit.loop(signal, (dt, now) => {
       if (testing) return; owed += dt; if (pic.limit) { if (now < due - 1) return; due = max(due + 1000 / pic.limit, now - 4); }
-      meter.begin(); frame(min(owed, 0.05), now); meter.end(); owed = 0; if (!pic.rate !== rate.hidden) rate.hidden = !pic.rate; if (pic.rate && now > rateAt) { rateAt = now + 400; rate.textContent = meter.text(); }
+      meter.begin(); try { frame(min(owed, 0.05), now); if (faults && ++fine > 600) faults = 0; } catch (e) { fault(e); } meter.end(); owed = 0; if (!pic.rate !== rate.hidden) rate.hidden = !pic.rate; if (pic.rate && now > rateAt) { rateAt = now + 400; rate.textContent = meter.text(); }
     });
     loading.remove(); title(); loop.start();
     if (DEBUG) window.__hobnail = { G, H, GO, log, book, talk, folk, sky, NOW, look, life, haul, rails, track, ticket, dw, S, truck, eye, craneKey, get goal() { return goal; }, get way() { return way; }, get mode() { return mode; }, get paused() { return paused; }, get screen() { return screen; }, set(o) { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('dusk' in o) { dusk = duskTo = o.dusk; } if ('t' in o) t = o.t; }, graphics, picture, speedTest, meter, get pic() { return pic; }, get view() { return { yaw, pitch, wide, scale: pic.scale, mean, level, sight: G.sight, stats: look.stats }; }, aim(x, y, z) { lookAt(x, y, z); }, zoom(l) { camBack = l; }, land, toFly, drop, loop, frame, begin, machines, work, pause, title, yard, get yardOpen() { return yardOpen; } };

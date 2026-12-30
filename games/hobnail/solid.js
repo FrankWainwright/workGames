@@ -15,7 +15,10 @@
   const SOFT = /rail|ladder|lamp|clip|rope|cable|stay|antenna|window|bracket|hose|wire|strand/i, THIN = new Set(['light', 'decal', 'decal2', 'lit', 'link']);
   const LEAF = 6;
 
-  function treeOf(pos, tris) { // tris: corners, three to a triangle
+  /** Has this triangle a size? One with none (a cone that ends in a point is made with them) has no direction to push anybody. */
+  const real = (P, a, b, c) => { a *= 3; b *= 3; c *= 3; const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], l = max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz); return hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) > l * 1e-6; };
+  function treeOf(pos, all) { // all: corners, three to a triangle
+    const tris = []; for (let i = 0; i < all.length; i += 3) if (real(pos, all[i], all[i + 1], all[i + 2])) tris.push(all[i], all[i + 1], all[i + 2]);
     const n = tris.length / 3, B = new Float32Array(n * 6), C = new Float32Array(n * 3), order = new Uint32Array(n);
     for (let i = 0; i < n; i++) {
       order[i] = i;
@@ -66,7 +69,7 @@
     const cpx = p[0] - cx, cpy = p[1] - cy, cpz = p[2] - cz, d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz; if (d6 >= 0 && d5 <= d6) return at(0, 1);
     const vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(0, d2 / (d2 - d6));
     const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return at(1 - w, w); }
-    const den = 1 / (va + vb + vc); at(vb * den, vc * den);
+    const den = 1 / (va + vb + vc || 1); at(vb * den, vc * den);
   }
   function pushIn(t, p, r, out) { // the deepest place where the ball sits in something
     if (!t.n) return out; const { pos: P, T, box: b, at, num } = t; let sp = 0; stack[sp++] = 0; const o = [0, 0, 0]; let best = out ? out.deep : 0;
@@ -75,7 +78,8 @@
       if (!num[k]) { stack[sp++] = at[k]; stack[sp++] = k + 1; continue; }
       for (let i = at[k]; i < at[k] + num[k]; i++) {
         const a = T[i * 3] * 3, c = T[i * 3 + 1] * 3, e = T[i * 3 + 2] * 3; nearest(p, P[a], P[a + 1], P[a + 2], P[c], P[c + 1], P[c + 2], P[e], P[e + 1], P[e + 2], o);
-        const x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2], l = sqrt(x * x + y * y + z * z), deep = r - l; if (deep <= best || l < 1e-7) continue; best = deep; out = { deep, n: [x / l, y / l, z / l] };
+        const x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2], l = sqrt(x * x + y * y + z * z), deep = r - l; if (!(deep > best) || l < 1e-7) continue; // written so that no number at all is no push either
+        best = deep; out = { deep, n: [x / l, y / l, z / l] };
       }
     }
     return out;

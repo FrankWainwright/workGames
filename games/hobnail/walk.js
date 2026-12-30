@@ -44,9 +44,12 @@
       if (this.trains && !this.near && !(this.on && this.on.who && this.on.who.set) && (this.mode === 'walk' || this.mode === 'fall')) this.blow(dt);
       const n = Math.ceil(dt / 0.017); for (let i = 0; i < n; i++) this[this.mode](dt / n, input, jump && i === 0);
       if (this.near) { if (this.mode === 'fall') { this.near.at = this.near.who.local(this.p); this.near.v = this.drift; } else this.near = null; }
+      if (![...this.p, ...this.v].every(Number.isFinite)) this.back(); else if (this.mode === 'walk') this.safe = this.on && this.on.who ? { who: this.on.who, bone: this.on.bone, at: [...this.on.at] } : { who: null, at: [...this.p] };
       const v = hypot(this.v[0], this.v[2]); if (this.mode === 'walk') { this.gone += v * dt; this.pace = v; } this.high = this.p[1] - H.Land.foot(this.p[0], this.p[2]); this.still = v < 0.2 && this.mode === 'walk' ? this.still + dt : 0;
       return this.events;
     }
+    /** Should he ever be nowhere (a sum that went wrong), he is put back where he last stood. */
+    back() { const s = this.safe; this.let(); this.near = null; this.p = s ? [...this.now(s)] : [0, H.Land.foot(0, 0), 0]; if (!this.p.every(Number.isFinite)) this.p = [0, H.Land.foot(0, 0), 0]; this.p[1] += 0.3; this.v = [0, 0, 0]; this.drift = [0, 0, 0]; this.turned = 0; if (!Number.isFinite(this.yaw)) this.yaw = 0; this.mode = 'fall'; this.lost = (this.lost || 0) + 1; }
     /** Everything has moved since the last step; go with what he stands on, climbs or hangs from. */
     carry(dt) {
       this.drift = [0, 0, 0]; this.turned = 0;

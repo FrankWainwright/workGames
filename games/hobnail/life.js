@@ -53,7 +53,7 @@
     constructor(model, o) {
       Object.assign(this, { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, u: 0, speed: 0 }, o); this.model = model; this.rig = H.rigOf(model); this.tall = model.tall; this.id = model.id; this.name = o.name || model.title;
       this.m = H.math.one(); this.inv = H.math.one(); this.t = o.t || 0; this.R = max(...model.box[1].map((v, i) => max(abs(v), abs(model.box[0][i]))));
-      this.spins = Object.entries(model.move || {}).filter(([k, m]) => m.kind === 'spin' && m.rate && !/wheel|crane/.test(k)).map(([k, m]) => [k, m.rate]);
+      this.spins = Object.entries(model.move || {}).filter(([k, m]) => m.kind === 'spin' && m.rate && !/wheel|crane/.test(k)).map(([k, m]) => [k, /radar|dish|ear$/.test(k) ? clamp(m.rate, -0.2, 0.2) : m.rate]); // a dish that looks round takes 5 seconds or more
       for (const [k, v] of Object.entries({ ...model.stance, ...o.stance })) this.rig.set(k, v);
       if (this.path) this.put(this.path.at(this.u)); this.pace = this.stops || this.road ? 0 : this.speed;
       if (o.at) { [this.x, this.z] = o.at; }
@@ -204,22 +204,37 @@
   const wave = (t, T, a, b, o = 0) => a + (b - a) * (0.5 - 0.5 * cos(((t / T + o) % 1) * TAU)), set = (r, o) => { for (const k in o) r.set(k, o[k]); };
   /** Goes from a to b, waits, and comes back: a lift. */
   const shuttle = (t, T, a, b, wait = 0.16, o = 0) => { const q = (((t / T + o) % 1) + 1) % 1, k = q < 0.5 ? soft((q - wait / 2) / (0.5 - wait)) : 1 - soft((q - 0.5 - wait / 2) / (0.5 - wait)); return a + (b - a) * k; };
+  /** A crane at work. It lets its hook down, waits while somebody hooks on, lifts, turns, sets down on the other side and comes back; it never turns with the hook down.
+   *  from, to: [which way in degrees (0 is ahead), how far the jib is let down in degrees]; floor: how far below its foot the ground is there, for each.
+   *  How long it takes follows from its size: the end of the jib goes 1.8 m a second at most and the hook 1.1, so a big one is slow. go = 0: folded away. */
+  const TIP = 1.8, HOOK = 1.1, HOLD = 7, ease = (k) => soft(clamp(k, 0, 1)), cranes = new WeakMap();
+  H.hoist = (a, name, t, { from, to, floor = [0, 0], go = 1, rest = from }) => {
+    const all = cranes.get(a) || cranes.set(a, {}).get(a), c = all[name] || (all[name] = (() => {
+      const J = (n) => a.model.move[n], post = J(name).at, foot = J(`${name} jib`).at, hook = J(`${name} hook`), v = hook.at.map((q, i) => q - foot[i]), long = Math.hypot(...v), lean = Math.atan2(v[1], Math.hypot(v[0], v[2])) / RAD, drop = hook.hi / 1.2, up = foot[1] - post[1];
+      const low = ([, jib], f) => clamp(up + sin((lean - jib) * RAD) * long - drop * 1.32 - 0.6 + f, hook.lo, hook.hi), L = [low(from, floor[0]), low(to, floor[1])], high = hook.lo * 0.8, turn = (1.5 * abs(to[0] - from[0]) * RAD * long) / TIP, line = L.map((l) => (1.5 * (l - high)) / HOOK), half = line.map((l) => l * 2 + HOLD);
+      return { L, high, turn, line, half, T: half[0] + half[1] + turn * 2 };
+    })());
+    let q = ((t % c.T) + c.T) % c.T, at = 0, k = 0; const dip = (i) => ease(q / c.line[i]) - ease((q - c.line[i] - HOLD) / c.line[i]);
+    let hook = c.high; if (q < c.half[0]) hook += (c.L[0] - c.high) * dip(0); else if ((q -= c.half[0]) < c.turn) k = ease(q / c.turn); else if ((q -= c.turn) < c.half[1]) { k = 1; hook += (c.L[1] - c.high) * dip(1); } else { q -= c.half[1]; k = 1 - ease(q / c.turn); }
+    const mix = (x, y, e) => x + (y - x) * e; at = mix(rest[0], mix(from[0], to[0], k), go);
+    a.rig.set(name, at / 360); a.rig.set(`${name} jib`, mix(rest[1], mix(from[1], to[1], k), go)); a.rig.set(`${name} hook`, mix(c.high, hook, go));
+  };
   const DO = {
     cloudwader(a, t) { set(a.rig, { 'wing left': wave(t, 31, -3, 8), 'wing right': -wave(t, 31, -3, 8, 0.07), tail: wave(t, 47, -14, 14), mill: t * 0.03, 'lift 1': shuttle(t, 150, -250, 280), 'lift 2': shuttle(t, 150, -250, 280, 0.16, 0.3), 'lift 3': shuttle(t, 150, -250, 280, 0.16, 0.55), 'lift 4': shuttle(t, 150, -250, 280, 0.16, 0.8) }); },
     lamplighter(a, t) { const o = a.o || 0; set(a.rig, { 'neck turn': wave(t, 41, -40, 44, o), 'neck low': wave(t, 29, -4, 10, o), 'neck high': wave(t, 23, -8, 8, o), 'lamp turn': wave(t, 17, -30, 30, o), 'lamp tilt': wave(t, 26, 30, 50, o), tail: wave(t, 19, -10, 10) }); },
-    halfmoon(a, t) { set(a.rig, { radar: t * 0.12, beam: t * 0.07, drill: wave(t, 60, -9, 30), 'drill turn': t * 0.4, lift: shuttle(t, 70, 0, 50.6), 'fore crane': 40 + wave(t, 80, -50, 50), 'fore crane jib': wave(t, 37, -5, 30), 'fore crane hook': wave(t, 53, -8, 12), 'aft crane': -70 + wave(t, 95, -40, 40), 'aft crane jib': wave(t, 41, 0, 35) }); },
-    basker(a, t) { set(a.rig, { 'drum 1': t * 0.09, 'drum 2': -t * 0.12, radar: t * 0.1, 'fin left': wave(t, 21, -8, 16), 'fin right': wave(t, 21, -8, 16, 0.5), tail: wave(t, 26, -16, 16), crane: 150 + wave(t, 90, -60, 60), 'crane jib': wave(t, 35, -5, 30), 'crane hook': wave(t, 49, -6, 14) }); },
-    graveyard(a, t, dt) { set(a.rig, { town: wave(t, 170, -26, 26), boom: wave(t, 74, -4, 12), 'bucket wheel': (a.dig = (a.dig || 0) + dt * 0.05 * (a.life && a.life.chain ? a.life.chain.digs : 1)), chute: wave(t, 90, -8, 12), 'roof crane': 60 + wave(t, 100, -70, 70), 'roof crane jib': wave(t, 43, -10, 35) }); },
-    longshanks(a, t) { const s = clamp(-(a.bend || 0) * 60, -18, 18); set(a.rig, { 'engine front left': 14 + wave(t, 9, -2, 2), 'engine front right': -14, 'engine back left': 12, 'engine back right': -12, 'engine front left lean': 10 + s, 'engine front right lean': 10 - s, 'engine back left lean': 10 + s, 'engine back right lean': 10 - s, 'engine front left fan': t * 1.7, 'engine front right fan': -t * 1.7, 'engine back left fan': -t * 1.6, 'engine back right fan': t * 1.6, 'rudder left': s, 'rudder right': s, radar: t * 0.15, crane: 150 }); },
+    halfmoon(a, t) { set(a.rig, { radar: t * 0.12, beam: t * 0.07, drill: wave(t, 60, -9, 30), 'drill turn': t * 0.4, lift: shuttle(t, 70, 0, 50.6) }); H.hoist(a, 'fore crane', t, { from: [-160, 10], to: [-40, 15] }); H.hoist(a, 'aft crane', t + 31, { from: [20, 15], to: [150, 10] }); },
+    basker(a, t) { set(a.rig, { 'drum 1': t * 0.09, 'drum 2': -t * 0.12, radar: t * 0.1, 'fin left': wave(t, 21, -8, 16), 'fin right': wave(t, 21, -8, 16, 0.5), tail: wave(t, 26, -16, 16) }); H.hoist(a, 'crane', t, { from: [90, 20], to: [210, 10] }); },
+    graveyard(a, t, dt) { set(a.rig, { town: wave(t, 170, -26, 26), boom: wave(t, 74, -4, 12), 'bucket wheel': (a.dig = (a.dig || 0) + dt * 0.05 * (a.life && a.life.chain ? a.life.chain.digs : 1)), chute: wave(t, 90, -8, 12) }); H.hoist(a, 'roof crane', t, { from: [-10, 15], to: [130, 25] }); },
+    longshanks(a, t) { const s = clamp(-(a.bend || 0) * 60, -18, 18); set(a.rig, { 'engine front left': 14 + wave(t, 9, -2, 2), 'engine front right': -14, 'engine back left': 12, 'engine back right': -12, 'engine front left lean': 10 + s, 'engine front right lean': 10 - s, 'engine back left lean': 10 + s, 'engine back right lean': 10 - s, 'engine front left fan': t * 1.7, 'engine front right fan': -t * 1.7, 'engine back left fan': -t * 1.6, 'engine back right fan': t * 1.6, 'rudder left': s, 'rudder right': s, radar: t * 0.15, crane: 150 / 360 }); },
     plumbline(a, t) { a.roll = wave(t, 19, -0.03, 0.03); a.pitch = wave(t, 23, -0.025, 0.025); a.place(); set(a.rig, { radar: t * 0.1, hose: wave(t, 80, 6, 34), 'thruster 1': wave(t, 11, -20, 20), 'thruster 2': wave(t, 13, -20, 20), 'thruster 3': wave(t, 12, -20, 20) }); },
     millstone() {},
-    gannet(a, t) { a.rig.set('crane', 40 + (a.wait > 0 ? wave(t, 21, 0, 95) : 0)); a.rig.set('crane jib', wave(t, 17, -4, 22)); },
+    gannet(a, t, dt) { a.lifts = (a.lifts || 0) + clamp((a.wait > 0 ? 1 : 0) - (a.lifts || 0), -dt / 14, dt / 14); H.hoist(a, 'crane', t, { from: [-20, 10], to: [-130, 12], go: soft(a.lifts) }); }, // folded away while she flies
     sleeper(a, t) { // what has been brought to him closes him, and once all seven parts are in he wakes: lids, head, hand
       const b = a.model.breath, h = a.life && a.life.haul, w = h ? h.awake : 0, k = w * w * (3 - 2 * w), F = (id) => (h && h.fit[id]) || 0, glow = 0.72 + 0.28 * sin(t * 1.1); for (const id of ['bearing', 'drum', 'ram', 'rib', 'pump', 'gyro']) a.rig.set(`fit ${id}`, F(id));
       set(a.rig, { heart: F('pump') >= 1 ? glow : 0, eye: F('lens') > 0.5 ? 1 : 0, lids: 1 - max(F('lens') > 0.5 ? (F('lens') - 0.5) * 0.7 : 0, k), turn: k * wave(t, 47, -11, 11), elbow: k * (15 + wave(t, 23, -5, 6)) });
-      set(a.rig, { [b.joint]: wave(t, b.time, -b.deg * 0.4, b.deg) - k * 7.5, 'yard crane': 60 + wave(t, 130, -40, 60), 'yard crane jib': wave(t, 61, -6, 24), 'yard crane hook': wave(t, 83, -10, 10), 'head crane': 200 + wave(t, 97, -50, 50), 'quay crane': 150 + wave(t, 71, -80, 40), 'quay crane jib': wave(t, 43, -4, 26) }); },
+      set(a.rig, { [b.joint]: wave(t, b.time, -b.deg * 0.4, b.deg) - k * 7.5 }); H.hoist(a, 'yard crane', t, { from: [20, 10], to: [120, 0] }); H.hoist(a, 'head crane', t + 40, { from: [150, 10], to: [250, 20] }); H.hoist(a, 'quay crane', t + 9, { from: [70, 10], to: [160, 12] }); },
     depot(a, t) { set(a.rig, { gantry: shuttle(t, 64, -8, 22, 0.1), trolley: shuttle(t, 43, -6, 9, 0.12), hook: wave(t, 32, -3.2, 3.2) }); },
-    pier(a, t) { set(a.rig, { crane: wave(t, 58, -20, 120), 'crane jib': wave(t, 37, -4, 24), 'crane hook': wave(t, 29, -4, 5) }); },
+    pier(a, t) { H.hoist(a, 'crane', t, { from: [-20, 10], to: [120, 15] }); },
     slip(a, t, dt) { // the bridge runs along the part while it is being made, and waits at the ends
       const o = a.order || { state: 0, t: 0 }, to = o.state === 1 ? -3.4 + (6.8 * o.t) / 45 : o.state === 2 || o.state === 3 ? 4.3 : -4.3, was = a.bridge ?? to; a.bridge = was + clamp(to - was, -dt * 1.4, dt * 1.4); const on = o.state === 1 ? 1 : 0; a.on = (a.on || 0) + clamp(on - (a.on || 0), -dt, dt); a.made = (a.made || 0) + dt * a.on;
       set(a.rig, { bridge: a.bridge, head: wave(a.made, 2.6, -0.95, 0.95) * a.on, nozzle: wave(a.made, 1.7, -0.25, 0.2) * a.on - 0.5 * (1 - a.on), 'fan turn': (t * (0.3 + a.on)) % 1 });

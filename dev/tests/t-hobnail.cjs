@@ -747,6 +747,31 @@ const PARTS = {
     assert(kept.pic.preset === 'low' && !('graphics' in kept) && !('weather' in kept), JSON.stringify(kept));
   },
 
+  // one error does not stop the game, and an error that will not go away is told
+  async broke(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    const after = await page.evaluate(async () => {
+      const X = window.__hobnail;
+      window.told = [];
+      window.reportError = (e) => window.told.push(e.message);
+      const was = X.look.frame;
+      let n = 0;
+      X.look.frame = (o) => { if (n++ < 2) throw new Error('made up'); was.call(X.look, o); };
+      X.loop.start();
+      await new Promise((r) => setTimeout(r, 2500));
+      const seen = n;
+      X.look.frame = () => { throw new Error('for good'); };
+      for (let i = 0; i < 100 && !document.querySelector('.hb-broke'); i++) await new Promise((r) => setTimeout(r, 150));
+      X.loop.stop();
+      X.look.frame = was;
+      return { seen, told: window.told, text: (document.querySelector('.hb-broke') || {}).textContent };
+    });
+    assert(after.seen > 3, `the game went on after an error for ${after.seen} pictures`);
+    assert(after.told.includes('made up') && /for good/.test(after.text || ''), JSON.stringify(after));
+    await shot('broke');
+  },
+
   // a small window: every button of every panel can be reached, and nothing sticks out at the side
   async small(page, shot) {
     await open(page);
