@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
 // truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
 //   node dev/tests/t-hobnail.cjs              everything, three pages at a time
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, camper, evening, cargo, landing, towns, work, yard, train, sky, graphics, small
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, back, camper, evening, cargo, landing, towns, work, yard, train, sky, graphics, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -254,6 +254,100 @@ const PARTS = {
     assert.strictEqual((await state(page)).on, 'ropewalk');
     await shot('tram');
     assert((await colours(page)) > 20, 'there is a picture on the tram');
+  },
+
+  // going back with the wagon: the view out of the back, the line on the ground, the tail going where he says on both sides of the picture, and by
+  // hand, where it folds up, says so and is pulled straight again. The seat also carries his eyes round with the cab
+  async back(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    await climbIn(page);
+    await go(page, 0.5);
+    const how = () => page.evaluate(() => {
+      const X = window.__hobnail; const w = X.haul.a; const T = X.truck; const rows = [...document.querySelectorAll('.hb-acts p')].map((e) => e.textContent);
+      let line = null; X.look.scene.traverse((o) => { if (o.material && o.material.uniforms && o.material.uniforms.uShow) line = o; });
+      const wheels = w.world([0, 0, -1.4]); const f = [Math.sin(X.view.yaw), Math.cos(X.view.yaw)];
+      return { yaw: X.view.yaw, cab: T.a.yaw, tail: w.yaw, bent: T.bent, back: T.back, speed: T.speed, steer: T.steer, rows, hint: document.querySelector('.hb-hint').textContent, line: !!line && line.visible, eye: X.eye.toArray(), wheels, right: [-f[1], f[0]], cam: X.eye.distanceTo({ x: wheels[0], y: wheels[1], z: wheels[2] }) };
+    });
+    const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+    const open_ = await page.evaluate(() => { const { x, y, z, yaw } = window.__hobnail.truck.a; return { x, y, z, yaw }; });
+    // the seat turns with the cab, while a key is held too
+    await page.evaluate(() => { const X = window.__hobnail; X.set({ yaw: X.truck.a.yaw + 0.3, pitch: -0.1 }); });
+    await go(page, 0.1, 'ArrowLeft'); // he turns his head: for some seconds it stays where he turns it
+    const a = await how();
+    const off = turn(a.yaw, a.cab);
+    await go(page, 4, 'KeyW', 'KeyD');
+    const b = await how();
+    assert(Math.abs(turn(b.cab, a.cab)) > 0.4, `the cab turns: ${turn(b.cab, a.cab)}`);
+    assert(off > 0.3 && Math.abs(turn(b.yaw, b.cab) - off) < 0.03, `and his eyes with it: ${turn(b.yaw, b.cab).toFixed(2)} instead of ${off.toFixed(2)}`);
+    assert(!b.line && !b.rows.some((r) => /back/.test(r)), 'going forward there is no line');
+    await go(page, 5, 'KeyW'); // straight again: a wagon that stands bent has to come straight before it can swing the other way
+    await go(page, 4, 'Space');
+    // back, from the seat, and then with the view out of the back
+    await go(page, 1.5, 'KeyS');
+    const c = await how();
+    assert(c.back && c.line, `a line on the ground: ${JSON.stringify(c)}`);
+    assert(c.rows.some((r) => /Look out of the back/.test(r)), `it says how to look out of the back: ${c.rows}`);
+    await page.keyboard.press('KeyC');
+    await go(page, 4, 'KeyS');
+    const d = await how();
+    assert(Math.abs(turn(d.yaw, d.tail + Math.PI)) < 0.05, 'C looks out of the back, square to the tail');
+    assert(d.cam < 7, `from the end of the wagon: ${d.cam.toFixed(1)} m`);
+    await shot('back');
+    for (const [key, side] of [['KeyD', 1], ['KeyA', -1]]) {
+      const p = await how();
+      await go(page, 5, 'KeyS', key);
+      const q = await how();
+      const moved = (q.wheels[0] - p.wheels[0]) * p.right[0] + (q.wheels[2] - p.wheels[2]) * p.right[1];
+      assert(moved * side > 0.4, `looking back, ${key} takes the tail to that side of the picture: ${moved.toFixed(1)} m`);
+      await go(page, 6, 'KeyS');
+    }
+    // from outside the camera goes behind the wagon, and there right is right again
+    await page.keyboard.press('KeyC');
+    await page.keyboard.press('KeyV');
+    await page.keyboard.press('KeyV');
+    await go(page, 5, 'KeyS');
+    const e = await how();
+    assert(Math.abs(turn(e.yaw, e.tail)) < 0.2 && e.cam > 8, `the camera stands behind the wagon: ${turn(e.yaw, e.tail).toFixed(2)}, ${e.cam.toFixed(0)} m`);
+    await go(page, 5, 'KeyS', 'KeyD');
+    const f = await how();
+    assert((f.wheels[0] - e.wheels[0]) * e.right[0] + (f.wheels[2] - e.wheels[2]) * e.right[1] > 0.4, 'and D takes the tail to the right');
+    await shot('back-outside');
+    await go(page, 3, 'KeyW');
+    // by hand, from the menu: the wheel stays where he leaves it, it folds up, says so, and forward cures it
+    await go(page, 3, 'Space');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { const X = window.__hobnail; if (!X.paused) X.pause(); });
+    await button(page, 'By hand, with the line');
+    await page.evaluate(() => window.__hobnail.begin());
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.truck.help), 'hand');
+    await go(page, 0.8, 'KeyS', 'KeyD');
+    const g = await how();
+    await go(page, 0.5, 'KeyS');
+    assert(Math.abs((await how()).steer - g.steer) < 0.5 && Math.abs(g.steer) > 5, `the wheel stays where he leaves it: ${g.steer}`);
+    let told = false;
+    for (let i = 0; i < 25 && !/Folded up/.test((await how()).hint); i++) { await go(page, 1, 'KeyS'); told = told || (await how()).rows.some((r) => /Folding up/.test(r)); }
+    const k = await how();
+    assert(told && /Folded up/.test(k.hint) && Math.abs(k.speed) < 0.05, `it folds up, and he is told in time: ${told}, ${k.hint}, ${k.bent}`);
+    await shot('back-folded');
+    await go(page, 8, 'KeyW');
+    assert((await how()).bent < 0.2, 'pulling forward makes it straight again');
+    assert.strictEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(`${key}prefs`)).back, KEY), 'line', 'the choice is kept');
+    // without the line there is none
+    await page.evaluate(() => window.__hobnail.pause());
+    await page.locator('.kit-overlay:not([hidden]) button').filter({ hasText: /^By hand$/ }).first().click();
+    await page.evaluate(() => window.__hobnail.begin());
+    await page.evaluate((at) => { const X = window.__hobnail; Object.assign(X.truck.a, at); X.truck.a.rig.set('hitch', 0).set('trailer', 0); X.truck.a.place(); X.truck.a.rig.pose(); X.haul.behind(); X.truck.start(); }, open_); // back where there is room
+    await go(page, 4, 'Space');
+    await go(page, 1.5, 'KeyS');
+    const m = await how();
+    assert(m.back && !m.line, 'by hand alone there is no line');
+    // the view out of the back closes when he drives off or gets up
+    await page.keyboard.press('KeyC');
+    await go(page, 6, 'KeyW');
+    const z = await how();
+    assert(Math.abs(turn(z.yaw, z.cab)) < 1, `driving off he looks ahead again: ${JSON.stringify(z)}`);
   },
 
   // the inside of the truck: everything in it is worked by looking at it and pressing E
@@ -960,7 +1054,7 @@ const PARTS = {
 
 (async () => {
   // three pages at a time: without a graphics chip more of them only wait for each other, and then run out of time. The long parts go first
-  const LONG = ['graphics', 'landing', 'cargo', 'train', 'yard'];
+  const LONG = ['graphics', 'landing', 'cargo', 'back', 'train', 'yard'];
   const queue = Object.keys(PARTS).filter(wanted).sort((a, b) => LONG.includes(b) - LONG.includes(a));
   const one = (name) => run('hobnail', async (page, { shot }) => { const t = Date.now(); await PARTS[name](page, shot); console.log(`[hobnail] ${name}: passed in ${((Date.now() - t) / 1000).toFixed(0)} s`); }, { args: GL, query: '?debug' });
   const next = async () => { while (queue.length) await one(queue.shift()); };

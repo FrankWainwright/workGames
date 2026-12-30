@@ -1,10 +1,10 @@
 // Hobnail's rules in Node, no page: every joint keeps to its travel, a foot on the ground never slides, a dwarf stays on
 // whatever he stands on while it walks, falling is safe, the line gun and the ladders take him up, the tram stays on its
-// cable, the truck drives, bends at both pivots and stops at a tree, and in the towns nothing stands on a road, in the water or
+// cable, the truck drives, bends at both pivots, goes back with one trailer or two and stops at a tree, and in the towns nothing stands on a road, in the water or
 // in anybody's way: walkers, trucks, giants and flying boats. The crane of the Dray gets to every heap, workshop and landing, and
 // a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple, picture, grip, touch,
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, back, aboard, ferry, towns, wood, chain, haul, jobs, simple, picture, grip, touch,
 //                                                 ride2, jobs2, boats, home (the inside of the truck)
 const assert = require('assert');
 const os = require('os');
@@ -592,6 +592,126 @@ const PARTS = {
     assert(gap > 4.5, `it is ${gap.toFixed(1)} m from the middle of a trunk of 4 m`);
     truck.stop();
     say(`drive: ${(top * 3.6).toFixed(0)} km/h after 8 s, bends ${bar.toFixed(0)}° at the truck and ${bend.toFixed(0)}° at the trailer, a tree stops it`);
+  },
+
+  // going back with one trailer and with two, on flat ground: with the help it goes where he says and never folds up, by hand it obeys the wheel
+  // as real ones do (the other way round, it folds, and pulling forward cures it), and what stands behind stops it
+  async back() {
+    IDS.forEach((id) => load(`models/${id}`));
+    const life = H.makeLife(globalThis.HobnailModels);
+    const a = life.find('burrow');
+    const { haul } = life;
+    const { sin, cos, PI, sign } = Math;
+    const D = 180 / PI;
+    const wrap = (w) => Math.atan2(sin(w), cos(w));
+    const real = [H.Land.foot, H.Land.wet, H.groundAt]; // put back at the end, for the parts that come after
+    H.Land.foot = () => 50;
+    H.Land.wet = () => 0;
+    const firm = { ...H.GROUND.heath[0], soft: 0, hard: 1 };
+    H.groundAt = () => firm;
+    let tree = null;
+    const solid = (x, z, y, r) => { if (!tree) return null; const d = hypot(x - tree[0], z - tree[1]); return d < 1 + r ? [(x - tree[0]) / d, (z - tree[1]) / d, 1 + r - d] : null; };
+    const fresh = (wagon, help, bar = 0) => {
+      Object.assign(a, { x: 0, z: 0, y: 50, yaw: 0, pitch: 0, roll: 0 });
+      a.rig.set('hitch', bar).set('trailer', 0);
+      haul.hooked = wagon;
+      a.place(); a.rig.pose();
+      if (wagon) haul.behind();
+      const d = H.makeDriver(a, { haul, solid });
+      d.help = help;
+      d.start();
+      for (let i = 0; i < 100; i++) d.step(1 / 60, {}); // everything folded away
+      return d;
+    };
+    /** Where the last wheels are, and which way they point. */
+    const last = () => { const w = haul.hooked ? haul.a : a; const wheels = haul.hooked ? w.world([0, 0, (w.model.bed.wheels[0] + w.model.bed.wheels[1]) / 2]) : w.world([0, 0, -6.6], 'trailer'); return [wheels[0], wheels[2], haul.hooked ? w.yaw : a.yaw + (a.rig.get('hitch') + a.rig.get('trailer')) / D]; };
+    const go = (d, s, input, dt = 1 / 60) => {
+      const r = { fold: 0, behind: 0, side: 0, apart: 0, bent: 0 };
+      let p = last();
+      for (let t = 0; t < s; t += dt) {
+        d.step(dt, typeof input === 'function' ? input(t) : input);
+        for (const e of d.events) if (e.kind in r) r[e.kind]++;
+        const q = last();
+        assert(Number.isFinite(q[0] + q[1] + q[2]), 'the train is nowhere');
+        r.side = max(r.side, abs((q[0] - p[0]) * cos(q[2]) - (q[1] - p[1]) * sin(q[2])) / dt);
+        r.bent = max(r.bent, d.bent);
+        if (haul.hooked) { const h = a.world([0, 1.12, -8.42], 'trailer'); r.apart = max(r.apart, abs(far(h, haul.a.world([0, 1.14, 4.3])) - 1.82)); }
+        p = q;
+      }
+      return r;
+    };
+    const told = [];
+    for (const wagon of [false, true]) {
+      const what = wagon ? 'two trailers' : 'one trailer';
+      // the help: straight, to either side, and to a place at right angles
+      let d = fresh(wagon, 'tail');
+      go(d, 12, { y: -1 });
+      assert(a.z < -25 && abs(last()[0]) < 0.05, `${what}: straight back goes to ${last().map((v) => v.toFixed(2))}`);
+      for (const x of [1, -1]) {
+        d = fresh(wagon, 'tail');
+        const r = go(d, 12, { y: -1, x });
+        assert(last()[0] * x < -3 && r.fold === 0, `${what}: asked to ${x > 0 ? 'the right' : 'the left'} the tail is at ${last().map((v) => v.toFixed(1))}`); // looking along +z, right is -x
+        assert(r.apart < 0.02, `${what}: ${r.apart.toFixed(2)} m from its hook`);
+      }
+      d = fresh(wagon, 'tail');
+      go(d, 45, () => ({ y: -1, x: max(-1, min(1, wrap(PI / 2 - last()[2]) * 2.5)) }));
+      assert(abs(wrap(PI / 2 - last()[2])) < 0.02 && d.bent < 0.03, `${what}: round a corner it ends at ${(last()[2] * D).toFixed(1)}°`);
+      // somebody who cannot make up his mind, at any rate of pictures
+      let worst = 0;
+      let side = 0;
+      for (const [dt, beat] of [[1 / 60, 3.5], [1 / 60, 1.7], [1 / 30, 5], [1 / 20, 2.6]]) { d = fresh(wagon, 'tail'); const r = go(d, 40, (t) => ({ y: -1, x: t % (2 * beat) < beat ? 1 : -1 }), dt); assert.strictEqual(r.fold, 0, `${what}: it folds with the help on (${beat} s)`); worst = max(worst, r.bent); side = max(side, r.side); }
+      assert(side < 1.6, `${what}: its wheels go ${side.toFixed(1)} m/s sideways`);
+      // whatever bend he comes out of, let go of the wheel and it comes straight
+      for (const s of [3, 6, 10, 14]) for (const x of [1, -1]) { d = fresh(wagon, 'tail'); go(d, s, { y: 1, x }); go(d, 4, { brake: true }); const from = d.bent; const r = go(d, 22, { y: -1 }); assert(r.fold === 0 && d.bent < 0.06, `${what}: after ${s} s of bend (${from.toFixed(2)} folded) it is ${d.bent.toFixed(2)} folded, stopped ${r.fold} times`); }
+      // the line on the ground is where it then goes
+      for (const x of [0, 1, -0.6]) {
+        d = fresh(wagon, 'tail');
+        go(d, 4, { y: -1, x });
+        const from = [...last()];
+        const to = H.Tow.path(d.train(), 10, 0.4, d.ask).map(([px, pz]) => [a.x - sin(a.yaw) * 1.72 + sin(a.yaw) * pz + cos(a.yaw) * px, a.z - cos(a.yaw) * 1.72 + cos(a.yaw) * pz - sin(a.yaw) * px]);
+        assert(hypot(to[0][0] - from[0], to[0][1] - from[1]) < 0.12, `${what}: the line starts ${hypot(to[0][0] - from[0], to[0][1] - from[1]).toFixed(2)} m from the wheels`);
+        let off = 0;
+        for (let i = 0; i < 180; i++) { d.step(1 / 60, { y: -1, x }); const q = last(); off = max(off, min(...to.map((p) => hypot(p[0] - q[0], p[1] - q[1])))); }
+        assert(off < 0.45, `${what}: it goes ${off.toFixed(2)} m beside the line`);
+      }
+
+      // by hand: the wheel to the right sends the trailer behind the truck to the left, and both fold up in the end
+      d = fresh(wagon, 'hand');
+      go(d, 0.7, { y: -1, x: 1 });
+      const r = go(d, 20, { y: -1 });
+      assert(sign(a.rig.get('hitch')) === -1, 'the wheel to the right and the trailer goes the other way');
+      assert(r.fold === 1 && d.bent > 0.95 && d.speed === 0, `${what}: by hand it folds up and stops: ${JSON.stringify(r)}, ${d.speed}`);
+      const at = [a.x, a.z];
+      go(d, 3, { y: -1 });
+      assert(hypot(a.x - at[0], a.z - at[1]) < 0.1, 'folded up it goes no further back');
+      go(d, 8, { y: 1 });
+      assert(d.bent < 0.12, `${what}: pulling forward leaves it ${d.bent.toFixed(2)} folded`);
+      // hard, but it can be done: somebody who sees everything 0.3 s late and has only two keys, straight on and round a bend
+      for (const bar of [-6, 8]) for (const ask of [() => 0, (t) => (t > 5 && t < 12 ? 0.6 : 0)]) {
+        d = fresh(wagon, 'hand', bar);
+        const seen = [];
+        let x = 0;
+        let n = 0;
+        const q = go(d, 30, (t) => { seen.push(d.train()); if (n++ % 8 === 0) { const e = H.Tow.wheel(seen[max(0, seen.length - 19)], ask(t)) * D - d.steer; x = abs(e) < 4 ? 0 : -sign(e); } return { y: -1, x }; });
+        assert.strictEqual(q.fold, 0, `${what}: by hand nobody can do it`);
+      }
+      // a tree behind
+      for (const help of ['tail', 'hand']) {
+        tree = [0.3, wagon ? -33 : -21];
+        d = fresh(wagon, help);
+        const q = go(d, 25, { y: -1 });
+        assert(q.behind > 0 && d.speed > -0.6, `${what}: the tree does not stop it`);
+        const p = wagon ? haul.a.world([0, 0, -4.6]) : a.world([0, 0, -8], 'trailer');
+        assert(hypot(p[0] - tree[0], p[2] - tree[1]) > 1.2, `${what}: it stands in the tree`);
+        const z = a.z;
+        go(d, 5, { y: 1 });
+        assert(a.z > z + 8, 'and it gets away from it again');
+        tree = null;
+      }
+      told.push(`${what} ${(worst * 100).toFixed(0)} % folded at worst`);
+    }
+    [H.Land.foot, H.Land.wet, H.groundAt] = real;
+    say(`back: with the help ${told.join(', ')}; by hand it folds, and comes straight again`);
   },
 
   // the inside of the truck: in by the steps, everything within reach and where the picture has it, every seat with a way out of it, a kettle that

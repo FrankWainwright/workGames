@@ -94,6 +94,21 @@ const CHECKS = {
     await go(0.2);
     const said = await at(() => [document.querySelector('.hb-hint').textContent, document.querySelector('.hb-acts').textContent].join(' '));
     must(/load/i.test(said), `LB should ask the crane, got ${said}`);
+    // LT goes back, and then the right stick, pressed, looks out of the back and ahead again
+    await pad.hold('lt', 1);
+    await go(1.5);
+    must(await at(() => __hobnail.truck.back && __hobnail.truck.speed < -0.3), 'LT should go back');
+    const ahead = (await see()).yaw;
+    await pad.tap('rs');
+    await go(0.2);
+    must(Math.cos((await see()).yaw - ahead) < 0, 'the right stick should look out of the back');
+    await pad.tap('rs');
+    await go(0.2);
+    must(Math.cos((await see()).yaw - ahead) > 0.5, 'and ahead again');
+    await pad.hold('lt', 0);
+    await pad.hold('a', 1);
+    await go(2);
+    await pad.hold('a', 0);
     await pad.tap('b');
     must(!(await at(() => __hobnail.haul.hooked)), 'B should unhook the wagon');
     await at(() => __hobnail.frame(1 / 30, performance.now()));
