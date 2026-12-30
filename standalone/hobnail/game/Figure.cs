@@ -54,12 +54,12 @@ public sealed class Figure
         Look = look; this.suit = suit; Vector3 J(string n) => suit.Joints[n]; Vector3 S(string n, int s) => new(J(n).X * s, J(n).Y, J(n).Z); bind["hips"] = J("hips"); bind["chest"] = J("waist"); bind["head"] = J("neck"); bind["beardA"] = J(suit.Joints.ContainsKey("beard") ? "beard" : "neck"); bind["beardB"] = J(suit.Joints.ContainsKey("beardB") ? "beardB" : "neck"); bind["tool"] = Vector3.Zero;
         foreach (var (n, s) in new[] { ("L", 1), ("R", -1) }) { bind["arm" + n] = S("shoulder", s); bind["fore" + n] = S("elbow", s); bind["hand" + n] = S("wrist", s); bind["thigh" + n] = S("hip", s); bind["shin" + n] = S("knee", s); bind["foot" + n] = S("ankle", s); } foreach (var (n, v) in bind) { p[n] = v; q[n] = Quaternion.Identity; }
         float Far(string a, string b) => bind[a].DistanceTo(bind[b]); arm = (Far("armL", "foreL"), Far("foreL", "handL")); leg = (Far("thighL", "shinL"), Far("shinL", "footL"));
-        bones = RS.SkeletonCreate(); RS.SkeletonAllocateData(bones, suit.Bones.Length); var L = new List<Rid>();
+        bones = Look.Keep(RS.SkeletonCreate()); RS.SkeletonAllocateData(bones, suit.Bones.Length); var L = new List<Rid>();
         Rid Put(ArrayMesh m, bool shadow) { var i = look.Put(m.GetRid(), Transform3D.Identity, shadow); RS.InstanceAttachSkeleton(i, bones); RS.InstanceSetCustomAabb(i, new Aabb(new(-1.6f, -0.8f, -1.6f), new(3.2f, 3.4f, 3.2f))); L.Add(i); return i; }
         // his shadow is a picture of its own: it has a head also when he looks out of it
         var body = Put(suit.Solid!, false); RS.InstanceGeometrySetShaderParameter(body, "who", new Vector4(1.4f, 8.4f, 0, 0)); RS.InstanceGeometrySetShaderParameter(body, "dirt", new Vector4(0.478f, 0.29f, 0.173f, 0.2f)); shade = Put(suit.Solid!, true); RS.InstanceGeometrySetCastShadowsSetting(shade, RS.ShadowCastingSetting.ShadowsOnly); glass = suit.Glass != null ? Put(suit.Glass, false) : default; things = L.ToArray(); Pose("stand", 0, 0, default);
     }
-    public void Free() { foreach (var i in things) RS.FreeRid(i); RS.FreeRid(bones); }
+    public void Free() { foreach (var i in things) Look.Drop(i); Look.Drop(bones); }
     public void Show(bool on) { if (on == shown) return; shown = on; foreach (var i in things) RS.InstanceSetVisible(i, on); if (on) Glass(); }
     /** Seen with his own eyes: no head, no visor in front of the camera. */
     public void Own(bool on) { if (on == own) return; own = on; RS.InstanceGeometrySetShaderParameter(things[0], "who", new Vector4(1.4f, 8.4f, on ? 1 : 0, 0)); Glass(); }

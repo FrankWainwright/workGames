@@ -6,6 +6,7 @@
 #   tools/godot.sh head [-- …]      starts it without a window; what comes after -- goes to the game
 #   tools/godot.sh see [-- …]       starts it on a screen that nobody sees, drawn by the processor
 #   tools/godot.sh export           the finished game for Linux, in out/linux
+#   tools/godot.sh pack             that, as one file to hand out: out/hobnail-linux.tar.gz
 #   tools/godot.sh run [-- …]       starts that finished game the way a player's PC would, on the unseen screen
 cd "$(dirname "$0")/.." || exit 1
 NIX=/nix/store GODOT=$(command -v godot-mono || command -v godot || echo $NIX/aggfgci1l9sjgagg8ag24icrk5hd7gpk-godot-mono-wrapper-4.8-stable/bin/godot-mono)
@@ -25,7 +26,8 @@ case $what in
     grep -n "ERROR\|error CS" out/export.txt | head
     # what was made for Nix cannot start anywhere else
     if grep -rlq "$NIX" out/linux --include="*.so" --include="*.x86_64"; then echo "This build only works on Nix:"; grep -rl "$NIX" out/linux | head -5; exit 1; fi
-    du -sh out/linux | cut -f1 ;;
+    cp tools/server.sh out/linux/server.sh; chmod +x out/linux/server.sh; du -sh out/linux | cut -f1 ;;
+  pack) rm -f out/hobnail-linux.tar.gz; tar -C out --transform "s#^linux#hobnail#" -czf out/hobnail-linux.tar.gz linux; ls -la out/hobnail-linux.tar.gz | cut -d" " -f5- ;;
   run) (unset DOTNET_ROOT; PATH=/usr/bin:/bin unseen /usr/share/vulkan/icd.d/lvp_icd.json out/linux/hobnail.x86_64) ;;
-  *) sed -n 2,11p tools/godot.sh ;;
+  *) sed -n 2,12p tools/godot.sh ;;
 esac

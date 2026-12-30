@@ -11,7 +11,7 @@ namespace Hobnail.Game;
 
 public static class Type
 {
-    static FontFile Read(string f) => new() { Data = Look.File($"fonts/{f}.font"), Antialiasing = TextServer.FontAntialiasing.Gray, GenerateMipmaps = true };
+    static FontFile Read(string f) => new() { Data = Look.File($"fonts/{f}.face"), Antialiasing = TextServer.FontAntialiasing.Gray, GenerateMipmaps = true };
     public static readonly FontFile Big = Read("bebas-400"), Bold = Read("barlow-700"), Text = Read("barlow-500");
     public static readonly Color Bone = new("#ece6da"), Ink = new("#171a20"), Steel = new("#2a2f38"), Dim = new("#a9a79f"), Hot = new("#e8743b"), Air = new("#7fd8ff");
 }

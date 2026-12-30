@@ -2,6 +2,7 @@
 // of these, the one that hosts and the ones that joined. Which of them decides about what is in Post.cs.
 //
 //   var w = new World(id => model);     builds all of it, in the same order everywhere: Bodies[7] is the same machine for everybody
+//                                       with false behind it only the truck, for a server: it keeps the truck, but nobody walks or drives there
 //   w.Go(time)                          the clock: everything that goes by itself is where it is at that time
 //   w.Step(dt, hands)                   the truck and the room. hands: only from whoever is at the wheel here
 //   w.Told() / w.Hear(s)                the truck as numbers, and back
@@ -19,12 +20,12 @@ public sealed class World
     readonly Dictionary<(int, int), List<double[]>> trunks = new(); public readonly (double X, double Z, double Yaw) Home, StandAt;
     static readonly Dictionary<string, (double Size, double Fat, double Tall)> Herds = new() { ["trees"] = (175, 0.05, 0.9), ["stumps"] = (175, 0.045, 0.03), ["saplings"] = (175, 0.03, 0.9), ["spires"] = (150, 0.15, 1), ["bergs"] = (60, 0.24, 0.8), ["rocks"] = (2.6, 0.42, 0.5), ["stones"] = (1.5, 0.36, 3.2), ["crystals"] = (4.4, 0.12, 0.9) };
 
-    public World(Func<string, Model> get)
+    public World(Func<string, Model> get, bool all = true)
     {
-        foreach (var (name, h) in Herds) foreach (var r in Land.Grows[name]) { var size = h.Size; if (name == "rocks" && Kind(r[0], r[2]) == 2) size = 3.4; var fat = r[3] * size * h.Fat; if (fat < 0.4) continue; double[] q = [r[0], r[1], r[2], fat, r[3] * size * h.Tall]; int i = (int)Math.Floor(r[0] / 60), j = (int)Math.Floor(r[2] / 60); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { if (!trunks.TryGetValue((i + a, j + b), out var l)) trunks[(i + a, j + b)] = l = new(); l.Add(q); } }
+        if (all) foreach (var (name, h) in Herds) foreach (var r in Land.Grows[name]) { var size = h.Size; if (name == "rocks" && Kind(r[0], r[2]) == 2) size = 3.4; var fat = r[3] * size * h.Fat; if (fat < 0.4) continue; double[] q = [r[0], r[1], r[2], fat, r[3] * size * h.Tall]; int i = (int)Math.Floor(r[0] / 60), j = (int)Math.Floor(r[2] / 60); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { if (!trunks.TryGetValue((i + a, j + b), out var l)) trunks[(i + a, j + b)] = l = new(); l.Add(q); } }
         var at = Land.World.GetProperty("home"); double D(string k, int i) => at.GetProperty(k)[i].GetDouble(); Home = (D("truck", 0), D("truck", 1), at.GetProperty("yaw").GetDouble()); StandAt = (D("stand", 0), D("stand", 1), 0);
         TruckBody = new Body(get("burrow"), "truck"); Dray = new Body(get("dray"), "wagon"); Wagon = new Wagon(Dray); Truck = new Truck(TruckBody, Solids, Wagon) { Solid = Trunk, Own = ["house door", "steps", "pop-top", "canvas"] }; Bodies.Add(TruckBody); Bodies.Add(Dray);
-        Giants = Giant.All.Select(g => new Giant(get(g.Is), g)).ToArray(); Bodies.AddRange(Giants); var n = 0; Things = Land.Things.Select(t => { var b = new Body(get(t.Is), $"{t.Is} {n++}") { X = t.X, Y = t.Y, Z = t.Z, Yaw = t.Yaw }; b.Place(); return b; }).ToArray(); Bodies.AddRange(Things);
+        Giants = (all ? Giant.All : []).Select(g => new Giant(get(g.Is), g)).ToArray(); Bodies.AddRange(Giants); var n = 0; Things = (all ? Land.Things : []).Select(t => { var b = new Body(get(t.Is), $"{t.Is} {n++}") { X = t.X, Y = t.Y, Z = t.Z, Yaw = t.Yaw }; b.Place(); return b; }).ToArray(); Bodies.AddRange(Things);
         foreach (var b in Bodies) Solids.Add(b); Solids.Skip.Add(TruckBody); Solids.Skip.Add(Dray); foreach (var k in new[] { "hitch", "trailer", "front steer left", "front steer right" }) TruckBody.Rig.Set(k, 0); Truck.Put(Home.X, Home.Z, Home.Yaw); Room = new Room(get("snug"), TruckBody); Solids.Skip.Clear();
     }
     /** Which of the seven countries a place mostly belongs to. */

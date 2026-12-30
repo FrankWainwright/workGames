@@ -85,7 +85,10 @@ public sealed class Look
     }
 
     // ------------------------------------------------------------ things
-    public Rid Put(Rid mesh, Transform3D at, bool shadow = true) { var i = RS.InstanceCreate2(mesh, Scenario); RS.InstanceSetTransform(i, at); if (!shadow) RS.InstanceGeometrySetCastShadowsSetting(i, RS.ShadowCastingSetting.Off); return i; }
+    /** What was made by hand in the engine has to be given back by hand, or it crashes when the game closes: Keep it, Drop it, and Empty at the end. */
+    static readonly HashSet<Rid> kept = new(); public static Rid Keep(Rid r) { kept.Add(r); return r; } public static void Drop(Rid r) { if (kept.Remove(r)) RS.FreeRid(r); }
+    static readonly List<Rid> last = new(); public static Rid KeepSheet(Rid r) { last.Add(r); return r; } public static void Empty() { foreach (var r in kept) RS.FreeRid(r); kept.Clear(); foreach (var r in last) RS.FreeRid(r); last.Clear(); }
+    public Rid Put(Rid mesh, Transform3D at, bool shadow = true) { var i = Keep(RS.InstanceCreate2(mesh, Scenario)); RS.InstanceSetTransform(i, at); if (!shadow) RS.InstanceGeometrySetCastShadowsSetting(i, RS.ShadowCastingSetting.Off); return i; }
 
     /** A mesh out of plain lists. first, second, third: what CUSTOM0 to CUSTOM2 of the shader get; numbers are four bytes or four floats a corner. */
     public static ArrayMesh Mesh(Vector3[] pos, Vector3[] nor, int[] index, Material? material, Color[]? colour = null, Vector2[]? uv = null, Variant first = default, Variant second = default, Variant third = default, int[]? bones = null, float[]? weights = null, Godot.Collections.Dictionary? lods = null)

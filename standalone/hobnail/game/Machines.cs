@@ -95,7 +95,7 @@ public sealed class Machines(Look look)
         }
         float LinksOf(Belt q) => (float)Body.Model.Head.GetProperty("belts").EnumerateArray().First(e => e.GetProperty("bone").GetString() == q.Bone).GetProperty("n").GetDouble();
         public void Show(bool on) { if (on == shown) return; shown = on; foreach (var i in at) RS.InstanceSetVisible(i, on); }
-        public void Free() { foreach (var i in at) RS.FreeRid(i); }
+        public void Free() { foreach (var i in at) Look.Drop(i); }
     }
     public Drawn Put(Body body, Material? material = null, bool shadow = true, bool covered = true, double dirty = 0.55) => new(look, body, Of(body.Model, material), shadow, covered, dirty);
 }
@@ -113,7 +113,7 @@ public sealed class Halos
         foreach (var (d, l) in a.Concat(goes)) { var r = Maths.Within(5 + l.Size * 42, 6, 60); look.Lamps.Add((() => d.Body.World(l.At, l.Bone), r, new(l.Tint.R, l.Tint.G, l.Tint.B))); }
     }
     readonly QuadMesh keep;
-    Rid Sheet(QuadMesh quad, int n, float[] rows) { var m = RS.MultimeshCreate(); if (n == 0) return m; RS.MultimeshAllocateData(m, n, RS.MultimeshTransformFormat.Transform3D, true, true); RS.MultimeshSetMesh(m, quad.GetRid()); RS.MultimeshSetBuffer(m, rows); var i = look.Put(m, Transform3D.Identity, false); RS.InstanceSetIgnoreCulling(i, true); return m; }
+    Rid Sheet(QuadMesh quad, int n, float[] rows) { var m = Look.KeepSheet(RS.MultimeshCreate()); if (n == 0) return m; RS.MultimeshAllocateData(m, n, RS.MultimeshTransformFormat.Transform3D, true, true); RS.MultimeshSetMesh(m, quad.GetRid()); RS.MultimeshSetBuffer(m, rows); var i = look.Put(m, Transform3D.Identity, false); RS.InstanceSetIgnoreCulling(i, true); return m; }
     static float[] Row(Machines.Drawn d, Machines.Lamp l) { var p = d.Body.World(l.At, l.Bone); return [1, 0, 0, (float)p.X, 0, 1, 0, (float)p.Y, 0, 0, 1, (float)p.Z, l.Tint.R, l.Tint.G, l.Tint.B, 1, (float)l.Size, d.Apart, l.Blinks ? 1 : 0, 0]; }
     public void Step() { if (goes.Count == 0) return; for (var i = 0; i < goes.Count; i++) Row(goes[i].D, goes[i].L).CopyTo(row, i * 20); RS.MultimeshSetBuffer(moving, row); }
 }

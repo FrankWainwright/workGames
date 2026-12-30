@@ -48,7 +48,7 @@ public sealed class Country
             var near = shapes[$"{what} {g.Key.Item1} near"]; var far = shapes[$"{what} {g.Key.Item1} far"]; var cast = shapes.GetValueOrDefault($"{what} {g.Key.Item1} cast"); double R = L.Max(q => Hypot(q.R[0] - mx, q.R[1] - my, q.R[2] - mz) + q.R[3] * size * near.R), swap = whole + R;
             void Put(Shape s, double from, double to, int shadow)
             {
-                var m = RS.MultimeshCreate(); RS.MultimeshAllocateData(m, L.Length, RS.MultimeshTransformFormat.Transform3D, false, true); RS.MultimeshSetMesh(m, s.Mesh.GetRid()); RS.MultimeshSetBuffer(m, buffer);
+                var m = Look.KeepSheet(RS.MultimeshCreate()); RS.MultimeshAllocateData(m, L.Length, RS.MultimeshTransformFormat.Transform3D, false, true); RS.MultimeshSetMesh(m, s.Mesh.GetRid()); RS.MultimeshSetBuffer(m, buffer);
                 var i = look.Put(m, new Transform3D(Basis.Identity, new((float)mx, (float)my, (float)mz))); RS.InstanceGeometrySetMaterialOverride(i, dress); RS.InstanceGeometrySetVisibilityRange(i, (float)from, (float)to, 0, 0, RS.VisibilityRangeFadeMode.Disabled); RS.InstanceGeometrySetCastShadowsSetting(i, shadow == 0 ? RS.ShadowCastingSetting.Off : shadow == 1 ? RS.ShadowCastingSetting.On : RS.ShadowCastingSetting.ShadowsOnly);
             }
             Put(near, 0, swap, cast != null ? 0 : 1); Put(far, swap, gone + R, 1); if (cast != null) Put(cast, 0, swap, 2);
@@ -57,7 +57,7 @@ public sealed class Country
 
     // ------------------------------------------------------------ underfoot: chips, ferns and grass on a grid that goes with whoever walks
     const double Gap = 2.1; const int Wide = 34; sealed class Bed_ { public Rid M, At; public float[] Buffer = new float[Wide * Wide * 16]; public int N; public double Size; } readonly Bed_[] small; int ci = int.MaxValue, cj;
-    Bed_[] Small() => new[] { ("chip", 0.16, 0.0), ("fern", 0.55, 0.03), ("tuft", 0.6, 0.03) }.Select(q => { var b = new Bed_ { M = RS.MultimeshCreate(), Size = q.Item2 }; RS.MultimeshAllocateData(b.M, Wide * Wide, RS.MultimeshTransformFormat.Transform3D, false, true); RS.MultimeshSetMesh(b.M, shapes[$"{q.Item1} 0 near"].Mesh.GetRid()); b.At = look.Put(b.M, Transform3D.Identity, q.Item1 != "chip"); RS.InstanceGeometrySetMaterialOverride(b.At, Dress(1, q.Item3, default, 0).GetRid()); RS.InstanceSetIgnoreCulling(b.At, true); return b; }).ToArray();
+    Bed_[] Small() => new[] { ("chip", 0.16, 0.0), ("fern", 0.55, 0.03), ("tuft", 0.6, 0.03) }.Select(q => { var b = new Bed_ { M = Look.KeepSheet(RS.MultimeshCreate()), Size = q.Item2 }; RS.MultimeshAllocateData(b.M, Wide * Wide, RS.MultimeshTransformFormat.Transform3D, false, true); RS.MultimeshSetMesh(b.M, shapes[$"{q.Item1} 0 near"].Mesh.GetRid()); b.At = look.Put(b.M, Transform3D.Identity, q.Item1 != "chip"); RS.InstanceGeometrySetMaterialOverride(b.At, Dress(1, q.Item3, default, 0).GetRid()); RS.InstanceSetIgnoreCulling(b.At, true); return b; }).ToArray();
     static double Dice(int i, int j, int k) { unchecked { var s = (uint)((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)); s = (s ^ (s >> 13)) * 1274126177u; return (s ^ (s >> 16)) / 4294967296.0; } }
     public void Follow(V3 eye)
     {

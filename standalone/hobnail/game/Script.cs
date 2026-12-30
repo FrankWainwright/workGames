@@ -4,7 +4,7 @@
 //   look <yaw> <pitch>, face <x> <z>, tail        where he looks; tail: as much as the truck, plus this
 //   use <thing>                                   something in the truck, as if he looked at it: kettle, cab, mate, bed ...
 //   put <x> <z> | truck | giant <n> | room <x> <z>     where he is
-//   cam <n>, page <name>, shot <file>, crew <n> (waits for so many players), say <words>, log, quit, die (as if the power went)
+//   cam <n>, page <name>, shot <file>, crew <n> (waits for so many players), say <words>, log, save, load, quit, die (as if the power went)
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,12 +22,12 @@ public partial class Script : Node
 
     public Script(Main main, Play play, Net net, Stage stage, Menu menu, string file)
     {
-        Name = "Script"; (this.main, this.play, this.net, this.stage, this.menu) = (main, play, net, stage, menu); lines = new(System.IO.File.ReadAllLines(file).Select(l => l.Split('#')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(l => l.Length > 0)); play.Script = () => keys; if (Main.Args.TryGetValue("name", out var n)) Prefs.Name = Prefs.Clean(n); if (Main.Args.TryGetValue("suit", out var s)) Prefs.Suit = s; Prefs.Cam = 1;
-        var lost = net.Lost; net.Lost = why => { GD.Print($"LOST {why}"); lost(why); }; var word = net.Word; net.Word = w => { GD.Print($"WORD {F(play.T)} {w}"); word(w); }; if (DisplayServer.GetName() == "headless") Godot.Engine.MaxFps = 60;
+        Name = "Script"; (this.main, this.play, this.net, this.stage, this.menu) = (main, play, net, stage, menu); lines = new(System.IO.File.ReadAllLines(file).Select(l => l.Split('#')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(l => l.Length > 0)); play.Script = () => keys; if (Main.Args.TryGetValue("name", out var n)) Prefs.Name = Prefs.Clean(n); if (Main.Args.TryGetValue("suit", out var s)) Prefs.Suit = s; Prefs.Pass = Main.Args.GetValueOrDefault("password", ""); Prefs.Cam = 1;
+        var lost = net.Lost; net.Lost = why => { GD.Print($"LOST {why}"); lost(why); GetTree().Quit(); }; var word = net.Word; net.Word = w => { GD.Print($"WORD {F(play.T)} {w}"); word(w); }; if (DisplayServer.GetName() == "headless") Godot.Engine.MaxFps = 60;
     }
     public override void _Ready()
     {
-        if (Main.Args.TryGetValue("join", out var at)) { var e = net.Join(at); if (e != "") { GD.Print($"LOST {e}"); GetTree().Quit(); } return; } if (Main.Args.TryGetValue("host", out var p)) { var e = net.Host(p == "1" ? Net.Port : int.Parse(p)); if (e != "") { GD.Print($"LOST {e}"); GetTree().Quit(); return; } GD.Print("HOSTS"); } play.Start(false); joined = true;
+        if (Main.Args.TryGetValue("join", out var at)) { var e = net.Join(at); if (e != "") { GD.Print($"LOST {e}"); GetTree().Quit(); } return; } if (Main.Args.TryGetValue("host", out var p)) { var e = net.Host(p == "1" ? Net.Port : int.Parse(p), Prefs.Pass); if (e != "") { GD.Print($"LOST {e}"); GetTree().Quit(); return; } GD.Print("HOSTS"); } play.Start(false); joined = true;
     }
     public override void _Process(double dt)
     {
@@ -44,7 +44,7 @@ public partial class Script : Node
             case "go": left = N(l[1]); bool K(string k) => l.Contains(k); keys = new((K("d") ? 1 : 0) - (K("a") ? 1 : 0), (K("w") ? 1 : 0) - (K("s") ? 1 : 0), K("jump"), K("line"), K("fast"), K("down")); return false;
             case "press": play.Press(Enum.Parse<Key>(l[1])); break; case "look": play.See(N(l[1]), N(l[2])); break; case "tail": play.See(stage.World.TruckBody.Yaw + N(l[1]), N(l[2])); break; case "face": play.See(Math.Atan2(N(l[1]) - play.Me.P.X, N(l[2]) - play.Me.P.Z), 0.02); break;
             case "use": play.UseThis(l[1..].Aggregate((a, b) => a + " " + b)); break; case "put": if (l[1] == "truck") play.GoTruck(); else if (l[1] == "giant") play.GoGiant(stage.World.Giants[int.Parse(l[2])]); else if (l[1] == "room") stage.World.Room.Put(play.Me, N(l[2]), N(l[3])); else play.Me.Put(N(l[1]), N(l[2])); break;
-            case "cam": Prefs.Cam = int.Parse(l[1]); break; case "page": if (l[1] == "none") menu.Shut(); else menu.Open(l[1]); break; case "shot": shot = l[1]; still = 3; return false; case "say": GD.Print("SAY " + string.Join(' ', l[1..]) + $" {F(play.T)}"); break; case "log": logs = true; break; case "quit": lines.Clear(); if (l.Length > 1) { play.Stop(); left = 0.3; } break; case "die": System.Diagnostics.Process.GetCurrentProcess().Kill(); break; default: GD.PrintErr($"What is {l[0]}?"); break;
+            case "cam": Prefs.Cam = int.Parse(l[1]); break; case "page": if (l[1] == "none") menu.Shut(); else menu.Open(l[1]); break; case "shot": shot = l[1]; still = 3; return false; case "say": GD.Print("SAY " + string.Join(' ', l[1..]) + $" {F(play.T)} me {F(play.Me.P.X)} {F(play.Me.P.Y)} {F(play.Me.P.Z)} truck {F(stage.World.TruckBody.X)} {F(stage.World.TruckBody.Z)} {F(stage.World.TruckBody.Yaw)}"); break; case "log": logs = true; break; case "save": play.Save(); break; case "load": play.Start(true); break; case "quit": lines.Clear(); if (l.Length > 1) { play.Stop(); left = 0.3; } break; case "die": System.Diagnostics.Process.GetCurrentProcess().Kill(); break; default: GD.PrintErr($"What is {l[0]}?"); break;
         }
         return true;
     }
@@ -53,7 +53,7 @@ public partial class Script : Node
     {
         void At(string what, V3 p, double late) { if (was.TryGetValue(what, out var q) && play.T > before) { var n = Math.Floor((play.T - late) / Every); var g = n * Every + late; if (before < g && play.T >= g) { var k = (g - before) / (play.T - before); var o = q + (p - q) * k; GD.Print($"AT {F(n * Every)} {what} {F(o.X)} {F(o.Y)} {F(o.Z)}"); } } was[what] = p; }
         var w = stage.World; V3 On(V3 p, int who, int bone) => who < 0 ? p : who == 0 ? w.TruckBody.Local(p) : w.Bodies[who].Rig.Bone[bone].Back().Point(w.Bodies[who].Local(p)); // on a machine it counts where he is on it: everybody sees the machine itself at a slightly different moment
-        var me = Dwarf.Of(w, play.Me, 0, 0, play.Mode == Play.Do.Drive, play.T); At("me", play.Mode == Play.Do.Fly ? play.Eye : On(play.Me.P, me.Who, me.Bone), 0); foreach (var o in play.Others.Values) if (o.Seen) At($"see:{o.Who.Name}", On(o.P, o.Last.Who, o.Last.Bone), Late); var late = net.Driver == net.Id || net.Driver == 0 ? 0 : Late; At("truck", new(w.TruckBody.X, w.TruckBody.Y, w.TruckBody.Z), late); At("wagon", new(w.Dray.X, w.Dray.Y, w.Dray.Z), late); foreach (var g in w.Giants) if (g.Key == "cloudwader") At("giant", new(g.X, g.Y, g.Z), 0);
+        var me = Dwarf.Of(w, play.Me, 0, 0, play.Mode == Play.Do.Drive, play.T); if (play.Mode != Play.Do.Fly) At("me", On(play.Me.P, me.Who, me.Bone), 0); else was.Remove("me"); foreach (var o in play.Others.Values) if (o.Seen) At($"see:{o.Who.Name}", On(o.P, o.Last.Who, o.Last.Bone), Late); var late = net.Driver == net.Id || net.Driver == 0 ? 0 : Late; At("truck", new(w.TruckBody.X, w.TruckBody.Y, w.TruckBody.Z), late); At("wagon", new(w.Dray.X, w.Dray.Y, w.Dray.Z), late); foreach (var g in w.Giants) if (g.Key == "cloudwader") At("giant", new(g.X, g.Y, g.Z), 0);
         if (Math.Floor(play.T) > Math.Floor(before)) GD.Print($"STATE {F(Math.Floor(play.T))} driver={(net.Driver == 0 ? "-" : net.NameOf(net.Driver))} mode={play.Mode} {play.Me.Mode} room={string.Join(',', w.Room.Told().Select(F))}");
     }
 }

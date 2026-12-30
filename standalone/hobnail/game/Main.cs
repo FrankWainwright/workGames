@@ -2,6 +2,7 @@
 //   --tour=<file>          takes pictures. A line is `picture x,y,z x,y,z seconds` (where the eye is, where it looks, the time; a height that
 //                          begins with + is above the ground), or `picture page <name>` for a page of the menus
 //   --play=<file>          plays by itself, as game/Script.cs says; --host and --join=<address> with it play together with others
+//   --server               no player and no picture, only the world: see game/Serve.cs
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,8 +19,10 @@ public partial class Main : Node
 
     public override void _Ready()
     {
+        if (Args.ContainsKey("server")) { net = new Net(); AddChild(net); AddChild(new Serve(net)); SetProcess(false); return; }
         Prefs.Load(); GetTree().AutoAcceptQuit = false; var over = new CanvasLayer { Layer = 5 }; AddChild(over); hud = new Hud { Visible = false }; over.AddChild(hud); menu = new Menu { Hud = hud, Stage = stage }; over.AddChild(menu); net = new Net(); AddChild(net); sound = new Sound(); AddChild(sound); menu.Doing = "Hobnail"; menu.Show_("loading"); Apply(menu, null);
     }
+    public override void _ExitTree() => Look.Empty();
     public override void _Notification(int what) { if (what == NotificationWMCloseRequest) { play?.Stop(); Door.Shut(); Prefs.Save(); GetTree().Quit(); } }
 
     /** What is set on the page Settings. */

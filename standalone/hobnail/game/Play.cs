@@ -57,32 +57,21 @@ public partial class Play : Node
     public void Start(bool saved) { T = 100; w.Go(T); Truck.Stop(); w.Wagon.Hooked = true; Truck.Put(w.Home.X, w.Home.Z, w.Home.Yaw); rolls.Clear(); if (!(saved && Load())) { Me.Put(w.StandAt.X, w.StandAt.Z); Face(new(Cab.X, Cab.Y + 1.5, Cab.Z)); } CrewIs(); Begin(); saveAt = T + 30; }
     void Begin() { Wear(); Mode = Do.Walk; Paused = false; peek = false; place = ride = ""; hud.PlaceAt = -99; look.Fresh(); Grip(true); }
     /** Back to the menu. */
-    public void Stop() { if (Mode == Do.Title) return; if (Drives) Leave(true); if (net.Decides) Save(); net.Close(); foreach (var o in Others.Values) { o.Figure.Free(); o.More.Free(); } Others.Clear(); rolls.Clear(); Truck.Stop(); Mode = Do.Title; Paused = true; Grip(false); look.Fresh(); shotAt = -99; }
+    public void Stop() { if (Mode == Do.Title) return; if (Drives) Leave(true); if (net.Decides && Script == null) Save(); net.Close(); foreach (var o in Others.Values) { o.Figure.Free(); o.More.Free(); } Others.Clear(); rolls.Clear(); Truck.Stop(); Mode = Do.Title; Paused = true; Grip(false); look.Fresh(); shotAt = -99; }
     /** The mouse belongs to the game, or to the menus. */
     public void Grip(bool on) { if (Script == null) Input.MouseMode = on ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible; lineHeld = false; }
 
     // ------------------------------------------------------------ kept between games
-    const string File = "user://world.json"; public static bool HasSave => FileAccess.FileExists(File);
-    public void Save()
-    {
-        if (Script != null || Mode == Do.Title) return; if (!Me.P.Sane) return; var q = Me.Room != null ? Me.Q : Me.P; var s = System.Text.Json.JsonSerializer.Serialize(new Kept(1, T, w.Told(), w.Room.Told(), [q.X, q.Y, q.Z, yaw], Me.Room != null || Drives)); using (var f = FileAccess.Open(File + ".new", FileAccess.ModeFlags.Write)) { if (f == null) { hud.Say("The world could not be saved"); return; } f.StoreString(s); } DirAccess.RenameAbsolute(ProjectSettings.GlobalizePath(File + ".new"), ProjectSettings.GlobalizePath(File)); // written beside it first, so that a power cut never leaves half a file
-    }
-    record Kept(int Version, double T, double[] Truck, double[] Room, double[] Me, bool Inside);
-    bool Load()
-    {
-        try
-        {
-            var k = System.Text.Json.JsonSerializer.Deserialize<Kept>(FileAccess.GetFileAsString(File)); if (k == null || k.Version != 1 || k.Truck.Length != World.Parts || k.Room.Length != w.Room.Told().Length || k.Me.Length != 4 || !k.Truck.Concat(k.Room).Concat(k.Me).Append(k.T).All(double.IsFinite)) return false;
-            T = k.T; w.Go(T); w.Hear(k.Truck); Truck.Stop(); w.Room.Hear(k.Room); w.Room.Step(0, false, 9, T); if (k.Inside) { w.Room.Put(Me, 0, 0.2); yaw = Cab.Yaw; } else { Me.Put(k.Me[0], k.Me[2], k.Me[1] + 0.2); yaw = k.Me[3]; } return true;
-        }
-        catch (Exception e) { GD.PrintErr($"The saved world cannot be read: {e.Message}"); return false; }
-    }
+    static readonly string File = ProjectSettings.GlobalizePath(Main.Args.ContainsKey("play") ? "user://test.json" : "user://world.json"); public static bool HasSave => System.IO.File.Exists(File);
+    public void Save() { if (Mode == Do.Title || !Me.P.Sane) return; try { Kept.Of(w, T, Me.Room != null ? Me.Q : Me.P, yaw, Me.Room != null || Drives).Write(File); } catch (Exception e) { hud.Say("The world could not be saved"); GD.PrintErr(e.Message); } }
+    bool Load() { var k = Kept.Read(File, w); if (k == null) return false; T = k.T; k.Into(w); if (k.Inside) { w.Room.Put(Me, 0, 0.2); yaw = Cab.Yaw; } else { Me.Put(k.Me[0], k.Me[2], k.Me[1] + 0.2); yaw = k.Me[3]; } return true; }
 
     // ------------------------------------------------------------ going somewhere at once, from the map
+    static readonly System.Text.RegularExpressions.Regex On = new("back|gallery|roof|spine|deck|old town|street|pod"); // the best place on a giant to be put down
     bool Bound() { if (!Drives) return false; hud.Say("Leave the wheel first"); return true; }
     public void GoTruck() { if (Bound()) return; Mode = Do.Walk; Me.Let(); Arrive(); }
     public void GoTown(Town t) { if (Bound()) return; Mode = Do.Walk; var (x, z) = Free(t.X, t.Z); Me.Put(x, z); yaw = Me.Yaw; look.Fresh(); }
-    public void GoGiant(Giant g) { if (Bound() || g.Model.Seats.Length == 0) return; Mode = Do.Walk; Me.Aboard(g, g.Model.Seats[0]); yaw = Me.Yaw = Math.Atan2(Me.P.X - g.X, Me.P.Z - g.Z); look.Fresh(); }
+    public void GoGiant(Giant g) { if (Bound() || g.Model.Seats.Length == 0) return; Mode = Do.Walk; Me.Aboard(g, g.Model.Seats.FirstOrDefault(s => On.IsMatch(s.Name)) ?? g.Model.Seats[0]); yaw = Me.Yaw = Math.Atan2(Me.P.X - g.X, Me.P.Z - g.Z); look.Fresh(); }
     public void GoFriend(int id) { if (Bound() || !Others.TryGetValue(id, out var o) || !o.Seen) return; Mode = Do.Walk; if (o.Last.Who == 0 && (o.Last.Mode == Rules.Mode.Room || (o.Last.Does & Does.Drives) != 0)) { w.Room.Put(Me, 0, 0.2); yaw = Cab.Yaw; } else { var p = o.P; Me.Put(p.X + 0.8, p.Z, p.Y + 0.5); Face(p + new V3(0, 1, 0)); } look.Fresh(); }
 
     // ------------------------------------------------------------ keys and mouse
@@ -123,15 +112,18 @@ public partial class Play : Node
     void Leave(bool now) { if (!now && Math.Abs(Truck.Speed) > 1.2) { hud.Say("Stop first", 2); return; } Truck.Stop(); Mode = Do.Walk; peek = false; w.Room.Put(Me, 0, 1.52, Math.PI); yaw = Wrap(Cab.Yaw + Math.PI); pitch = 0; sound.Play("seat"); net.Give(w.Told()); }
 
     // ------------------------------------------------------------ one frame
+    double ticked = -1;
     public override void _Process(double raw)
     {
+        // Godot shortens the time of a frame that took long. With friends in the world its clock has to go on, however long a picture takes
+        var tick = Net.Ticks(); if (net.State != Net.Is.Alone && ticked >= 0) raw = Within(tick - ticked, 0, 60); ticked = tick;
         var dt = Math.Min(raw, 0.1); var before = T; if (net.State == Net.Is.Joined && clock.Set && Mode != Do.Title) T = Math.Max(T - 0.5, clock.Now(Net.Ticks(), raw)); else if (net.State == Net.Is.Hosts) T += raw; else if (!Paused || Mode == Do.Title) T += dt; else dt = 0;
         w.Go(T); var wish = Wants(); var turn = Cab.Yaw; if (Drives) Drive(dt, wish); else if (net.Driver != 0 && rolls.At(T) is { } r) w.Hear(World.Between(r.A, r.B, r.K)); w.Room.Step(dt, Truck.On, Hour(T), T); foreach (var e in w.Room.Events) Ring(e); w.Room.Events.Clear(); if (Drives) Me.P = Cab.World(SeatAt);
         if (Mode == Do.Walk) Walks(dt, wish); looked += dt; shake *= Math.Exp(-dt * 3.2); Camera(dt, wish, Wrap(Cab.Yaw - turn)); if (T - before is > 0 and < 2) Falls(before, T);
-        Dust(dt); if (Mode != Do.Title) { Poses(dt); foreach (var o in Others.Values) Seen(o, dt); Tell(raw); Words(); } else mine?.Show(false); Hears(dt, wish); S.Draw(dt, T, Inside); if (Mode != Do.Title && net.Decides && T > saveAt) { saveAt = T + 30; Save(); }
+        Dust(dt); if (Mode != Do.Title) { Poses(dt); foreach (var o in Others.Values) Seen(o, dt); Tell(raw); Words(); } else mine?.Show(false); Hears(dt, wish); S.Draw(dt, T, Inside); if (Mode != Do.Title && net.Decides && Script == null && T > saveAt) { saveAt = T + 30; Save(); }
     }
     /** What the clock on the wall shows: evening from six until seven in the morning. */
-    static double Hour(double t) { var u = Mod(t, 620); return Mod(u < 420 ? 7 + u / 420 * 11 : 18 + (u - 420) / 200 * 13, 24); }
+    public static double Hour(double t) { var u = Mod(t, 620); return Mod(u < 420 ? 7 + u / 420 * 11 : 18 + (u - 420) / 200 * 13, 24); }
     void Ring(string what) { var d = (Cab.World(new(0, 2.5, -0.5)) - eye).Long; if (Mode != Do.Title && d < 30) sound.Play(what == "boil" ? "boil!" : what, Inside ? 1 : 0.6, d > 4 ? d : 0); }
 
     void Walks(double dt, Wish i)
@@ -208,7 +200,7 @@ public partial class Play : Node
     Transform3D OnTruck(V3 p, double turn) => new(Basis.FromEuler(new((float)Cab.Pitch, (float)Cab.Yaw, (float)Cab.Roll), EulerOrder.Yxz) * new Basis(Vector3.Up, (float)turn), Look.G(p));
     static Transform3D Stands(V3 p, double turn) => new(new Basis(Vector3.Up, (float)turn), Look.G(p));
     /** On his back, with his eyes where the camera would be. */
-    Transform3D Lies(Perch q) { var see = new Vector3((float)Math.Sin(q.Yaw), 0, (float)Math.Cos(q.Yaw)); var b = new Basis((-see).Cross(Vector3.Up), -see, Vector3.Up); return OnTruck(V3.Zero, 0) with { Origin = Vector3.Zero } * new Transform3D(b, Vector3.Zero) with { Origin = Look.G(Cab.World(q.Eye + Look.G(see) * 1.12 + new V3(0, -0.14, 0))) }; }
+    Transform3D Lies(Perch q) { var see = new Vector3((float)Math.Sin(q.Yaw), 0, (float)Math.Cos(q.Yaw)); var b = new Basis((-see).Cross(Vector3.Up), -see, Vector3.Up); return new(OnTruck(V3.Zero, 0).Basis * b, Look.G(Cab.World(q.Eye + Look.G(see) * 1.12 + new V3(0, -0.22, 0)))); }
     void Poses(double dt)
     {
         var m = mine!; reach += ((Drives && Truck.E.Shift > 0 ? 1 : 0) - reach) * Follow(dt, 14); if (Mode == Do.Fly) { m.Show(false); more!.Show(m, null, V3.Zero, 0, false); return; }
@@ -254,7 +246,7 @@ public partial class Play : Node
         var c = look.Camera; hud.Tags.Clear(); void Mark(V3 p, string name, bool mark, double from) { var g = Look.G(p); var d = (p - eye).Long; if (d < from || c.IsPositionBehind(g)) return; hud.Tags.Add(new(c.UnprojectPosition(g), name, d > 40 ? Far(d) : "", mark, 1)); }
         foreach (var o in Others.Values) if (o.Seen) Mark(o.P + new V3(0, (o.Last.Does & Does.Flies) != 0 ? 0 : 1.75, 0), (o.Last.Does & Does.Flies) != 0 ? $"{o.Who.Name}, flying" : o.Who.Name, false, 0.9); if (!Drives && Me.Room == null) Mark(Cab.World(new(0, 5.6, 0)), "The truck", true, 45);
         hud.Look = hud.LookKey = ""; hud.Cross = 0; if (Mode == Do.Walk) { hud.Cross = 1; if (spot is { } s) { hud.Look = s.Text(w.Room); hud.LookKey = "E"; hud.Cross = 2; if (s.Does == "drive" && net.Driver != 0) hud.Look = $"{net.NameOf(net.Driver)} is at the wheel"; } }
-        hud.Tank = Mode == Do.Walk && Me.Room == null ? Me.Tank / Walker.Full : 1; hud.Info = Drives ? $"{Math.Abs(Truck.Speed) * 3.6:0} km/h" : Mode == Do.Fly ? $"{Math.Max(0, eye.Y - Math.Max(0, Land.At(eye.X, eye.Z))):0} m up" : Me.High > 3 && Me.Room == null ? $"{Me.High:0} m up" : ""; hud.Under = Drives ? $"{(Truck.Back ? "Reverse" : $"Gear {Truck.E.Gear}")}, {Ground.At(Cab.X, Cab.Z).Name}" : "";
+        hud.Tank = Mode == Do.Walk && Me.Room == null ? Me.Tank / Walker.Full : 1; hud.Info = Drives ? $"{Math.Abs(Truck.Speed) * 3.6:0} km/h" : Mode == Do.Fly ? $"{Math.Max(0, eye.Y - Math.Max(0, Land.At(eye.X, eye.Z))):0} m up" : Me.High > 3 && Me.Room == null ? $"{Me.High:0} m up" : ""; hud.Under = Drives ? $"{(Truck.Back ? "Reverse" : Truck.E.Gear == 0 ? "Neutral" : $"Gear {Truck.E.Gear}")}, {Ground.At(Cab.X, Cab.Z).Name}" : "";
         var P = Mode == Do.Fly ? eye : Me.P; var t = Land.TownAt(P.X, P.Z); if (t != null && t.Name != place) Show(t.Name); if (t != null || Land.TownAt(P.X, P.Z, 60) == null) place = t?.Name ?? ""; var on = Me.On?.Who ?? Me.Hook?.Who; if (Mode == Do.Walk && on is Giant g2 && g2.W.Name != ride) Show(ride = g2.W.Name); else if (on == null && Me.Mode == Rules.Mode.Walk) ride = ""; void Show(string s) { hud.Place = s; hud.PlaceAt = hud.Clock; }
         hud.Keys.Clear(); void K(string k, string d) => hud.Keys.Add((k, d)); if (Drives) { K("W S", "Drive, back"); K("A D", Truck.Back ? "Which way the tail goes" : "Steer"); K("Space", "Brake"); K("C", "Look back"); K("G", "Wagon on or off"); K("E", "Leave the wheel"); } else if (Mode == Do.Fly) { K("W A S D", "Fly"); K("Shift", "Faster"); K("Space Ctrl", "Up, down"); K("F", "Land here"); } else if (Me.Room != null) { K("W A S D", "Walk"); K("E", "Use what you look at"); K("Q", "Wave"); } else { K("W A S D", "Walk"); K("Shift", "Run"); K("Space", "Jump, hold for jets"); K("Click", "Line gun, hold"); K("F", "Fly"); K("V", "View"); } K("M", "Map"); K("Esc", net.State == Net.Is.Alone ? "Pause" : "Menu");
         hud.Task = net.State == Net.Is.Alone ? "" : $"{net.Crew.Count} of {Net.Most} in this world{(net.Driver != 0 && net.Driver != net.Id ? $". {net.NameOf(net.Driver)} drives" : "")}";

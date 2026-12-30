@@ -72,7 +72,7 @@ public sealed class Terrain
     }
     void Show(Square q, bool on) { if (q.Mesh == null || q.Shown == on) return; q.Shown = on; RS.InstanceSetVisible(q.At, on); }
     void Hide(Square q) { Show(q, false); if (q.Kids != null) foreach (var k in q.Kids) Hide(k); }
-    void Drop(Square q) { if (q.Kids != null) { foreach (var k in q.Kids) Drop(k); q.Kids = null; } if (q.Mesh != null) { RS.FreeRid(q.At); q.Mesh.Dispose(); q.Mesh = null; } }
+    void Drop(Square q) { if (q.Kids != null) { foreach (var k in q.Kids) Drop(k); q.Kids = null; } if (q.Mesh != null) { Look.Drop(q.At); q.Mesh.Dispose(); q.Mesh = null; } }
     bool Visit(Square q, V3 eye) // true: something is shown for this square
     {
         double dy = q.Mesh != null ? Math.Max(Math.Max(eye.Y - q.Hi, q.Lo - eye.Y), 0) : 0, d = Hypot(Math.Max(Math.Abs(eye.X - q.X) - q.Size / 2, 0), Math.Max(Math.Abs(eye.Z - q.Z) - q.Size / 2, 0), dy);
