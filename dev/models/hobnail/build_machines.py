@@ -1,10 +1,11 @@
 # Builds the machines: python build_machines.py [id ...] [--look]   (the Python of Blender's module bpy)
-# Writes games/hobnail/models/<id>.js, one file each. machines_*.py has the machines; each is a function in ALL.
+# Writes games/hobnail/models/<id>.js, one file each; lods.cjs (Node) then adds the simple versions for far away and packs the file. machines_*.py has the machines; each is a function in ALL.
 import base64
 import gzip
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -142,3 +143,4 @@ if __name__ == '__main__':
             f.write('// Written by dev/models/hobnail/build_machines.py; change that, not this.\n(globalThis.HobnailModels ||= {}).%s = %s;\n' % (t.id, json.dumps({**head, 'data': data}, separators=(',', ':'))))
         b = head['box']
         print(f"{t.id:10} {head['tris']:7} triangles {len(data) / 1024:6.0f} KB {len(t.bones):3} bones {len(t.rams):2} rams  {b[1][0] - b[0][0]:.1f} x {b[1][1] - b[0][1]:.1f} x {b[1][2] - b[0][2]:.1f} m {time.time() - t0:5.1f} s", flush=True)
+        subprocess.run(['node', os.path.join(HERE, 'lods.cjs'), t.id], check=True, env={**os.environ, 'OUT': OUT})

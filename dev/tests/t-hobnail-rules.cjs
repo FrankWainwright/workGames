@@ -4,7 +4,7 @@
 // in anybody's way: walkers, trucks, giants and flying boats. The crane of the Dray gets to every heap, workshop and landing, and
 // a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs,
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple,
 //                                                 jobs2, boats
 const assert = require('assert');
 const os = require('os');
@@ -969,6 +969,47 @@ const PARTS = {
     go(80);
     assert(dwarf.on && dwarf.on.who === ship && dwarf.p[1] > s.high - 60, `the lift took him to ${dwarf.p[1].toFixed(0)} m; her street is at ${s.high.toFixed(0)}`);
     say(`mile: round in ${(M.round / 60).toFixed(0)} minutes, ${room.toFixed(0)} m over ${under} at the closest, hinges at ${(bend * 100).toFixed(0)}%, and the lift took him ${(dwarf.p[1] - s.y).toFixed(0)} m up`);
+  },
+
+  // ---------------------------------------------------------------- the simple versions for far away (dev/models/hobnail/lods.cjs)
+  async simple() {
+    const files = require('fs').readdirSync(require('path').join(__dirname, '../../games/hobnail/models')).map((f) => f.slice(0, -3));
+    const sum = H.OFF.map(() => 0);
+    let full = 0;
+    let bits = 0;
+    let n = 0;
+    let worst = [0, ''];
+    for (const id of files) {
+      load(`models/${id}`);
+      const m = globalThis.HobnailModels[id];
+      if (!m) continue; // the player's own dwarves come from another builder and are never far away
+      n++;
+      const { r, T, glass, far } = await H.unpack(m);
+      // the first version is the machine itself: every triangle but the glass, once
+      const key = (list, t) => { const q = [list[t], list[t + 1], list[t + 2]]; const k = q.indexOf(min(...q)); return `${q[k]},${q[(k + 1) % 3]},${q[(k + 2) % 3]}`; };
+      const want = new Map();
+      for (let t = 0; t < glass * 3; t += 3) { const k = key(T, t); want.set(k, (want.get(k) || 0) + 1); }
+      for (const b of far.bits) for (let t = b.v[0][0]; t < b.v[0][0] + b.v[0][1]; t += 3) { const k = key(far.index, t); assert(want.get(k) > 0, `${id}: a triangle that is not in the model, or twice`); want.set(k, want.get(k) - 1); }
+      assert([...want.values()].every((n) => n === 0), `${id}: triangles are missing`);
+      full += glass;
+      bits += far.bits.length;
+      const paint = (at) => { const c = [0, 0, 0, 0]; for (const b of far.bits) { const [s, n] = b.v[min(at, b.v.length - 1)]; for (let t = s; t < s + n; t += 3) { const [p, q, o] = [0, 1, 2].map((k) => far.index[t + k] * 3); const u = [0, 1, 2].map((k) => r.pos[q + k] - r.pos[p + k]); const v = [0, 1, 2].map((k) => r.pos[o + k] - r.pos[p + k]); const area = hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]); for (let k = 0; k < 3; k++) for (const w of [p, q, o]) c[k] += (area * r.col[(w / 3) * 4 + k]) / 765; c[3] += area; } } return c.slice(0, 3).map((x) => x / (c[3] || 1)); };
+      const own = paint(0);
+      for (const b of far.bits) {
+        let last = 1e9;
+        b.v.forEach(([s, n], l) => {
+          assert(n <= last, `${id}: version ${l} has more triangles than the one before`);
+          last = n;
+          if (l) sum[l - 1] += n / 3;
+          if (b.bone < 0 && m.bones.length > 1) return; // this ball is only right while nothing moves; the game takes the one round the whole machine
+          for (let t = s; t < s + n; t++) { const v = far.index[t]; assert(hypot(r.pos[v * 3] - b.at[0], r.pos[v * 3 + 1] - b.at[1], r.pos[v * 3 + 2] - b.at[2]) < b.r + 0.02, `${id}: a corner of version ${l} is outside of its ball`); }
+        });
+      }
+      // and it keeps its paint, as long as one can see any of it
+      H.OFF.forEach((off, l) => { if (glass < 3000 || off > m.tall * 0.03 || far.bits.every((b) => b.v.length < l + 2)) return; const d = hypot(...paint(l + 1).map((x, k) => x - own[k])); if (d > worst[0]) worst = [d, `${id} at ${off} m`]; });
+    }
+    assert(worst[0] < 0.2, `the paint of ${worst[1]} is off by ${worst[0].toFixed(2)}`);
+    say(`simple: ${n} models in ${bits} bits, ${(full / 1000).toFixed(0)}k triangles; versions ${sum.map((n) => (n / 1000).toFixed(0) + 'k').join(', ')}; paint off by ${worst[0].toFixed(2)} at most (${worst[1]})`);
   },
 
   // ---------------------------------------------------------------- the weather goes by the clock, and what people say about it is true

@@ -15,10 +15,24 @@
 //   look.frame({ eye, aim, fov, time, air, cave });
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE;
-  const SPLIT = 70, FAR = 26000, NEAR = 0.12, CASTS = [14, 70, 380, 2300], SHADE = 2048, LAMPS = 12;
+  const SPLIT = 70, FAR = 26000, NEAR = 0.12, CASTS = [14, 70, 380, 2300], SHADE = 2048, LAMPS = 12, NOISE = 64;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), hex = (c) => V3(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255));
 
   // ------------------------------------------------------------------ what every shader shares
+  // Noise: dice on the corners of a grid, mixed in between. The dice are thrown once into a block of 64 cubed, and the graphics chip
+  // mixes the eight round a point by itself, in one go; working them out for every point took most of the time of a picture. Without a
+  // chip that block is slower than the sums, so there they are worked out (SUMS).
+  const SUMS = `
+    float noise(vec3 x) {
+      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+                 mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+    }`, THROW = `
+#ifdef SUMS${SUMS}
+#else
+    uniform highp sampler3D uNoise;
+    float noise(vec3 x) { vec3 i = floor(x), f = x - i; f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, fract(i / ${NOISE}.0) + (f + 0.5) / ${NOISE}.0, 0.0).r; }
+#endif`;
   const LIB = `
     precision highp float; precision highp int;
     ${H.MATS.map((m, i) => `#define ${m.toUpperCase()} ${i}`).join('\n')}
@@ -26,11 +40,7 @@
     uniform vec4 uDeck; uniform vec3 uCloud; // uDeck: where the clouds begin and end, how thick they are, how much of the sky they cover
     uniform float uTime, uPix; uniform vec4 uGale; uniform vec2 uWet; // uGale: which way the wind goes, how much it carries along the ground, how much of a storm is here; uWet: how wet the ground is, how far the wind has come
     float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-    float noise(vec3 x) {
-      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-                 mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-    }
+${THROW}
     float fbm(vec3 p) { return (noise(p) * 0.5 + noise(p * 2.03 + 7.1) * 0.27 + noise(p * 4.1 + 3.7) * 0.15) / 0.92; }
     // air: thick below, thin above, worked out along the whole line of sight
     float air(vec3 p) {
@@ -64,6 +74,7 @@
     float shade(vec3 p, vec3 n) {
       if (uShadeOn < 0.5) return 1.0;
       for (int i = 0; i < 4; i++) {
+        if (uCastSize[i] <= 0.0) break; // as many squares as there are
         float texel = uCastSize[i] * 2.0 / ${SHADE}.0;
         vec3 c = (uCast[i] * vec4(p + n * texel * 1.6 + uL * texel * 0.6, 1.0)).xyz * 0.5 + 0.5;
         if (all(greaterThan(c.xy, vec2(0.015))) && all(lessThan(c.xy, vec2(0.985))) && c.z < 1.0) {
@@ -75,7 +86,7 @@
       }
       return 1.0;
     }
-    float shadow(vec3 p, vec3 n) { return uShadeOn < 0.5 ? 1.0 : shade(p, n) * (1.0 - 0.8 * overcast(p)); }`;
+    float shadow(vec3 p, vec3 n) { return shade(p, n) * (1.0 - 0.8 * overcast(p)); }`;
 
   const LAMP = `
     uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampCol[${LAMPS}];
@@ -239,7 +250,7 @@
         c = mix(c, k, 0.62 * smoothstep(-0.02, 0.2, y)); if (inBall > 0.5) id = 2.0; if (on > 0.5 && (front || inBall < 0.5)) id = 3.0;
       }
       // long clouds, laid on with the side of a brush
-      if (y > 0.015) {
+      if (y > 0.015 && uDeck.w >= 0.0) { // below 0: clouds are switched off
         vec2 p = (uEye.xz + d.xz * ((1900.0 - uEye.y * 0.6) / y)) * 0.00028 + vec2(uTime * 0.0011, 0.0); float far = smoothstep(0.02, 0.12, y);
         float k = fbm(vec3(p.x * 1.0 + p.y * 0.3, p.y * 2.6, 2.0)) + (noise(vec3(p.x * 6.0, p.y * 24.0, 4.0)) - 0.5) * 0.14;
         float body = smoothstep(0.56, 0.575, k), lit = smoothstep(0.62, 0.635, k + (noise(vec3(p * 9.0, 7.0)) - 0.5) * 0.1); vec3 cc = mix(mix(uMid, vec3(1.0), 0.5), mix(uGlow, vec3(1.0), 0.6), lit);
@@ -271,7 +282,7 @@
     }`;
 
   // ------------------------------------------------------------------ the end
-  const END = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uMain, uInk, uGlowMap, uRays; uniform vec2 uSize; uniform float uUnit, uDark, uFast, uRayOn; uniform vec3 uHaze, uGlow;
+  const END = `precision highp float; in vec2 vAt; out vec4 o; uniform sampler2D uMain, uInk, uGlowMap, uRays; uniform vec2 uSize; uniform float uUnit, uDark, uFast, uRayOn, uGlowOn; uniform vec3 uHaze, uGlow;
     float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
     float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(vec3(i, 1.0)), hash(vec3(i + vec2(1, 0), 1.0)), f.x), mix(hash(vec3(i + vec2(0, 1), 1.0)), hash(vec3(i + vec2(1, 1), 1.0)), f.x), f.y); }
     float ink(vec2 uv, float r, out float air) {
@@ -292,6 +303,9 @@
       return e;
     }
     void main() {
+#ifdef PLAIN
+      vec3 col = textureLod(uMain, vAt, 0.0).rgb;
+#else
       vec2 p = vAt * uSize, w = (vec2(noise(p / uUnit * 0.05), noise(p / uUnit * 0.05 + 40.0)) - 0.5) * uUnit * 1.6, q = vAt + w / uSize; float k = noise(p / uUnit * 0.028 + 9.0), air, thin, a2;
       vec4 c = textureLod(uMain, q, 0.0);
       float way_ = textureLod(uInk, q, 0.0).w, far = 1.0 - smoothstep(1.0 / 900.0, 1.0 / 70.0, way_); // a line as thick as a house makes the house a toy
@@ -300,7 +314,8 @@
       float close = smoothstep(0.07, 0.3, textureLod(uInk, q, 0.0).w); if (close > 0.0) e = max(e, ink(q, uUnit * (1.3 + 1.5 * k), a2) * close);
       vec3 inkc = mix(vec3(0.045, 0.045, 0.075), uHaze * 0.55, smoothstep(0.1, 0.95, air) * 0.8);
       vec3 col = mix(c.rgb, inkc, e * (1.0 - smoothstep(0.35, 0.9, air)));
-      col += textureLod(uGlowMap, vAt, 0.0).rgb * 0.9; col += uGlow * textureLod(uRays, vAt, 0.0).r * uRayOn;
+#endif
+      col += textureLod(uGlowMap, vAt, 0.0).rgb * 0.9 * uGlowOn; col += uGlow * textureLod(uRays, vAt, 0.0).r * uRayOn;
       vec2 v = vAt - 0.5; col *= 1.0 - dot(v, v) * (0.18 + uDark * 0.35);
       col = mix(col, vec3(1.0), uFast * smoothstep(0.32, 0.72, length(v * vec2(1.0, 0.8))) * step(0.72, noise(vec2(atan(v.y, v.x) * 38.0, floor(uFast * 7.0)))) * 0.5);
       o = vec4(min(col, 1.0), 1.0);
@@ -336,6 +351,25 @@
     cave: { top: '#241630', mid: '#4a2450', haze: '#74386a', glow: '#d08a9c', dim: [0.56, 0.44, 0.64], deep: [0.32, 0.23, 0.44], thick: 620, high: 2000, floor: -300, cloud: '#74386a' },
   };
 
+  const VIEW = new THREE.Matrix4(), PLANES = new Float64Array(24), EYE = new Float64Array(24), same = function () { return this; };
+  /** The six sides of what a camera sees. */
+  function planes(cam, P) {
+    const m = VIEW.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]].forEach(([a, s], i) => { const x = m[3] + s * m[a], y = m[7] + s * m[4 + a], z = m[11] + s * m[8 + a], w = m[15] + s * m[12 + a], l = Math.hypot(x, y, z) || 1; P[i * 4] = x / l; P[i * 4 + 1] = y / l; P[i * 4 + 2] = z / l; P[i * 4 + 3] = w / l; });
+  }
+  const within = (x, y, z, r) => { const P = PLANES; for (let i = 0; i < 24; i += 4) if (P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -r) return false; return true; };
+  /** What gather() knows of a thing. loose: it says itself what to leave out, and is always drawn. */
+  function item(o) {
+    const it = (o.item = { o, d: o.userData, loose: !o.frustumCulled, soft: o.material.transparent, x: 0, y: 0, z: 0, r: 0, mid: 0, near: 0, key: 0, balls: null, when: 0, at: null });
+    o.frustumCulled = false; o.modelViewMatrix.multiplyMatrices = same; o.normalMatrix.getNormalMatrix = same; // no shader here asks for these two, and three.js works them out for every thing and camera
+    return it;
+  }
+
+  function dice() {
+    const px = new Uint8Array(NOISE ** 3); let s = 9; for (let i = 0; i < px.length; i++) { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0; px[i] = Math.imul(s ^ (s >>> 12), 0x297a2d39) >>> 24; }
+    const t = new THREE.Data3DTexture(px, NOISE, NOISE, NOISE); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  }
+
   class Look {
     constructor(canvas) {
       const r = (this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!H.debug }));
@@ -344,25 +378,28 @@
       if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('This graphics chip cannot paint into half floats');
       this.maker = (() => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
       this.soft = /swiftshader|llvmpipe|software|basic render/i.test(this.maker) && !/[?&]fancy\b/.test(location.search); // no graphics chip
+      this.pic = { shadows: 4, lines: true, glow: true, shafts: true, clouds: true, north: true, mist: true, dust: true }; // what is switched on (picture.js); shadows: how many of the four squares
       this.ease = 0; // 0 to 3: how much is left out for a slow PC (simpler far things sooner, shadows less often)
-      r.autoClear = false; r.setPixelRatio(1); r.shadowMap.enabled = false; r.info.autoReset = false; r.sortObjects = true;
+      r.autoClear = false; r.setPixelRatio(1); r.shadowMap.enabled = false; r.info.autoReset = false;
+      this.many = gl.getExtension('WEBGL_multi_draw');
       this.canvas = canvas; this.scene = new THREE.Scene(); this.scene.matrixAutoUpdate = false;
       this.cam = new THREE.PerspectiveCamera(60, 1, NEAR, FAR); this.sun = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.lamps = []; this.w = this.h = 0; this.scale = 1; this.dust = {};
       const u = (value) => ({ value });
       this.shade = this.depth(SHADE * 2);
-      this.u = { uEye: u(V3()), uL: u(V3(-0.6, 0.52, 0.6).normalize()), uTop: u(V3()), uMid: u(V3()), uHaze: u(V3()), uGlow: u(V3()), uDim: u(V3()), uDeep: u(V3()), uAir: u(new THREE.Vector4()), uDeck: u(new THREE.Vector4(0, 0, 0, 0)), uCloud: u(V3(0.8, 0.82, 0.85)), uTime: u(0), uPix: u(0.001),
+      this.u = { uNoise: u(dice()), uEye: u(V3()), uL: u(V3(-0.6, 0.52, 0.6).normalize()), uTop: u(V3()), uMid: u(V3()), uHaze: u(V3()), uGlow: u(V3()), uDim: u(V3()), uDeep: u(V3()), uAir: u(new THREE.Vector4()), uDeck: u(new THREE.Vector4(0, 0, 0, 0)), uCloud: u(V3(0.8, 0.82, 0.85)), uTime: u(0), uPix: u(0.001),
         uShade: u(this.shade.depthTexture), uCast: u(CASTS.map(() => new THREE.Matrix4())), uCastSize: u(new THREE.Vector4(...CASTS)), uShadeOn: u(1), uLampAt: u(Array.from({ length: LAMPS }, () => new THREE.Vector4())), uLampCol: u(Array.from({ length: LAMPS }, () => V3())),
         uAtlas: u(H.atlas.paint()), uBlink: u(1), uMoon: u(V3(0.42, 0.4, -0.82).normalize()), uPaper: u(0), uSpan: u(3), uGale: u(new THREE.Vector4(1, 0, 0, 0)), uWet: u(new THREE.Vector2()), uNight: u(0) };
       this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
       this.quad.frustumCulled = false; this.flat = new THREE.Scene(); this.flat.add(this.quad);
-      this.sky = this.screen(SKY, { ...this.u, uBack: u(new THREE.Matrix4()) });
-      this.end = this.screen(END, { uMain: u(null), uInk: u(null), uGlowMap: u(null), uSize: u(new THREE.Vector2()), uUnit: u(1), uDark: u(0), uFast: u(0), uHaze: this.u.uHaze, uGlow: this.u.uGlow, uRays: u(null), uRayOn: u(0) });
+      this.sky = this.raw(QUAD, SKY, { ...this.u, uBack: u(new THREE.Matrix4()) }, { depthTest: true, depthWrite: false }); // it lies behind everything (0.99999), so only what is left of the picture is painted
+      this.end = this.screen(END, { uMain: u(null), uInk: u(null), uGlowMap: u(null), uSize: u(new THREE.Vector2()), uUnit: u(1), uDark: u(0), uFast: u(0), uHaze: this.u.uHaze, uGlow: this.u.uGlow, uRays: u(null), uRayOn: u(0), uGlowOn: u(1) });
+      this.plain = this.raw(QUAD, END, this.end.uniforms, { depthTest: false, depthWrite: false, defines: { ...this.end.defines, PLAIN: 1 } }); // the same without lines
       this.rays = this.screen(RAYS, { uFrom: u(null), uSun: u(V3()), uWide: u(1) }); this.shafts = 1;
       this.blur = this.screen(BLUR, { uFrom: u(null), uStep: u(new THREE.Vector2()), uCut: u(0) });
       this.smooth = this.screen(SOFT, { uFrom: u(null), uSize: u(new THREE.Vector2()) });
       this.air = { ...AIRS.paper }; this.setAir({ paper: 1 });
-      this.turn = 0; this.stats = {}; this.long = [];
+      this.turn = 0; this.stats = {}; this.floor = -40; /* no ground is lower that a shadow could fall on */ this.simple = 1; /* how many pixels a simple version of a machine may be off; 0: always all of it */ this.items = []; this.spare = []; this.stage = new THREE.Scene(); this.stage.matrixWorldAutoUpdate = false; r.sortObjects = false; // see() puts them in order
     }
 
     depth(size) {
@@ -370,12 +407,12 @@
       t.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.NearestFilter;
       return t;
     }
-    raw(vertexShader, fragmentShader, uniforms, more = {}) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, ...more }); }
+    raw(vertexShader, fragmentShader, uniforms, more = {}) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, defines: this.soft ? { SUMS: 1 } : {}, ...more }); }
     screen(fragment, uniforms) { return this.raw(QUAD, fragment, uniforms, { depthTest: false, depthWrite: false }); }
 
     // ---------------------------------------------------------------- things
     /** rig.m has the bones; a dwarf's too. at: a THREE.Object3D that carries it (its matrixWorld is used). */
-    made(geometry, rig, { skin = false, fine = 340, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55, balls = 0 } = {}) {
+    made(geometry, rig, { skin = false, tall = 2, cover = null, dirt = '#7a4a2c', dirty = 0.55, balls = 0 } = {}) {
       const n = skin ? 20 : [8, 16, 32, 64, 96, 128].find((k) => k * 16 >= rig.m.length), u = (value) => ({ value }), group = new THREE.Group(), bones = new Float32Array(n * 16);
       for (let i = 0; i < n; i++) bones[i * 16] = bones[i * 16 + 5] = bones[i * 16 + 10] = bones[i * 16 + 15] = 1;
       const belts = rig.model.belts || [];
@@ -383,9 +420,8 @@
         uBelt: u(Array.from({ length: 4 }, (_, i) => { const b = belts[i]; return b ? new THREE.Vector4(b.y, b.r, b.z0, b.z1) : new THREE.Vector4(); })), uTurn: u(Array.from({ length: 4 }, (_, i) => new THREE.Vector4(belts[i] ? belts[i].n : 1, 0, 0, 0))) };
       const vert = madeVert(skin, n);
       const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(geometry.solid, main), all = geometry.solid.index.count;
-      mesh.userData = { main, depth, tall, fine };
-      mesh.onBeforeRender = (r, s, cam) => { geometry.solid.setDrawRange(0, geometry.coarse && mesh.userData.far ? geometry.coarse : all); };
+      const mesh = new THREE.Mesh(geometry.solid, main);
+      mesh.userData = { main, depth, tall, bits: geometry.bits, rig }; if (geometry.bits) this.inBits(mesh);
       group.add(mesh);
       if (geometry.glass) {
         const g = new THREE.Mesh(geometry.glass, this.raw(vert, MADE, uniforms, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide }));
@@ -399,13 +435,24 @@
             float k = (1.0 - air(w) * 0.8) * (1.0 - deck(w).x) * min(1.0, aAt.w * 9.0 / far) * smoothstep(1.0, 6.0, L / aAt.w), a = clamp(uApart / (far * 9.0), 0.0, 1.0); k *= max(a * a, 0.03); if (aTint.y < 0.45 && aTint.x > 0.6) k *= uBlink; vTint = vec4(aTint.rgb * k, k); vec4 v = viewMatrix * vec4(w, 1.0); v.xy += position.xy * r; gl_Position = projectionMatrix * v; }`,
           `precision highp float; layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt; in vec4 vTint; void main() { float r = length(vAt), k = max(0.0, 1.0 - r); k = k * k * k * 0.75 + smoothstep(0.26, 0.12, r) * 0.9; oCol = vec4(vTint.rgb * k, 0.0); oInk = vec4(0.0); }`,
           { ...uniforms, uApart: u((geometry.solid.boundingSphere.radius * 1.6) / Math.sqrt(L.n)) }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
-        { const b = geometry.solid.boundingSphere; q.boundingSphere = new THREE.Sphere(b.center.clone(), b.radius * 1.08 + 5); } h.renderOrder = 7; h.userData = { main: h.material }; group.add(h);
+        { const b = geometry.solid.boundingSphere; q.boundingSphere = new THREE.Sphere(b.center.clone(), b.radius * 1.08 + 5); } h.renderOrder = 7; h.userData = { main: h.material, part: 'glow' }; group.add(h);
       }
       if (rig.model.smokes && rig.model.smokes.length) group.add(this.smoke(rig.model.smokes.map((q) => [q[0], q[1], q[2], q[4] || 0.32, rig.index[q[3]]]), uniforms, n, geometry.solid.boundingSphere));
       group.userData = { uniforms, rig, wear: () => { bones.set(rig.m); belts.forEach((b, i) => { uniforms.uTurn.value[i].y = rig.get(b.bone) || 0; }); }, tall };
-      if (balls) { group.userData.balls = Array.from({ length: balls }, () => new THREE.Sphere()); this.long.push(group); }
+      if (balls) group.userData.balls = Array.from({ length: balls }, () => new THREE.Sphere()); // a very long thing says where it is with several balls, because the one ball round all of it would be in every picture
+      for (const c of group.children) { c.matrixWorld = group.matrixWorld; c.matrixAutoUpdate = false; c.userData.still = true; } // one matrix for all of it
       group.userData.wear();
       return group;
+    }
+    /** A mesh of which only some rows of triangles are drawn: d.rows, which see() works out for every camera. */
+    inBits(mesh) {
+      const g = mesh.geometry, d = mesh.userData, gl = this.gl.getContext(), many = this.many, type = g.index.array.BYTES_PER_ELEMENT === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size = g.index.array.BYTES_PER_ELEMENT; d.rows = [];
+      mesh.onBeforeRender = () => g.setDrawRange(d.rows[0], d.rows[1]);
+      mesh.onAfterRender = (r) => { // three.js has drawn the first row, and all is still set up for the others
+        const R = d.rows, n = R.length / 2 - 1; if (n < 1) return; let sum = 0;
+        if (many && n > 1) { const from = new Int32Array(n), len = new Int32Array(n); for (let i = 0; i < n; i++) { from[i] = R[i * 2 + 2] * size; len[i] = R[i * 2 + 3]; } many.multiDrawElementsWEBGL(gl.TRIANGLES, len, 0, type, from, 0, n); for (const k of len) sum += k; } else for (let i = 1; i <= n; i++) { gl.drawElements(gl.TRIANGLES, R[i * 2 + 1], type, R[i * 2] * size); sum += R[i * 2 + 1]; }
+        r.info.update(sum, gl.TRIANGLES, 1);
+      };
     }
     /** Smoke from chimneys: rows of [x, y, z, how wide, bone]. Every puff's place is worked out from the time, so it costs nothing to keep. */
     smoke(rows, uniforms, bones, ball) {
@@ -418,12 +465,12 @@
         `${LIB} layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt, vHow; in vec3 vPos;
         void main() { float s = vHow.y, n = noise(vec3(vAt * 1.7 + s, s)) * 0.6 + noise(vec3(vAt * 4.0 + s, 3.0 + s)) * 0.3, r = length(vAt), k = smoothstep(1.0, 0.45, r + n * 0.75 - 0.25); k = smoothstep(0.1, 0.5, k) * vHow.x * 0.8; float up = smoothstep(-0.35, 0.3, vAt.y + (n - 0.45) * 0.9);
           vec3 c = mix(uHaze * 0.42, uHaze * 0.8 + 0.1, up), d = vPos - uEye; c = mix(c, airColour(normalize(d)), air(vPos)); oCol = vec4(c * k, k); oInk = vec4(0.0); }`, uniforms, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-      const most = Math.max(...rows.map((r) => r[3])), h = new THREE.Mesh(q, m); q.boundingSphere = new THREE.Sphere(ball.center.clone().add(V3(20 * most, 23 * most, 12 * most)), ball.radius + 34 * most); h.renderOrder = 6; h.userData = { main: m }; return h;
+      const most = Math.max(...rows.map((r) => r[3])), h = new THREE.Mesh(q, m); q.boundingSphere = new THREE.Sphere(ball.center.clone().add(V3(20 * most, 23 * most, 12 * most)), ball.radius + 34 * most); h.renderOrder = 6; h.userData = { main: m, part: 'mist' }; return h;
     }
     /** Many of one figure that walks, in one go. model: made by walker() in folk.py: its bones are named, and its step says how it goes.
-     *  put(i, x, y, z, yaw, size, gone, going, dye) for each, then show(how many). gone: metres walked, going: 0 stands, 1 walks. */
+     *  Every time: clear_(), put(how far off, x, y, z, yaw, size, gone, going, dye) for each, and show(). gone: metres walked, going: 0 stands, 1 walks. */
     crowd(geometry, model, most) {
-      const g = new THREE.InstancedBufferGeometry(), S = model.step || { leg: 1, swing: 1, knee: 0, arm: 0, hold: 0 }, A = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), C = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3); for (const k of ['position', 'aNor', 'aCol', 'aMore', 'aUv']) g.setAttribute(k, geometry.solid.getAttribute(k)); g.setIndex(geometry.solid.index); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); C.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAt', A); g.setAttribute('aHow', B); g.setAttribute('aLie', C); let lies = false; g.instanceCount = 0;
+      const S = model.step || { leg: 1, swing: 1, knee: 0, arm: 0, hold: 0 }, V = geometry.bits[0].v, tiers = [];
       // what each bone is: 1 head, 2 arm, 3 forearm, 4 thigh, 5 shin; plus or minus for left and right. And what it hangs on
       const bones = model.bones.map((b) => { const m = model.move[b], k = ['head', 'arm', 'fore', 'thigh', 'shin'].findIndex((q) => b.startsWith(q)) + 1; return new THREE.Vector4(...(m ? m.at : [0, 0, 0]), k * (b.endsWith('R') ? -1 : 1)); }), up = model.bones.map((b) => (model.move[b] ? Math.max(0, model.bones.indexOf(model.move[b].up)) : 0)); while (bones.length < 12) { bones.push(new THREE.Vector4()); up.push(0); }
       const rad = Math.PI / 180, uniforms = { ...this.u, uTall: { value: new THREE.Vector2(model.tall, model.tall * 6) }, uDust: { value: new THREE.Vector4(0, 0, 0, 0) }, uDirt: { value: new THREE.Vector4(...hex('#7a4a2c'), 0.4) }, uPlain: { value: 0 }, uJoint: { value: bones }, uUp: { value: up }, uStep: { value: new THREE.Vector4(S.leg, S.swing * rad, S.knee * rad, S.arm * rad) }, uHold: { value: S.hold * rad }, uDye: { value: ['#873f35', '#b48b3c', '#46706e', '#454f5c', '#667552', '#c4bba6', '#3c5170', '#a45b48', '#7d4a33'].map((c) => new THREE.Vector3(...hex(c))) } }; // worn paint, as on the machines
@@ -442,9 +489,21 @@
           float hi = max(aCol.r, max(aCol.g, aCol.b)), lo = min(aCol.r, min(aCol.g, aCol.b)); // the coloured parts of a suit, in another colour
           if (vMore.x != LIGHT && hi - lo > 0.13 && dye > 0.02) { vec3 q = uDye[int(dye * 63.0 + 0.5) % 9]; vCol.rgb = mix(aCol.rgb, q * (0.45 + hi), 0.88); }
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`;
-      const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, main); mesh.frustumCulled = false; mesh.userData = { main, depth, tall: model.tall, always: true, casts: 3 };
-      mesh.onBeforeRender = (r, s, cam) => { const all = cam.far < FAR; g.instanceCount = all ? near : shown; g.setDrawRange(0, all || !geometry.coarse ? Infinity : geometry.coarse); }; let near = 0, shown = 0; // the near half of the picture draws the near ones only: put() them first
-      const group = new THREE.Group(); group.add(mesh); group.put = (i, x, y, z, yaw, size, gone, going, dye, seed, pitch = 0, roll = 0, cut = 99) => { A.setXYZW(i, x, y, z, yaw); C.setXYZ(i, pitch, roll, cut); lies = lies || pitch !== 0 || roll !== 0 || cut !== 99; B.setXYZW(i, size, gone, Math.floor(dye * 63) + Math.min(0.99, going * 0.99), seed); }; group.show = (n, close = n) => { shown = g.instanceCount = n; near = close; mesh.visible = n > 0; if (n) { A.needsUpdate = B.needsUpdate = true; if (lies || !C.version) C.needsUpdate = true; } };
+      // One set for every version of the figure (dev/models/hobnail/lods.cjs), from the full one to the simplest; put() picks by how far off somebody is
+      const main = this.raw(vert, MADE, uniforms, { side: THREE.DoubleSide }), depth = this.raw(vert, DEPTH, uniforms, { side: THREE.DoubleSide }), group = new THREE.Group(), row = (g, k, w) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * w), w); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
+      V.forEach(([s, c], l) => {
+        if (!c || (l && V[l - 1][1] === c)) return; const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aNor', 'aCol', 'aMore', 'aUv']) g.setAttribute(k, geometry.solid.getAttribute(k)); g.setIndex(geometry.solid.index); g.instanceCount = 0;
+        const t = { g, off: l ? H.OFF[l - 1] : 0, A: row(g, 'aAt', 4), B: row(g, 'aHow', 4), C: row(g, 'aLie', 3), n: 0, near: 0, lies: false }, mesh = (t.mesh = new THREE.Mesh(g, main)), sun = (r) => { let q = l; while (q + 1 < V.length && V[q + 1][1] && H.OFF[q] <= r) q++; return V[q]; };
+        mesh.frustumCulled = false; mesh.visible = false; mesh.userData = { main, depth, tall: model.tall, casts: 3, from: 0 }; tiers.push(t); group.add(mesh);
+        mesh.onBeforeRender = (r, q, cam) => { const [a, b] = cam.isOrthographicCamera ? sun((cam.right / SHADE) * 3) : [s, c]; g.setDrawRange(a, b); g.instanceCount = cam.far < FAR ? t.near : t.n; }; // the near half of the picture draws the near ones only: put() them first
+      });
+      /** d: how far off. The ones for the near half of the picture first, then near(), then the others, then show(). */
+      group.put = (d, x, y, z, yaw, size, gone, going, dye, seed, pitch = 0, roll = 0, cut = 99) => {
+        const may = (d * this.u.uPix.value * (this.rough || 1)) / size; let t = tiers[0]; for (const q of tiers) if (q.off <= may) t = q; const i = t.n++;
+        t.A.setXYZW(i, x, y, z, yaw); t.C.setXYZ(i, pitch, roll, cut); t.lies = t.lies || pitch !== 0 || roll !== 0 || cut !== 99; t.B.setXYZW(i, size, gone, Math.floor(dye * 63) + Math.min(0.99, going * 0.99), seed);
+      };
+      group.clear_ = () => { for (const t of tiers) t.n = t.near = 0; }; group.near = () => { for (const t of tiers) t.near = t.n; };
+      group.show = () => { const k = this.u.uPix.value * (this.rough || 1); for (const t of tiers) { const n = t.n; t.mesh.visible = n > 0; t.mesh.userData.from = t.off / k; if (!n) continue; for (const [a, w] of [[t.A, 4], [t.B, 4]]) { a.updateRange.count = n * w; a.needsUpdate = true; } if (t.lies || !t.C.version) { t.C.updateRange.count = -1; t.C.needsUpdate = true; } } };
       return group;
     }
     /** A beam in the fog, 1 m long and 1 m wide at its end until it is scaled; it points along +z. */
@@ -463,7 +522,7 @@
         void main() { vec3 w = aAt.xyz, d = uEye - w; float L = length(d), far = L * uPix, r = max(aAt.w * 7.0, far * 4.0); vAt = position.xy; float k = (1.0 - air(w) * 0.72) * (1.0 - deck(w).x) * min(1.0, aAt.w * 9.0 / far); vTint = vec4(uTint * k, k); vec4 v = viewMatrix * vec4(w, 1.0); v.xy += position.xy * r; gl_Position = projectionMatrix * v; }`,
         `precision highp float; layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInk; in vec2 vAt; in vec4 vTint; void main() { float r = length(vAt), k = max(0.0, 1.0 - r); k = k * k * k * 0.75 + smoothstep(0.26, 0.12, r) * 0.9; oCol = vec4(vTint.rgb * k, 0.0); oInk = vec4(0.0); }`,
         { ...this.u, uTint: { value: c } }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-      const h = new THREE.Mesh(q, m); h.frustumCulled = false; h.renderOrder = 7; h.userData = { main: m }; return h;
+      const h = new THREE.Mesh(q, m); h.frustumCulled = false; h.renderOrder = 7; h.userData = { main: m, part: 'glow' }; return h;
     }
     /** Your own shader for ground, trees and water: gets the same light, air and lines. Give it `depth` to throw a shadow. */
     own(vertex, fragment, uniforms = {}, more = {}) { return this.raw(vertex, fragment, { ...this.u, ...uniforms }, more); }
@@ -495,60 +554,126 @@
     }
     fill(material, target) { this.quad.material = material; this.gl.setRenderTarget(target); this.gl.render(this.flat, this.cam); }
 
+    // ---------------------------------------------------------------- what there is to draw
+    // The scene is walked through once a picture: that is where everything gets its place, its bones and a ball round it. Then every
+    // camera (four for the shadows, two for the picture) goes down that list and takes what it sees. three.js would walk through all of
+    // it for each of them. userData.still on something says that neither it nor what is on it ever moves.
+    gather(eye) {
+      const out = this.items; out.length = 0; const top = this.scene;
+      const walk = (o, still) => {
+        const d = o.userData; if (!o.visible || (d.part && !this.pic[d.part])) return;
+        if (!still) { if (o.matrixAutoUpdate) o.updateMatrix(); if (d.still) still = true; else if (!o.parent || o.parent === top) o.matrixWorld.copy(o.matrix); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); }
+        if (d.wear) d.wear();
+        if (o.isMesh || o.isPoints || o.isLine) {
+          const it = o.item || item(o), g = o.geometry; let near = -1e9; it.balls = o.parent.userData.balls || null;
+          if (!it.loose) {
+            const s = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere), c = s.center, e = o.matrixWorld.elements, x = c.x, y = c.y, z = c.z;
+            it.x = e[0] * x + e[4] * y + e[8] * z + e[12]; it.y = e[1] * x + e[5] * y + e[9] * z + e[13]; it.z = e[2] * x + e[6] * y + e[10] * z + e[14];
+            it.r = s.radius * Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+            if (it.balls) { near = 1e9; for (const q of it.balls) near = Math.min(near, q.center.distanceTo(eye) - q.radius); it.mid = near; } else { const l = Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z); near = l - it.r; it.mid = l - it.r * 0.5; }
+          }
+          it.near = near; out.push(it);
+        }
+        const k = o.children; for (let i = 0; i < k.length; i++) walk(k[i], still);
+      };
+      for (const c of top.children) walk(c, false);
+      for (const it of out) it.key = it.loose ? 1e9 : it.soft ? 0 : (Math.floor(2 * Math.log2(1 + Math.max(0, it.mid + (it.d.floor || 0)))) + 1) * 65536 + (it.o.material.id & 65535); // nearest first, but what shares a shader together
+      return out;
+    }
+    /** What a camera sees of it: solid things from near to far, and see-through ones from far to near. ok: only those that pass. */
+    see(cam, ok = null, off = null, eye = null) {
+      const hard = [], soft = []; planes(cam, PLANES);
+      for (const it of this.items) {
+        if (ok && !ok(it)) continue;
+        if (!it.loose && !(it.balls ? it.balls.some((q) => within(q.center.x, q.center.y, q.center.z, q.radius)) : within(it.x, it.y, it.z, it.r))) continue;
+        if (eye && !it.loose && !it.balls && !this.falls(it, eye)) continue;
+        if (it.d.bits && !this.pick(it, off)) continue;
+        (it.soft ? soft : hard).push(it);
+      }
+      hard.sort((a, b) => a.key - b.key); soft.sort((a, b) => a.o.renderOrder - b.o.renderOrder || b.near - a.near);
+      return [hard.map((q) => q.o), soft.map((q) => q.o)];
+    }
+    /** Does the shadow of a thing get into the picture? It is the ball round it, drawn out along the light down to the lowest ground. */
+    falls(it, P) {
+      const L = this.u.uL.value, T = Math.max(0, it.y + it.r - this.floor) / Math.max(L.y, 0.2), x = it.x - L.x * T, y = it.y - L.y * T, z = it.z - L.z * T;
+      for (let i = 0; i < 20; i += 4) if (P[i] * it.x + P[i + 1] * it.y + P[i + 2] * it.z + P[i + 3] < -it.r && P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -it.r) return false; // the sixth side is the far end, and that is out of the way
+      return true;
+    }
+    /** Which bits of a machine this camera sees, and how simple each may be: as far off as a pixel is wide there. off: the same for all, in metres
+     *  (a shadow has pixels of its own). Leaves the rows of triangles in d.rows; false: there is nothing. */
+    pick(it, off) {
+      const d = it.d, B = d.bits, R = d.rows, E = this.u.uEye.value, px = this.u.uPix.value * this.rough, w = it.o.matrixWorld.elements, M = d.rig.m; R.length = 0;
+      if (it.when !== this.when) { // where the balls are, once a picture
+        it.when = this.when; const P = it.at || (it.at = new Float64Array(B.length * 5));
+        B.forEach((b, i) => {
+          let [x, y, z] = b.at, r = b.r, k = 1; const q = i * 5;
+          if (b.bone < 0) { P[q] = it.x; P[q + 1] = it.y; P[q + 2] = it.z; P[q + 3] = it.r; P[q + 4] = Math.max(0, it.near); return; }
+          const m = b.bone * 16, X = M[m] * x + M[m + 4] * y + M[m + 8] * z + M[m + 12], Y = M[m + 1] * x + M[m + 5] * y + M[m + 9] * z + M[m + 13], Z = M[m + 2] * x + M[m + 6] * y + M[m + 10] * z + M[m + 14];
+          k = Math.max(M[m] ** 2 + M[m + 1] ** 2 + M[m + 2] ** 2, M[m + 4] ** 2 + M[m + 5] ** 2 + M[m + 6] ** 2, M[m + 8] ** 2 + M[m + 9] ** 2 + M[m + 10] ** 2); r *= Math.sqrt(k);
+          x = w[0] * X + w[4] * Y + w[8] * Z + w[12]; y = w[1] * X + w[5] * Y + w[9] * Z + w[13]; z = w[2] * X + w[6] * Y + w[10] * Z + w[14];
+          P[q] = x; P[q + 1] = y; P[q + 2] = z; P[q + 3] = r; P[q + 4] = Math.max(0, Math.hypot(x - E.x, y - E.y, z - E.z) - r);
+        });
+      }
+      const P = it.at, one = B.length === 1; let n = 0;
+      for (let i = 0; i < B.length; i++) {
+        const q = i * 5; if (!one && !within(P[q], P[q + 1], P[q + 2], P[q + 3])) continue;
+        const v = B[i].v, far = off === null ? P[q + 4] * px : off; let l = 0; while (l + 1 < v.length && H.OFF[l] <= far) l++;
+        const [s, c] = v[l]; if (!c) continue; if (n && R[n - 2] + R[n - 1] === s) R[n - 1] += c; else { R.push(s, c); n += 2; }
+      }
+      return n > 0;
+    }
+    paint(list, cam) { if (!list.length) return; this.stage.children = list; this.gl.render(this.stage, cam); }
+
     /** casts: how many of the four squares, from the smallest on. The others stay empty, which is light everywhere. */
     cast(eye, way, casts = 4) {
-      if (casts !== this.casts) { this.casts = casts; this.warm = 0; }
-      const r = this.gl, L = this.u.uL.value, S = this.sun, d = this.depthScene || this.scene, t = this.shade; this.turn++;
-      r.setRenderTarget(t);
-      const list = []; d.traverse((o) => { if (o.isMesh) list.push(o); });
+      casts = Math.min(casts, this.pic.shadows); if (casts !== this.casts) { this.casts = casts; this.warm = 0; }
+      const r = this.gl, L = this.u.uL.value, S = this.sun, t = this.shade, C = this.cam; this.turn++;
+      { const f = C.fov; C.fov = Math.min(150, f * 1.3); C.updateProjectionMatrix(); planes(C, EYE); C.fov = f; C.updateProjectionMatrix(); } // what one sees, and a little more, because the wide squares are some pictures old
       for (let i = 0; i < 4; i++) {
-        const E = this.ease, every = [1, 2, 2 + E * 2, 6 + E * 6][i], late = [0, 0, 1, 3][i]; if (this.turn % every !== late % every && this.warm > 4 && (!this.hurry || i >= casts)) continue; // the wide ones take turns
+        if (i >= casts) { this.u.uCastSize.value.setComponent(i, 0); continue; }
+        const E = this.ease, every = [1, 2, 2 + E * 2, 6 + E * 6][i], late = [0, 0, 1, 3][i]; if (this.turn % every !== late % every && this.warm > 4 && !this.hurry) continue; // the wide ones take turns
         const half = CASTS[i] * (this.reach || 1), step = (half * 2) / SHADE, mid = eye.clone().addScaledVector(way, half * (i < 3 ? 0.55 : 0.4)); mid.y = Math.max(mid.y - half * 0.1, -260);
         // moved in whole steps of its own grid, or the edges of the shadows crawl
         const right = V3(0, 1, 0).cross(L).normalize(), up = L.clone().cross(right), a = Math.round(mid.dot(right) / step) * step, b = Math.round(mid.dot(up) / step) * step, c = mid.dot(L);
         const deep = Math.max(half * 2.2, 420) + (i > 1 ? 500 : 0), at = right.clone().multiplyScalar(a).addScaledVector(up, b).addScaledVector(L, c + deep);
         S.left = -half; S.right = half; S.top = half; S.bottom = -half; S.near = 0; S.far = deep * 2; S.position.copy(at); S.up.copy(up); S.lookAt(at.clone().sub(L)); S.updateMatrixWorld(true); S.updateProjectionMatrix();
         this.u.uCast.value[i].multiplyMatrices(S.projectionMatrix, S.matrixWorldInverse); this.u.uCastSize.value.setComponent(i, half);
-        for (const o of list) { const m = o.userData.depth; o.userData.was = o.visible; if (!m || i >= casts || (o.userData.tall || 1e9) < step * 5 || (o.userData.casts && !(o.userData.casts & (1 << i)))) o.visible = false; else { o.material = m; o.userData.far = i > 1 || o.userData.fine < 60 || (i > 0 && o.userData.fine < 200) || (o.userData.tall > 30 && (i > 0 || o.userData.away)); } }
-        t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); this.sift(S); r.render(this.scene, S);
-        for (const o of list) { o.visible = o.userData.was; if (o.userData.main) o.material = o.userData.main; }
+        const [list] = this.see(S, (it) => { const d = it.d; return !(!d.depth || (d.tall || 1e9) < step * 5 || (d.casts && !(d.casts & (1 << i))) || d.from > half * 2.2); }, step * 1.5, EYE);
+        for (const o of list) o.material = o.userData.depth;
+        t.viewport.set((i % 2) * SHADE, (i >> 1) * SHADE, SHADE, SHADE); t.scissor.copy(t.viewport); t.scissorTest = true; r.setRenderTarget(t); r.clear(true, true, false); this.paint(list, S);
+        for (const o of list) o.material = o.userData.main;
       }
       t.scissorTest = false;
     }
 
     /** eye, aim: where from and what at. fov in degrees. fast: 0 to 1, streaks at the rim. */
-    /** Something very long says where it is with several balls (`balls` of made() is how many; group.userData.balls has them, in the
-     *  world), because the one ball round all of it would be in every picture. Hides what no ball puts in front of this camera and returns it. */
-    sift(cam) {
-      cam.updateMatrixWorld(); const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), out = [];
-      for (const g of this.long) { if (!g.visible || g.userData.balls.some((q) => f.intersectsSphere(q))) continue; for (const o of g.children) if (o.visible) { o.visible = false; out.push(o); } }
-      return out;
-    }
     frame({ eye, aim, up, fov = 60, time = 0, fast = 0, dark = 0, paper = 0, shadows = true, casts = 4, reach = 1, line = 1 }) {
-      const r = this.gl, u = this.u, C = this.cam; this.warm = (this.warm || 0) + 1; r.info.reset(); this.reach = reach;
+      const r = this.gl, u = this.u, C = this.cam, g = r.getContext(), pic = this.pic, sky = u.uDeck.value.w, north = u.uNight.value; if (!pic.clouds) u.uDeck.value.w = -1; if (!pic.north) u.uNight.value = 0; shadows = shadows && pic.shadows > 0; this.warm = (this.warm || 0) + 1; r.info.reset(); this.reach = reach;
       C.position.copy(eye); C.up.copy(up || V3(0, 1, 0)); C.lookAt(aim); C.fov = fov; C.aspect = this.w / this.h; C.near = NEAR; C.far = FAR; C.updateProjectionMatrix(); C.updateMatrixWorld(true);
       u.uEye.value.copy(eye); u.uTime.value = time; u.uPix.value = (2 * Math.tan((fov * Math.PI) / 360)) / this.h; u.uBlink.value = Math.sin(time * 4.2) > 0.2 ? 1 : 0.15; u.uPaper.value = paper;
       const near = this.lamps.filter((l) => l.on !== false).map((l) => [l.at.distanceToSquared(eye) / (l.r * l.r), l]).sort((a, b) => a[0] - b[0]).slice(0, LAMPS);
       for (let i = 0; i < LAMPS; i++) { const l = near[i] && near[i][1]; u.uLampAt.value[i].set(l ? l.at.x : 0, l ? l.at.y : 0, l ? l.at.z : 0, l ? l.r : 0); if (l) u.uLampCol.value[i].copy(l.colour); }
-      this.scene.traverse((o) => { if (o.userData.wear) o.userData.wear(); });
-      this.scene.updateMatrixWorld(true);
+      this.when = (this.when || 0) + 1; this.rough = this.simple * [1, 1.5, 2.2, 3.5][this.ease]; this.gather(eye);
       const way = C.getWorldDirection(V3());
       u.uShadeOn.value = shadows ? 1 : 0; if (shadows) this.cast(eye, way, casts);
-      // the far half first, then the near half over it
-      this.scene.traverse((o) => { if (o.isMesh && o.userData.tall && o.geometry.boundingSphere && !o.userData.always) { const s = o.geometry.boundingSphere, B = o.parent.userData.balls, d = B ? Math.min(...B.map((q) => q.center.distanceTo(eye) - q.radius)) : o.localToWorld(s.center.clone()).distanceTo(eye) - s.radius; o.userData.far = o.userData.away = d > Math.min(Math.max(o.userData.tall * 22, 30), o.userData.fine || 340) * [1, 0.7, 0.45, 0.25][this.ease]; if (B && d > 60) o.userData.away = true; o.userData.gone = d > o.userData.tall * 900; } });
-      this.sky.uniforms.uBack.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse);
-      this.fill(this.sky, this.main);
-      for (const [a, b] of [[SPLIT, FAR], [NEAR, SPLIT * 1.02]]) { C.near = a; C.far = b; C.updateProjectionMatrix(); r.setRenderTarget(this.main); r.clearDepth(); const out = this.sift(C); r.render(this.scene, C); for (const o of out) o.visible = true; }
+      // Whatever is in front goes first, so that nothing is worked out that something else then covers: the near half, the far half, the
+      // sky, and after that all that one sees through, from the back. Each half has a part of the depths for itself.
+      r.setRenderTarget(this.main); r.clear(true, true, false); const half = (a, b) => { C.near = a; C.far = b; C.updateProjectionMatrix(); };
+      half(NEAR, SPLIT * 1.02); const [hard1, soft1] = this.see(C); g.depthRange(0, 0.3); this.paint(hard1, C);
+      half(SPLIT, FAR); const [hard2, soft2] = this.see(C); g.depthRange(0.3, 1); this.paint(hard2, C);
+      this.sky.uniforms.uBack.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse); this.fill(this.sky, this.main);
+      this.paint(soft2, C); half(NEAR, SPLIT * 1.02); g.depthRange(0, 0.3); this.paint(soft1, C); g.depthRange(0, 1);
       this.stats = { calls: r.info.render.calls, tris: r.info.render.triangles };
       const go = (from, to, x, y, cut) => { const q = this.blur.uniforms; q.uFrom.value = from; q.uStep.value.set(x, y); q.uCut.value = cut; this.fill(this.blur, to); };
-      go(this.main.texture[0], this.g1, 2.5 / this.w, 0, 1.02); go(this.g1.texture, this.g2, 0, 5 / this.h, 0); go(this.g2.texture, this.g1, 12 / this.w, 0, 0); go(this.g1.texture, this.g2, 0, 12 / this.h, 0);
+      if (pic.glow) { go(this.main.texture[0], this.g1, 2.5 / this.w, 0, 1.02); go(this.g1.texture, this.g2, 0, 5 / this.h, 0); go(this.g2.texture, this.g1, 12 / this.w, 0, 0); go(this.g1.texture, this.g2, 0, 12 / this.h, 0); }
       // shafts of light: only with the sun in front, and not on a slow PC
-      const s = u.uL.value.clone().transformDirection(C.matrixWorldInverse), x = -s.x / s.z / (Math.tan((fov * Math.PI) / 360) * C.aspect), y = -s.y / s.z / Math.tan((fov * Math.PI) / 360), in_ = s.z < -0.05 && !paper && this.ease < 3 ? this.shafts * Math.max(0, 1 - Math.max(0, Math.abs(x) - 1) * 1.6) * Math.max(0, 1 - Math.max(0, Math.abs(y) - 1) * 1.6) : 0;
+      const s = u.uL.value.clone().transformDirection(C.matrixWorldInverse), x = -s.x / s.z / (Math.tan((fov * Math.PI) / 360) * C.aspect), y = -s.y / s.z / Math.tan((fov * Math.PI) / 360), in_ = pic.shafts && s.z < -0.05 && !paper && this.ease < 3 ? this.shafts * Math.max(0, 1 - Math.max(0, Math.abs(x) - 1) * 1.6) * Math.max(0, 1 - Math.max(0, Math.abs(y) - 1) * 1.6) : 0;
       if (in_ > 0.02) { const q = this.rays.uniforms; q.uFrom.value = this.main.texture[1]; q.uSun.value.set(x * 0.5 + 0.5, y * 0.5 + 0.5, 1); q.uWide.value = C.aspect; this.fill(this.rays, this.r1); go(this.r1.texture, this.r2, 3 / this.w, 0, 0); go(this.r2.texture, this.r1, 0, 3 / this.h, 0); }
-      const e = this.end.uniforms; e.uRays.value = this.r1.texture; e.uRayOn.value = in_ * 0.42; e.uMain.value = this.main.texture[0]; e.uInk.value = this.main.texture[1]; e.uGlowMap.value = this.g2.texture; e.uSize.value.set(this.w, this.h); e.uUnit.value = Math.max(0.85, this.h / 820) * line; e.uDark.value = dark; e.uFast.value = fast;
-      this.fill(this.end, this.last); this.smooth.uniforms.uFrom.value = this.last.texture; this.smooth.uniforms.uSize.value.set(this.w, this.h); this.fill(this.smooth, null);
+      const e = this.end.uniforms; e.uRays.value = this.r1.texture; e.uRayOn.value = in_ * 0.42; e.uMain.value = this.main.texture[0]; e.uInk.value = this.main.texture[1]; e.uGlowMap.value = this.g2.texture; e.uSize.value.set(this.w, this.h); e.uUnit.value = Math.max(0.85, this.h / 820) * line; e.uDark.value = dark; e.uFast.value = fast; e.uGlowOn.value = pic.glow ? 1 : 0;
+      this.fill(pic.lines ? this.end : this.plain, this.last); this.smooth.uniforms.uFrom.value = this.last.texture; this.smooth.uniforms.uSize.value.set(this.w, this.h); this.fill(this.smooth, null); u.uDeck.value.w = sky; u.uNight.value = north;
     }
-    dispose() { this.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.userData.main, o.userData.depth]) if (m) m.dispose(); } }); for (const t of [this.main, this.g1, this.g2, this.r1, this.r2, this.last, this.shade]) if (t) t.dispose(); this.gl.dispose(); }
+    dispose() { const end = (o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.userData.main, o.userData.depth]) if (m) m.dispose(); } }; this.scene.traverse(end); this.spare.forEach(end); // spare: things that do not always hang in the scene
+      for (const t of [this.main, this.g1, this.g2, this.r1, this.r2, this.last, this.shade, this.u.uNoise.value]) if (t) t.dispose(); this.gl.dispose(); }
   }
   H.makeLook = (canvas) => new Look(canvas);
   H.shaders = { LIB, SHADOW, LAMP, OUT, PEN, DEPTH };

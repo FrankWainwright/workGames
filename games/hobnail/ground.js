@@ -81,7 +81,7 @@
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aNor', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aMix', new THREE.BufferAttribute(mix, 4, true)); g.setAttribute('aMore', new THREE.BufferAttribute(more, 4, true)); g.setIndex(IDX);
       q.lo = lo; q.hi = hi; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q.x, (lo + hi) / 2, q.z), Math.hypot(q.size * 0.71, (hi - lo) / 2 + 10));
-      const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts: q.size > 2100 ? 8 : q.size > 520 ? 12 : 15 }; m.matrixAutoUpdate = false; m.visible = false; q.mesh = m; all.add(m);
+      const m = new THREE.Mesh(g, main); m.userData = { main, depth, tall: 1e9, always: true, casts: q.size > 2100 ? 8 : q.size > 520 ? 12 : 15, floor: q.size * 0.4 }; m.matrixAutoUpdate = false; m.visible = false; q.mesh = m; all.add(m);
     }
     const drop = (q) => { if (q.kids) { q.kids.forEach(drop); q.kids = null; } if (q.mesh) { q.mesh.geometry.setIndex(null); q.mesh.geometry.dispose(); all.remove(q.mesh); q.mesh = null; } };
     const hide = (q) => { if (q.mesh) q.mesh.visible = false; if (q.kids) q.kids.forEach(hide); };
@@ -96,7 +96,7 @@
       } else if (q.kids && d > q.size * 1.6) { q.kids.forEach(drop); q.kids = null; } else if (q.kids) q.kids.forEach(hide);
       q.mesh.visible = true; return true;
     }
-    build(root);
+    all.userData.still = true; build(root);
     /** A giant has put its four toes down here, r metres from the middle, at time t. show: the ones nearest to the eye are drawn. */
     const print = (at, r, t, yaw) => { prints.push([at[0], at[2], r, Math.floor(t) + ((yaw / 6.28318) % 1 + 1) % 1 * 0.999]); if (prints.length > 90) prints.shift(); }, show = (eye, t) => { u.uNow.value = t; const near = prints.filter((q) => t - q[3] < 240).map((q) => [Math.hypot(q[0] - eye.x, q[1] - eye.z) - q[2] * 3, q]).sort((a, b) => a[0] - b[0]); u.uPrints.value.forEach((v, i) => (near[i] ? v.set(...near[i][1]) : v.set(0, 0, 0, 0))); };
     return { print, show, all, main, follow(eye, ms = 6) { const t0 = performance.now(); let more = true; while (more) { jobs.length = 0; visit(root, eye); jobs.sort((a, b) => a[0] - b[0]); more = jobs.length > 0; for (const [, q] of jobs) { build(q); if (performance.now() - t0 > ms) { visit(root, eye); return false; } } } return true; } };
