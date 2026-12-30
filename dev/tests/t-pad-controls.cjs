@@ -71,10 +71,16 @@ const CHECKS = {
     // the truck
     await at(() => { __hobnail.GO.home(); __hobnail.begin(); });
     await go(0.3);
+    // X uses what he looks at: beside the truck that is nothing, at the door of the cab it is the way in
+    await pad.tap('x');
+    await go(0.3);
+    must((await see()).mode === 'walk', 'X should not get into the truck from anywhere beside it');
+    await at(() => { const X = __hobnail; const a = X.truck.a; const q = X.truck.door(); X.dw.put(q[0], q[2], q[1]); X.frame(1 / 30, performance.now(), false); X.aim(...a.world([1.5, 2.45, 2])); });
+    await go(0.2);
     await pad.tap('x');
     await go(1);
     const h = await see();
-    must(h.mode === 'drive', 'X should get into the truck');
+    must(h.mode === 'drive', 'X at the door of the cab should put him at the wheel');
     await pad.stick(0, -1);
     await go(4);
     const i = await see();

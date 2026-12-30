@@ -368,7 +368,7 @@ WorkGames.registerGame('hobnail', {
     /** People speak to whoever is on foot next to them. */
     const talk = H.makeTalk(life, folk, haul, { knows: (id) => log.has(id) });
     function chat(dt) {
-      const q = mode === 'walk' && !dw.on && !dw.room ? talk.step(dt, { x: dw.p[0], z: dw.p[2], t: life.t, dusk }) : null; if (!q) { bubble.hidden = true; return; } const w = q.who, [x, y, z, W, T] = flat([w.x, w.y + 1.62 * w.size, w.z]); bubble.hidden = z < 0.5; if (bubble.textContent !== q.text) bubble.textContent = q.text;
+      const q = mode === 'walk' && !dw.on && !dw.room ? talk.step(dt, { x: dw.p[0], z: dw.p[2], t: life.t, dusk }) : null; if (!q) { bubble.hidden = true; return; } const w = q.who; let [x, y, z, W, T] = flat([w.x, w.y + 1.62 * w.size, w.z]); bubble.hidden = false; const back = z < 0.5; bubble.classList.toggle('is-behind', back); if (back) { x = x < 0 ? -W : W; y = T * 0.2; } /* whoever stands behind him is heard from that side */ if (bubble.textContent !== q.text) bubble.textContent = q.text;
       const wide_ = bubble.offsetWidth / 2 + 16, high = bubble.offsetHeight + 20; bubble.style.transform = `translate(${clamp(W / 2 + x, wide_, W - wide_).toFixed(1)}px, ${clamp(T / 2 + y, high + 40, T - 120).toFixed(1)}px) translate(-50%, -100%)`;
     }
     function guide(dt) {

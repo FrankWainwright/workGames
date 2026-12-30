@@ -776,6 +776,15 @@ const PARTS = {
     await go(page, 4);
     const said = page.locator('.hb-say');
     assert(await said.isVisible(), 'somebody says something');
+    // from behind it stands at the edge of the picture and says so; then he turns round to whoever it is
+    const turn = (way) => page.evaluate((way) => { const X = window.__hobnail; const w = X.talk.now.who; X.set({ yaw: Math.atan2(w.x - X.dw.p[0], w.z - X.dw.p[2]) + way, pitch: 0 }); }, way);
+    await turn(Math.PI);
+    await go(page, 0.1);
+    assert(await said.isVisible() && await said.evaluate((e) => e.classList.contains('is-behind')), 'one also hears who stands behind him');
+    await shot('sky-behind');
+    await turn(0);
+    await go(page, 0.1);
+    assert(!(await said.evaluate((e) => e.classList.contains('is-behind'))), 'he looks at who speaks');
     const box = await said.boundingBox();
     assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= (await page.viewportSize()).width);
     await shot('talk');
