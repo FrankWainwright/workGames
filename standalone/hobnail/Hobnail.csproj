@@ -1,0 +1,14 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <!-- rules/ is the game without the engine, game/ is the picture, the sound, the keys and the net. tests/ is a project of its own. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Hobnail</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+    <!-- tools/godot.sh sets this where the .NET SDK comes from Nix: its own runtime files only work on Nix, so the build has to fetch Microsoft's. -->
+    <RuntimeFrameworkVersion Condition="'$(HOBNAIL_RUNTIME)' != ''">$(HOBNAIL_RUNTIME)</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup><Compile Remove="tests/**;out/**" /></ItemGroup>
+</Project>

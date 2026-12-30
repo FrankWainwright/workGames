@@ -3,7 +3,9 @@
 //   node standalone/hobnail/tools/convert.cjs            everything in MODELS below
 //   node standalone/hobnail/tools/convert.cjs burrow     only that model
 //
-// It writes assets/land.bin, assets/world.json, assets/models/<id>.hob and assets/dwarves/<id>.hob. Change the browser game's files
+//   node standalone/hobnail/tools/convert.cjs country    only the trees, rocks and so on
+//
+// It writes assets/land.bin, assets/world.json, assets/country.hob, assets/models/<id>.hob and assets/dwarves/<id>.hob. Change the browser game's files
 // (or what makes them, in dev/models/hobnail), never the ones written here.
 //
 // A .hob file: 'HOB1', then how many bytes the header has (4 bytes, low end first), the header (JSON), and what is left are the packed
@@ -54,6 +56,24 @@ async function main() {
     };
     fs.writeFileSync(path.join(TO, 'world.json'), JSON.stringify(world));
     console.log('world', things.length, 'things in towns,', Object.entries(world.grows).map(([k, v]) => `${v.length} ${k}`).join(', '));
+  }
+  if (wanted('country')) {
+    // The shapes are made by country.js, which keeps them to itself: this asks it for them before it gets to the page.
+    ['core', 'shapes'].forEach((n) => vm.runInThisContext(fs.readFileSync(path.resolve(FROM, `../_shared/library/${n}.js`), 'utf8')));
+    const code = fs.readFileSync(path.join(FROM, 'country.js'), 'utf8'), at = '  H.makeCountry = ';
+    if (code.split(at).length !== 2) throw new Error('country.js has changed: look where its shapes are');
+    vm.runInThisContext(code.replace(at, `  H.countryShapes = shapes;\n${at}`));
+    const S = H.countryShapes(), list = [], blocks = [];
+    // [name, how many kinds, whether there is a simple one for far away, whether its shadow is thrown by a simpler shape]
+    for (const [name, kinds, far, lean] of [['tree', 3, 1, 1], ['stump', 3, 1], ['spire', 2, 1], ['berg', 1, 1], ['boulder', 3, 1], ['stone', 2, 1], ['crystal', 2, 1], ['pole', 1, 1], ['chip', 1], ['fern', 1], ['tuft', 1]])
+      for (let k = 0; k < kinds; k++) for (const how of far ? (lean ? ['near', 'far', 'cast'] : ['near', 'far']) : ['near']) {
+        const m = how === 'cast' ? S[name](k, true, true) : far ? S[name](k, how === 'near') : S[name](k + 1);
+        const f = (a) => Buffer.from(new Float32Array(a).buffer);
+        list.push({ name, kind: k, how, n: m.pos.length / 3, tris: m.idx.length / 3 });
+        blocks.push(f(m.pos), f(m.nor), f(m.col), Buffer.from(new Uint32Array(m.idx).buffer));
+      }
+    fs.writeFileSync(path.join(TO, 'country.hob'), hob({ shapes: list }, blocks));
+    console.log('country', list.map((l) => `${l.name} ${l.kind} ${l.how}: ${l.tris}`).join(', '));
   }
   for (const id of MODELS.filter(wanted)) {
     load(`models/${id}`);
