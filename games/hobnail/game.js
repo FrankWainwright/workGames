@@ -396,7 +396,7 @@ WorkGames.registerGame('hobnail', {
 
     // ---------------------------------------------------------------- how much of the picture is drawn (picture.js)
     // On Auto it goes a step down when pictures take longer than 25 ms, and up again after a while, but not to a step that was too slow before.
-    const meter = H.makeMeter(look), rate = h('div', { class: 'hb-rate', hidden: true }); root.append(rate); let level = 0, best = 0, mean = 16, wait = 0, last = 0, due = 0, owed = 0, rateAt = 0, testing = false, stale = false;
+    const meter = H.makeMeter(look), rate = h('div', { class: 'hb-rate', hidden: true }); root.append(rate); let level = 0, best = 0, mean = 16, wait = 0, last = 0, due = 0, owed = 0, rateAt = 0, testing = false, stale = 0;
     function wear(p) { pic = look.pic = p; look.ease = p.ease; const w = root.clientWidth || 800, hh = root.clientHeight || 600, k = soft ? min(1, 300 / hh) : p.scale * min(window.devicePixelRatio || 1, 1.5); look.size(w * k, hh * k); }
     function fit(now) {
       const gap = last ? min(400, now - last) : 16, slow = pic.limit ? max(25, 1250 / pic.limit) : 25, quick = pic.limit ? max(17.6, 1060 / pic.limit) : 17.6; last = now; mean += (gap - mean) * 0.06; if (!soft && prefs.pic.sharp === 'auto' && ++wait > 70) { if (mean > slow && level < H.PICTURE.STEPS.length - 1) { level++; best = level; wait = 0; mean = quick - 0.6; } else if (mean < quick && wait > 900) { if (level > best) level--; else if (best > 0) best--; wait = 0; } }
@@ -409,19 +409,19 @@ WorkGames.registerGame('hobnail', {
       for (const a of life.all) { bodies.get(a).matrix.fromArray(a.m); const d = away(a), b = bodies.get(a); b.visible = d < min(a.tall / (look.u.uPix.value * 1.2), (a.R * 2) / (look.u.uPix.value * (a.tall < 60 ? 9 + look.ease * 4 : 2))) + 60; const solid = d - a.R < G.sight * 4.6; for (const c of b.children) if (c.userData.tall) c.visible = solid; if (a.lamps) for (const l of a.lamps) { l.on = d < a.tall + 420; if (l.on) l.at.set(...a.world(l.p, l.bone)); } }
       look.u.uTime.value = Land.time; fx.step(step, eye, t, G.flakes); ground.follow(eye, 5); crowd.step(eye, facing(), life, pic.folk); country.follow(eye, mode === 'walk' ? V(...dw.p) : null, pic.trees); track.follow(eye, [1, 0.8, 0.6, 0.4][look.ease]); track.signs(step, life, eye);
     }
-    const picture = H.picturePage({ h, panel, signal, meter, soft, get: () => prefs.pic, change(set) { prefs.pic = set; level = best = wait = 0; stale = true; save(); }, back: (where) => (where === 'title' ? title() : pause(true)), test: speedTest });
+    const picture = H.picturePage({ h, panel, signal, meter, soft, get: () => prefs.pic, change(set) { prefs.pic = set; level = best = wait = 0; stale = 2; save(); }, back: (where) => (where === 'title' ? title() : pause(true)), test: speedTest });
     function graphics(where) { screen = 'picture'; picture.show(where); }
     /** The speed test looks at four places with the eye alone: nobody and nothing is moved, and the clock stands still. */
     async function speedTest(say, gone, { count = soft ? 1 : 12, only = 9 } = {}) {
       const was = { eye: eye.clone(), yaw, pitch }, cloud = life.find('cloudwader'), see = (x, z, up, a, b, c) => { eye.set(x, max(0, Land.at(x, z)) + up, z); lookAt(a, b, c); hurry(); weather(0); }, town = (id) => { const [x, z, b] = square(id); see(x, z, 1.6, b.x, Land.at(b.x, b.z) + 6, b.z); };
       const spots = [['At the truck', () => { const [x, z] = HOME.stand; see(x, z, 1.6, burrow.x, burrow.y + 3, burrow.z); }], ['In Bellows', () => town('bellows')], ['In Topple, the forest', () => town('topple')], ['Under Cloudwader', () => { const [x, z] = ahead(cloud, 460, 6); see(x, z, 1.6, cloud.x, cloud.y + cloud.tall * 0.4, cloud.z); }]].slice(0, only);
-      testing = true; try { return await H.speedTest(look, { spots, say, gone, count, mine: prefs.pic, draw(set) { wear(H.picture(set, 0, soft)); dress(0); look.frame({ eye, aim: eye.clone().add(facing()), fov: 72, time: Land.time, dark: dusk * 0.3 }); look.hurry = false; } }); } finally { testing = false; last = 0; eye.copy(was.eye); yaw = was.yaw; pitch = was.pitch; if (!signal.aborted) { hurry(); weather(0); stale = true; } }
+      testing = true; try { return await H.speedTest(look, { spots, say, gone, count, mine: prefs.pic, draw(set) { wear(H.picture(set, 0, soft)); dress(0); look.frame({ eye, aim: eye.clone().add(facing()), fov: 72, time: Land.time, dark: dusk * 0.3 }); look.hurry = false; } }); } finally { testing = false; last = 0; eye.copy(was.eye); yaw = was.yaw; pitch = was.pitch; if (!signal.aborted) { hurry(); weather(0); stale = 2; } }
     }
     G.drawWorld = (o) => look.frame({ eye: o.eye, aim: o.aim, fov: o.fov, time: Land.time, ...o });
 
     const frame = (dt, now, draw = true) => {
       fit(now); if (yardOpen) { t += dt; yardOpen.step(dt); return; }
-      const go = !paused || mode === 'title', step = go ? dt : 0; t += step; if (stale && !go) { hurry(); weather(0); dress(0); } stale = false;
+      const go = !paused || mode === 'title', step = go ? dt : 0; t += step; if (stale > 0) { stale--; if (!go) { hurry(); weather(0); dress(0); } } // twice, because what is worth drawing depends on the size of the picture before
       if (go) {
         const i = read(); if (play()) byKeys(dt); still = i.x || i.y || i.jump || i.line ? 0 : still + dt;
         // held: time runs faster, for as long as the PC keeps up, but not into the halt where the truck gets off

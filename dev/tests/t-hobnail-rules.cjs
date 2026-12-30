@@ -4,8 +4,8 @@
 // in anybody's way: walkers, trucks, giants and flying boats. The crane of the Dray gets to every heap, workshop and landing, and
 // a scripted driver (hobnail-driver.cjs) does all seven jobs of the Sleeper.
 //   node dev/tests/t-hobnail-rules.cjs            all of it, on every core (about 50 seconds)
-//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple,
-//                                                 jobs2, boats
+//   node dev/tests/t-hobnail-rules.cjs ride       one part: joints, walk, ride, up, rope, drive, world, rail, aboard, ferry, towns, wood, chain, haul, jobs, simple, picture,
+//                                                 ride2, jobs2, boats
 const assert = require('assert');
 const os = require('os');
 const { fork } = require('child_process');
@@ -105,29 +105,8 @@ const PARTS = {
   },
 
   // a dwarf who does nothing stays where he is put, on every machine that can be boarded
-  async ride() {
-    const { life, dwarf, go } = await planet();
-    const done = new Set();
-    for (const a of life.all) {
-      if (done.has(a.id) || !(a.model.seats || []).length || a.tall < 20 || a.town) continue;
-      done.add(a.id);
-      const s = a.model.seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || a.model.seats[0];
-      dwarf.aboard(a, s);
-      go(0.5);
-      assert(dwarf.on && dwarf.on.who === a, `${a.key}: he is not on it after getting on at ${s.name} (${dwarf.mode})`);
-      const place = [...dwarf.on.at];
-      const world = [...dwarf.p];
-      go(12);
-      assert(dwarf.on && dwarf.on.who === a, `${a.key}: he fell off from ${s.name}`);
-      const moved = far(dwarf.on.at, place);
-      assert(moved < 0.6, `${a.key}: he slid ${moved.toFixed(2)} m on it`);
-      const carried = far(dwarf.p, world);
-      // and he can walk about up there
-      go(1.5, (i) => ({ ...STILL, y: 1, yaw: a.yaw + i * 0.05 }));
-      say(`ride: ${a.key}, ${s.name}, ${dwarf.high.toFixed(0)} m up, carried ${carried.toFixed(1)} m, slid ${moved.toFixed(3)} m`);
-    }
-    assert(done.size >= 8, `only ${done.size} machines can be boarded`);
-  },
+  async ride() { await ride(1); },
+  async ride2() { await ride(0); }, // the other half of the machines, on another core
 
   // ways up and down: a fall, the burners, the line gun, ladders
   async up() {
@@ -1012,6 +991,39 @@ const PARTS = {
     say(`simple: ${n} models in ${bits} bits, ${(full / 1000).toFixed(0)}k triangles; versions ${sum.map((n) => (n / 1000).toFixed(0) + 'k').join(', ')}; paint off by ${worst[0].toFixed(2)} at most (${worst[1]})`);
   },
 
+  // ---------------------------------------------------------------- the settings of the picture (picture.js): no preset with a gap in it, old saves are read
+  async picture() {
+    load('picture');
+    const { FIELDS, PRESETS, STEPS, TASTE } = H.PICTURE;
+    const ids = FIELDS.map((f) => f[0]);
+    for (const [name, p] of Object.entries(PRESETS)) {
+      assert.deepStrictEqual(Object.keys(p).sort(), [...ids].sort(), `${name} has every field and nothing else`);
+      for (const [id, , choices] of FIELDS) assert(choices.some((c) => c[0] === p[id]), `${name}: ${id} is one of its choices`);
+    }
+    // what was saved, by this version, by an older one, and by nobody
+    const plain = H.pictureOf({});
+    assert(plain.preset === 'auto' && plain.sharp === 'auto' && plain.storms === true);
+    assert.strictEqual(H.pictureOf({ graphics: 'low', weather: 'off' }).preset, 'low');
+    assert.strictEqual(H.pictureOf({ graphics: 'low', weather: 'off' }).storms, false);
+    const own = H.pictureWith(H.pictureWith(plain, 'glow', false), 'limit', 30);
+    assert.deepStrictEqual(H.pictureOf({ pic: JSON.parse(JSON.stringify(own)) }), own, 'saved and read again');
+    assert.strictEqual(H.pictureOf({ pic: { ...own, glow: 'perhaps', shadows: 3 } }).glow, true, 'nonsense is not read');
+    assert.strictEqual(own.preset, 'own');
+    const back = H.pictureWith(own, 'preset', 'high');
+    assert(back.glow && back.limit === 30 && back.preset === 'high', 'a quality leaves alone what is a matter of taste');
+    for (const id of TASTE) assert(ids.includes(id), id);
+    // Auto gives way step by step, and never takes back on the way down
+    const cost = (p) => [p.scale, -p.ease, p.shadows, p.trees, p.folk];
+    for (let i = 1; i < STEPS.length; i++) {
+      const [a, b] = [cost(H.picture(plain, i - 1)), cost(H.picture(plain, i))];
+      assert(b.every((v, k) => v <= a[k]) && b.some((v, k) => v < a[k]), `step ${i} is lighter than the one before`);
+    }
+    for (const q of ['high', 'medium', 'low']) assert.deepStrictEqual(H.picture(H.pictureWith(plain, 'preset', q), 6).scale, PRESETS[q].sharp, `${q} stays as sharp as it is`);
+    const mine = H.picture(H.pictureWith(plain, 'glow', false), 6);
+    assert(mine.scale === STEPS[6][0] && mine.shadows === 4 && mine.trees === 1, 'in his own settings only the sharpness gives way');
+    say(`picture: ${FIELDS.length} settings, ${Object.keys(PRESETS).length} qualities, ${STEPS.length} steps down`);
+  },
+
   // ---------------------------------------------------------------- the weather goes by the clock, and what people say about it is true
   async weather() {
     const life = (IDS.forEach((id) => load(`models/${id}`)), H.makeLife(globalThis.HobnailModels));
@@ -1086,6 +1098,32 @@ async function jobs(from, to) {
   for (let i = 0; i < 60; i++) step({ x: 0, y: 0, brake: true });
   assert(me.hook() < 0.05, 'and it hangs on the hook');
   say(`jobs ${from + 1} to ${to}: ${long.map((m) => m.toFixed(0)).join(', ')} minutes each, stuck ${me.stuck} times, the wagon within ${gap.toFixed(2)} m of its hook`);
+}
+
+/** On everything that is big enough to stand on: he gets on, stays where he is while it goes, and can walk about. */
+async function ride(half) {
+  const { life, dwarf, go } = await planet();
+  const done = new Set();
+  for (const a of life.all) {
+    if (done.has(a.id) || !(a.model.seats || []).length || a.tall < 20 || a.town) continue;
+    done.add(a.id);
+    if (done.size % 2 !== half) continue;
+    const s = a.model.seats.find((q) => /back|gallery|roof|spine|deck|old town|street|pod/.test(q.name)) || a.model.seats[0];
+    dwarf.aboard(a, s);
+    go(0.5);
+    assert(dwarf.on && dwarf.on.who === a, `${a.key}: he is not on it after getting on at ${s.name} (${dwarf.mode})`);
+    const place = [...dwarf.on.at];
+    const world = [...dwarf.p];
+    go(12);
+    assert(dwarf.on && dwarf.on.who === a, `${a.key}: he fell off from ${s.name}`);
+    const moved = far(dwarf.on.at, place);
+    assert(moved < 0.6, `${a.key}: he slid ${moved.toFixed(2)} m on it`);
+    const carried = far(dwarf.p, world);
+    // and he can walk about up there
+    go(1.5, (i) => ({ ...STILL, y: 1, yaw: a.yaw + i * 0.05 }));
+    say(`ride: ${a.key}, ${s.name}, ${dwarf.high.toFixed(0)} m up, carried ${carried.toFixed(1)} m, slid ${moved.toFixed(3)} m`);
+  }
+  assert(done.size >= 8, `only ${done.size} machines can be boarded`);
 }
 
 const names = Object.keys(PARTS);

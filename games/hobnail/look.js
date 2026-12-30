@@ -1,8 +1,11 @@
 // Hobnail: the picture. Flat marker colours, a brush line round everything, and air that gets thicker with distance.
 //
 // One picture is made in five steps:
-//   1. shadows: four squares round the camera (12 m to 2 km wide), each a quarter of one depth picture
-//   2. the far half of the world, then the near half, each with depths of its own, because one depth buffer cannot tell
+//   0. gather() goes through the world once and see() picks what is in view. Of a machine it picks bit by bit, and for every bit the
+//      simplest version (models.js) that is less than a pixel off
+//   1. shadows: four squares round the camera (12 m to 2 km wide), each a quarter of one depth picture. The wide ones take turns, and
+//      what cannot throw a shadow into the picture is left out (falls)
+//   2. the near half of the world, then the far half, then the sky and what one sees through, each half with depths of its own, because one depth buffer cannot tell
 //      a rivet at 1 m from another and a hull plate at 3 km from another
 //   3. both write two pictures: colour (alpha: how much air lies in front of it) and ink (which piece this is, how much of a
 //      line it wants, which way it faces, one over its distance)
@@ -12,7 +15,7 @@
 //
 //   const look = Hobnail.makeLook(canvas);
 //   look.scene.add(look.machine(geometry, rig, { tall }));   look.scene.add(look.dwarf(body, rig))
-//   look.frame({ eye, aim, fov, time, air, cave });
+//   look.frame({ eye, aim, fov, time });   look.pic: what is switched on (picture.js); look.ease: 0 to 3, how much is left out
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE;
   const SPLIT = 70, FAR = 26000, NEAR = 0.12, CASTS = [14, 70, 380, 2300], SHADE = 2048, LAMPS = 12, NOISE = 64;

@@ -45,17 +45,17 @@
 
   // ------------------------------------------------------------------ how long a picture takes
   H.makeMeter = (look) => {
-    const gl = look.gl.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), open = []; let from = 0, last = 0, on = null, js = 0, gpu = null, gap = 0;
+    const gl = look.gl.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), open = []; let from = 0, last = 0, on = null, js = 0, gpu = null, gap = 0, n = 0;
     return {
-      begin() { from = performance.now(); if (last) gap += (min(500, from - last) - gap) * (gap ? 0.06 : 1); last = from; },
+      begin() { from = performance.now(); if (++n > 6) gap += (min(500, from - last) - gap) * (gap ? 0.06 : 1); last = from; }, // the first few are not like the others: the chip is still making its programs
       /** Round the drawing alone: the graphics chip keeps a clock of its own. */
       draw(f, clock) {
         if (ext && clock && open.length < 4) { on = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, on); } f(); if (on) { gl.endQuery(ext.TIME_ELAPSED_EXT); open.push(on); on = null; }
         while (open.length && gl.getQueryParameter(open[0], gl.QUERY_RESULT_AVAILABLE)) { const q = open.shift(), v = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); if (!gl.getParameter(ext.GPU_DISJOINT_EXT) && v < 2000) gpu = gpu === null ? v : gpu + (v - gpu) * 0.08; }
       },
-      end() { js += (performance.now() - from - js) * (js ? 0.06 : 1); },
+      end() { if (n > 6) js += (min(500, performance.now() - from) - js) * (js ? 0.06 : 1); },
       now: () => ({ fps: gap ? 1000 / gap : 0, js, gpu }),
-      text() { const n = this.now(); return `${round(n.fps)} a second. Processor ${n.js.toFixed(1)} ms${n.gpu === null ? '' : `, graphics chip ${n.gpu.toFixed(1)} ms`}`; },
+      text() { if (!js) return 'Measuring'; const n = this.now(); return `${round(n.fps)} a second. Processor ${n.js.toFixed(1)} ms${n.gpu === null ? '' : `, graphics chip ${n.gpu.toFixed(1)} ms`}`; },
     };
   };
 

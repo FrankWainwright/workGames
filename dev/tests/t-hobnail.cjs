@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
 // truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
-//   node dev/tests/t-hobnail.cjs              everything, on ten pages at once
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, train, sky, small
+//   node dev/tests/t-hobnail.cjs              everything, on eleven pages at once
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, train, sky, graphics, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -614,12 +614,12 @@ const PARTS = {
     assert(await page.evaluate(() => window.__hobnail.look.u.uNight.value > 0.3), 'the lights are on in the north');
     await shot('sky-lights');
     // the setting turns storms off
-    await page.evaluate(() => { window.__hobnail.G.prefs.weather = 'off'; });
+    await page.evaluate(() => { const g = window.__hobnail.G; g.prefs.pic = { ...g.prefs.pic, storms: false }; });
     const any = Object.values(spots)[0];
     await to(...any);
     await go(page, 1);
     assert((await now()).k < 0.05, 'no storms when they are off');
-    await page.evaluate(() => { window.__hobnail.G.prefs.weather = 'on'; });
+    await page.evaluate(() => { const g = window.__hobnail.G; g.prefs.pic = { ...g.prefs.pic, storms: true }; });
     // somebody speaks to him, and the words stand over their head and within the picture
     await page.evaluate(() => { const X = window.__hobnail; X.set({ dusk: 0 }); X.life.t = 0; X.GO.town('bellows'); });
     await go(page, 0.3);
@@ -632,12 +632,127 @@ const PARTS = {
     await shot('talk');
   },
 
+  // the Graphics page: every switch does something, at once and while the game is paused, and is kept; the speed test puts everything back
+  async graphics(page, shot) {
+    await page.evaluate((k) => localStorage.setItem(`${k}prefs`, JSON.stringify({ suit: 'plated', graphics: 'high', weather: 'off' })), KEY); // as an older version saved it
+    await open(page);
+    const pic = () => page.evaluate(() => window.__hobnail.G.prefs.pic);
+    assert.deepStrictEqual([(await pic()).preset, (await pic()).storms], ['high', false], 'old settings are read');
+    // this PC has no graphics chip, where the game leaves out nearly everything by itself: for this test it takes it for one that has
+    await page.evaluate(() => {
+      const X = window.__hobnail;
+      const real = X.H.picture;
+      X.H.picture = (set, level) => real(set, level, false);
+      X.begin();
+      X.GO.town('bellows');
+      X.set({ dusk: 0.7 });
+      for (let i = 0; i < 9; i++) X.frame(1 / 30, performance.now(), false);
+      X.pause();
+    });
+    await button(page, 'Graphics');
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.screen), 'picture');
+    const pick = (label, choice) => page.locator('.kit-option').filter({ hasText: label }).locator('button').filter({ hasText: new RegExp(`^${choice}$`) }).click();
+    /** What one picture takes: triangles, and a small copy of the picture itself. */
+    const look = () =>
+      page.evaluate(() => {
+        const X = window.__hobnail;
+        for (let i = 0; i < 2; i++) X.frame(1 / 30, performance.now()); // both of these go round what there is to be seen
+        X.look.warm = 0;
+        X.look.hurry = true;
+        X.frame(1 / 30, performance.now());
+        const c = Object.assign(document.createElement('canvas'), { width: 96, height: 60 });
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(document.querySelector('.hb-canvas'), 0, 0, 96, 60);
+        return { triangles: X.look.gl.info.render.triangles, scale: X.pic.scale, clock: X.life.t, at: X.eye.toArray(), px: [...x.getImageData(0, 0, 96, 60).data] };
+      });
+    const differs = (a, b) => a.px.reduce((n, v, i) => n + (Math.abs(v - b.px[i]) > 6 ? 1 : 0), 0) / a.px.length;
+    await pick('Sharpness', '40%');
+    const all = await look();
+    assert.strictEqual((await pic()).preset, 'own', 'a change makes it his own');
+    assert(differs(all, await look()) < 0.002, 'the same picture twice');
+    await shot('graphics');
+    for (const [label, off, on] of [['Ink lines', 'Off', 'On'], ['Glow of lamps', 'Off', 'On'], ['Clouds', 'Off', 'On'], ['Shadows', 'Off', 'Far'], ['People and birds', 'Few', 'All'], ['Far detail', 'Low', 'High']]) {
+      await pick(label, off);
+      const now = await look();
+      const share = differs(all, now);
+      const less = 1 - now.triangles / all.triangles;
+      console.log(`[hobnail] ${label} ${off}: ${(share * 100).toFixed(1)}% of the picture differs, ${(less * 100).toFixed(0)}% fewer triangles`);
+      assert(share > 0.004 || less > 0.02, `${label} does something`);
+      if (/Shadows|Far/.test(label)) assert(less > 0.01, `${label} ${off} draws less`);
+      assert.deepStrictEqual([now.clock, now.at], [all.clock, all.at], 'nothing moves while it is paused');
+      await pick(label, on);
+    }
+    assert(differs(all, await look()) < 0.01, 'with everything on again it is the same picture');
+    // the qualities: each draws less than the one before
+    let before = { triangles: 1e9, scale: 9 }; // without a graphics chip the picture itself stays small
+    for (const q of ['High', 'Medium', 'Low']) {
+      await pick('Quality', q);
+      const now = await look();
+      console.log(`[hobnail] ${q}: ${now.triangles} triangles, ${now.scale * 100}% as sharp`);
+      assert(now.triangles < before.triangles * (q === 'Low' ? 0.8 : 1) && now.scale < before.scale, q);
+      before = now;
+      await shot(`graphics-${q.toLowerCase()}`);
+    }
+    assert.strictEqual((await pic()).storms, false, 'a quality leaves the storms as he wants them');
+    // the trees are in the forest
+    await pick('Quality', 'High');
+    await pick('Sharpness', '40%');
+    await page.evaluate(() => {
+      const X = window.__hobnail;
+      window.wasAt = X.eye.toArray();
+      const m = X.H.PLACES.town('topple');
+      X.eye.set(m.x, X.H.Land.at(m.x, m.z) + 60, m.z);
+    });
+    const many = await look();
+    await pick('Trees and rocks', 'Few');
+    const few = await look();
+    console.log(`[hobnail] in the forest, few trees: ${((1 - few.triangles / many.triangles) * 100).toFixed(0)}% fewer triangles`);
+    assert(few.triangles < many.triangles * 0.97, `few trees: ${few.triangles} of ${many.triangles}`);
+    await pick('Quality', 'Low');
+    await page.evaluate(() => window.__hobnail.eye.set(...window.wasAt));
+    // the speed test: a place and a picture each is enough here
+    const stood = await page.evaluate(() => [...window.__hobnail.dw.p]);
+    const r = await page.evaluate(async () => {
+      const X = window.__hobnail;
+      const r = await X.speedTest(() => 0, () => false, { count: 1, only: 1 });
+      return { parts: r.parts, best: r.best, worst: r.worst, text: X.H.speedText(r), at: X.eye.toArray(), clock: X.life.t };
+    });
+    assert(r.parts.length === 12 && r.parts.every((p) => Number.isFinite(p.ms)) && r.worst.high > 0 && r.text.split('\n').length === 15, r.text);
+    assert.deepStrictEqual([r.at, r.clock, await page.evaluate(() => [...window.__hobnail.dw.p])], [all.at, all.clock, stood], 'he stands where he stood');
+    // stopped in the middle, it is over at once
+    await button(page, 'Speed test');
+    await button(page, 'Stop');
+    await page.waitForFunction(() => document.querySelector('.kit-title').textContent === 'Picture');
+    await page.keyboard.press('Escape');
+    assert.strictEqual(await page.evaluate(() => window.__hobnail.screen), 'pause', 'Escape goes back to the pause');
+    // the frame limit, with nothing to draw
+    const rate = await page.evaluate(async () => {
+      const X = window.__hobnail;
+      let n = 0;
+      const was = X.look.frame;
+      X.look.frame = () => n++;
+      X.G.prefs.pic = { ...X.G.prefs.pic, limit: 30, rate: true };
+      X.frame(0, performance.now());
+      n = 0;
+      X.loop.start();
+      await new Promise((r) => setTimeout(r, 1500));
+      X.loop.stop();
+      X.look.frame = was;
+      return { rate: n / 1.5, text: document.querySelector('.hb-rate').textContent, shown: !document.querySelector('.hb-rate').hidden };
+    });
+    assert(rate.rate > 3 && rate.rate < 33, `${rate.rate} pictures a second with a limit of 30`);
+    assert(rate.shown && /a second\. Processor|Measuring/.test(rate.text), rate.text);
+    // kept for the next time
+    const kept = await page.evaluate((k) => JSON.parse(localStorage.getItem(`${k}prefs`)), KEY);
+    assert(kept.pic.preset === 'low' && !('graphics' in kept) && !('weather' in kept), JSON.stringify(kept));
+  },
+
   // a small window: every button of every panel can be reached, and nothing sticks out at the side
   async small(page, shot) {
     await open(page);
     for (const [w, h] of [[390, 760], [800, 460], [1920, 1000]]) {
       await page.setViewportSize({ width: w, height: h });
-      for (const screen of ['title', 'machines', 'work', 'book', 'yard']) {
+      for (const screen of ['title', 'machines', 'work', 'book', 'graphics', 'yard']) {
         await page.evaluate((s) => { const X = window.__hobnail; if (s === 'yard') X.yard(); else X[s]('title'); X.frame(1 / 30, performance.now(), false); }, screen);
         await go(page, 0.1);
         const bad = await page.evaluate(() => {

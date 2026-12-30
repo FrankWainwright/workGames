@@ -1,0 +1,71 @@
+# Would a game engine make Hobnail faster?
+
+Written in December 2026. Short answer: **no, not while it has to open by double-clicking `index.html`.** It would only help as a
+separate PC game with an installer, and then only if the processor is what holds it back. The speed test in the game (Graphics,
+then Speed test) tells which it is.
+
+## What takes the time
+
+One picture is made by two parts of the PC, and the slower one sets the pace.
+
+| Part | What it does here | What an engine changes |
+|---|---|---|
+| Graphics chip | shadows, colours, ink lines, clouds, glow | Little. The same drawing on the same chip costs about the same. An engine's own look would replace it, not speed it up |
+| Processor | poses 150 machines, moves 500 people, says what to draw: 7 to 8 ms a picture in the test container | A native build would do this on several cores and several times faster. In a browser build most of that is lost again |
+
+Without a graphics chip, 55% sharpness and no shadows each save about 30%. Both are drawing, not game logic.
+
+## The engines
+
+| | Opens from disk by double-click | In a browser | As a PC program | For this game |
+|---|---|---|---|---|
+| **three.js, as now** | yes | WebGL 2 | only in a shell such as Electron, which is the same browser and no faster | everything is there |
+| **Godot 4** | not by itself; a community tool packs the export into one file | WebGL 2 as well, with its simplest renderer; no WebGPU yet; occlusion culling is left out of the usual web build; no C# | good: free, small, and its files are text | the best of the three if it ever leaves the browser |
+| **Unity 6** | its manual says it may not work | WebGL 2, WebGPU marked as experimental | good | possible, with a licence and an editor full of binary files |
+| **Unreal 5** | no web build at all since version 4.24 | only as a video from a rented server | the best tools for huge, detailed machines | far too heavy for the PC this has to run on |
+
+## What would be lost or made again
+
+- **Playing it at work.** A program has to be installed or at least allowed. That is the first rule of this project.
+- **Its place in WorkGames**: the menu, saves, statistics, controller help.
+- **The rules**: about 290 KB of JavaScript in 20 files (walking on giants, trains, cargo, towns) to be written again in another
+  language, plus 320 KB of drawing, menus and sound.
+- **The look.** Ink lines, marker colours, air and shadows are shaders of our own. Engines are built for other looks, so this would be
+  written again too, not switched on.
+- **The tests.** The rules run in Node in two minutes and the page in a headless browser.
+
+What would carry over: the 86 models (they are built by Python scripts, which would need another way to save them), the land, the
+timetable and all the numbers.
+
+## What an engine would bring
+
+Drawing and rules on several cores, loading in the background, culling of what is hidden behind something, an editor, physics, and with
+Unreal's Nanite no simple versions made by hand. Hobnail now has the parts of this that matter most: simple versions by distance, nothing drawn
+that cannot be seen or throw a shadow into view, near things first, and shadows that take turns.
+
+## When to switch
+
+Only if all three are true:
+
+1. it is to be a game of its own that people install, no longer a page in WorkGames;
+2. the speed test on the PC it is meant for says the **processor** is the slow part, or the game has to become much bigger;
+3. somebody accepts that nothing new is added to it for as long as it takes to write it again.
+
+Then: Godot 4 as a PC program, one machine and one town first, compared with this version on the same PC.
+
+Cheaper steps before that: turn off what the speed test says costs most; let the rules run in a worker beside the picture (saves up to about
+3 ms of the processor's time); skip what is hidden behind hills and houses.
+WebGPU is not one of them yet: people with many separate objects report that three.js is slower with it than with WebGL.
+
+## Sources
+
+Search results of December 2026; the manuals themselves could not be opened from the machine this was written on.
+[Godot: exporting for the web](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html),
+[Godot: occluders on the web](https://docs.godotengine.org/en/4.3/classes/class_occluderinstance3d.html),
+[Godot 4.7 and the web](https://app.cinevva.com/news/2026-06-19-godot-4-7-released),
+[one file from a Godot export](https://github.com/ZalanTheCoder/GodotHTMLMerger),
+[Unity: building for the web](https://docs.unity3d.com/2019.4/Documentation/Manual/webgl-building.html),
+[Unity: limits of WebGPU](https://docs.unity3d.com/Manual/WebGPU-limitations.html),
+[Unreal and HTML5](https://forums.unrealengine.com/t/html5-support/1362189),
+[three.js, WebGPU against WebGL](https://discourse.threejs.org/t/webgpurenderer-2x-slower-cpu-and-5-10x-slower-first-frame-than-webglrenderer-on-many-mesh-scenes-r183-same-on-both-backends/91904).
+Everything about the game itself was measured or counted in the repository. "Several times faster" and "up to 3 ms" are estimates.
