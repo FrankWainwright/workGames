@@ -821,7 +821,7 @@ const PARTS = {
         const c = Object.assign(document.createElement('canvas'), { width: 96, height: 60 });
         const x = c.getContext('2d', { willReadFrequently: true });
         x.drawImage(document.querySelector('.hb-canvas'), 0, 0, 96, 60);
-        return { triangles: X.look.gl.info.render.triangles, scale: X.pic.scale, clock: X.life.t, at: X.eye.toArray(), px: [...x.getImageData(0, 0, 96, 60).data] };
+        return { triangles: X.look.gl.info.render.triangles, folk: X.G.crowd.shown, scale: X.pic.scale, clock: X.life.t, at: X.eye.toArray(), px: [...x.getImageData(0, 0, 96, 60).data] };
       });
     const differs = (a, b) => a.px.reduce((n, v, i) => n + (Math.abs(v - b.px[i]) > 6 ? 1 : 0), 0) / a.px.length;
     await pick('Sharpness', '40%');
@@ -835,7 +835,9 @@ const PARTS = {
       const share = differs(all, now);
       const less = 1 - now.triangles / all.triangles;
       console.log(`[hobnail] ${label} ${off}: ${(share * 100).toFixed(1)}% of the picture differs, ${(less * 100).toFixed(0)}% fewer triangles`);
-      assert(share > 0.004 || less > 0.02, `${label} does something`);
+      // people are counted: from where he stands a house may hide the ones it leaves out
+      if (/People/.test(label)) assert(now.folk < all.folk * 0.8, `${label} ${off}: ${now.folk} people instead of ${all.folk}`);
+      else assert(share > 0.004 || less > 0.02, `${label} does something`);
       if (/Shadows|Far/.test(label)) assert(less > 0.01, `${label} ${off} draws less`);
       assert.deepStrictEqual([now.clock, now.at], [all.clock, all.at], 'nothing moves while it is paused');
       await pick(label, on);
