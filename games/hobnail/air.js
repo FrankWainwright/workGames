@@ -60,10 +60,10 @@
 
     // ------------------------------------------------------------ what flies past inside one: streaks in a box that goes with the eye
     const N = 3400, [sg, sat] = quads(N, ['aSeed', 4]); for (let i = 0; i < N * 4; i++) sat.array[i] = random();
-    const su = { uGo: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector4() }, uThick: { value: 0.01 } };
-    const streaks = mesh(sg, look.own(`${S.LIB} in vec3 position; in vec4 aSeed; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uGo, uVel; uniform float uThick; out vec2 vAt; out float vK;
+    const su = { uRoom: look.room.uRoom, uRoomDim: look.room.uRoomDim, uGo: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -1, 0) }, uTint: { value: new THREE.Vector4() }, uThick: { value: 0.01 } };
+    const streaks = mesh(sg, look.own(`${S.LIB} in vec3 position; in vec4 aSeed; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uGo, uVel; uniform float uThick; uniform mat4 uRoom; uniform vec4 uRoomDim; out vec2 vAt; out float vK;
       void main() { const vec3 B = vec3(44.0, 26.0, 44.0); vec3 p = aSeed.xyz * B + uGo * (0.8 + aSeed.w * 0.4) + vec3(sin(uTime * 1.3 + aSeed.y * 40.0), 0.0, cos(uTime * 1.1 + aSeed.x * 40.0)) * 0.35; p = mod(p - uEye + B * 0.5, B) - B * 0.5; float L = length(p), w = max(uThick * (0.6 + 0.8 * aSeed.w), L * uPix * 0.7), l = max(length(uVel) * (0.8 + 0.4 * aSeed.w), w); vec3 way = normalize(uVel), side = normalize(cross(way, p / max(L, 0.01)) + vec3(1e-4));
-        vK = smoothstep(22.0, 9.0, L) * smoothstep(0.5, 2.2, L) * min(1.0, uThick * (0.6 + 0.8 * aSeed.w) / w + 0.25); vAt = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(p + uEye + side * position.x * w + way * position.y * l * 0.5, 1.0); }`,
+        vK = smoothstep(22.0, 9.0, L) * smoothstep(0.5, 2.2, L) * min(1.0, uThick * (0.6 + 0.8 * aSeed.w) / w + 0.25); { vec3 q = (uRoom * vec4(p + uEye, 1.0)).xyz; if (uRoomDim.w > 0.5 && abs(q.x) < 1.5 && q.y > 1.2 && q.y < 4.7 && q.z > -3.3 && q.z < 3.2) vK = 0.0; } vAt = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(p + uEye + side * position.x * w + way * position.y * l * 0.5, 1.0); }`,
       `precision highp float; ${FLAT} uniform vec4 uTint; in vec2 vAt; in float vK; void main() { float k = smoothstep(1.0, 0.25, abs(vAt.x)) * smoothstep(1.0, 0.5, abs(vAt.y)) * vK * uTint.a; oCol = vec4(uTint.rgb * k, k); oInk = vec4(0.0); }`, su, { ...SOFT, side: THREE.DoubleSide }), 9); streaks.userData.part = 'dust'; all.add(streaks);
 
     // ------------------------------------------------------------ banks of mist: long, low and slow, so that something can stand in front of one and behind the next

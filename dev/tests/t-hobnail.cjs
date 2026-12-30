@@ -1,7 +1,7 @@
 // Hobnail in the browser, opened from disk: the title, walking, the line gun, riding a giant that walks, flying, the map, the
 // truck, a job for the Sleeper with the wagon and its crane, the towns with everybody in them, the machine yard, what is saved, and leaving. How everything moves is tested in t-hobnail-rules.cjs.
 //   node dev/tests/t-hobnail.cjs              everything, three pages at a time
-//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, cargo, landing, towns, work, yard, train, sky, graphics, small
+//   node dev/tests/t-hobnail.cjs foot         one part: foot, truck, camper, evening, cargo, landing, towns, work, yard, train, sky, graphics, small
 // Pictures: shots/hobnail-*.png
 const assert = require('assert');
 const { run, sleep } = require('./harness.cjs');
@@ -35,6 +35,13 @@ const state = (page) =>
 const button = (page, text) => page.locator('.kit-overlay:not([hidden]) button').filter({ hasText: text }).first().click();
 const row = (page, name, what) => page.locator('.hb-row').filter({ hasText: name }).first().locator('button').filter({ hasText: what }).click();
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+/** Up to the door of the cab, on the outside, and in at the wheel. */
+const climbIn = async (page) => {
+  await page.evaluate(() => { const X = window.__hobnail; const a = X.truck.a; const p = X.truck.door(); X.dw.put(p[0], p[2], p[1]); X.frame(1 / 30, performance.now(), false); X.aim(...a.world([1.5, 2.45, 2])); });
+  await go(page, 0.2);
+  assert.strictEqual(await page.locator('.hb-look span').textContent(), 'Climb in at the wheel');
+  await page.keyboard.press('KeyE');
+};
 /** How many colours the middle of the picture has: a black or an empty one has a handful. */
 const colours = async (page) => {
   const png = (await page.screenshot()).toString('base64');
@@ -82,6 +89,25 @@ async function hauler(page) {
     bed: () => page.evaluate(() => window.__hobnail.haul.bed.map((q) => q.is)),
     work: async (most = 120) => { for (let s = 0; s < most && (await busy()); s += 4) await go(page, 4); assert(!(await busy()), 'the crane folds up'); },
   };
+}
+
+/** For the inside of the truck: put him somewhere, let him look at a thing, and use it. */
+function indoors(page, shot) {
+  /** He stands there and looks at the thing: what is written under the cross? */
+  const see = async (id, x, z) => {
+    await page.evaluate(([id, x, z]) => { const { home, dw, truck, aim, frame } = window.__hobnail; if (x !== undefined) home.put(dw, x, z, 0); frame(1 / 30, performance.now(), false); aim(...truck.a.world(home.spots.find((s) => s.id === id).at)); }, [id, x, z]);
+    await go(page, 0.15);
+    return page.evaluate(() => { const e = document.querySelector('.hb-look'); return e.hidden ? '' : e.lastChild.textContent; });
+  };
+  const use = async (id, x, z) => { const t = await see(id, x, z); await page.keyboard.press('KeyE'); await go(page, 0.3); return t; };
+  const home = (f) => page.evaluate((f) => { const { home, dw } = window.__hobnail; return new Function('h', 'w', `return ${f}`)(home, dw); }, f);
+  const looks = async (name, x, z, yaw, pitch) => {
+    await page.evaluate(([x, z, y, p]) => { const X = window.__hobnail; X.home.put(X.dw, x, z, 0); X.set({ yaw: X.truck.a.yaw + y, pitch: p }); }, [x, z, yaw, pitch]);
+    await go(page, 0.2);
+    assert((await colours(page)) > 60, `${name}: there is a room in the picture`);
+    await shot(`camper-${name}`);
+  };
+  return { see, use, home, looks };
 }
 
 const PARTS = {
@@ -169,10 +195,28 @@ const PARTS = {
     await open(page);
     await button(page, 'Start as the dwarf');
     await go(page, 0.5);
+    const look = (yaw, pitch) => page.evaluate(([y, p]) => { const X = window.__hobnail; X.set({ yaw: X.truck.a.yaw + y, pitch: p }); }, [yaw, pitch]);
+    const label = async () => { await go(page, 0.2); return page.evaluate(() => { const e = document.querySelector('.hb-look'); return e.hidden ? '' : e.lastChild.textContent; }); };
+    const room = () => page.evaluate(() => { const { dw } = window.__hobnail; return dw.room ? [...dw.q] : null; });
+    // in on foot: up the steps, through the open door, forward between the seats, and E on the one with the wheel
+    await page.evaluate(() => { const X = window.__hobnail; const p = X.truck.a.world([-6, 0, 0.42]); X.dw.put(p[0], p[2]); });
+    await go(page, 0.5);
+    await page.keyboard.press('KeyE');
+    await go(page, 0.2);
+    assert.strictEqual((await state(page)).mode, 'walk', 'E beside the truck does nothing by itself');
+    await look(Math.PI / 2, 0.05);
+    await go(page, 3.2, 'KeyW');
+    assert((await room()) && (await room())[1] > 1.7, `he walked in: ${await room()}`);
+    await page.evaluate(() => { const { home, dw } = window.__hobnail; home.put(dw, 0.05, 0.4, 0); });
+    await look(0, 0);
+    await go(page, 1.5, 'KeyW');
+    assert((await room())[2] > 1.7, `and forward between the seats: ${await room()}`);
+    await look(1.2, -0.4);
+    assert.strictEqual(await label(), 'Take the wheel');
     await page.keyboard.press('KeyE');
     await go(page, 2);
     const a = await state(page);
-    assert.strictEqual(a.mode, 'drive', 'E gets him in next to the truck');
+    assert.strictEqual(a.mode, 'drive', 'E on the seat takes the wheel');
     await go(page, 5, 'KeyW');
     await go(page, 1.5, 'KeyW', 'KeyD');
     const b = await state(page);
@@ -184,9 +228,20 @@ const PARTS = {
     await go(page, 4, 'Space');
     await page.keyboard.press('KeyE');
     await go(page, 1);
+    assert.strictEqual((await state(page)).mode, 'walk');
+    assert(await room(), 'up from the seat he stands in the truck');
+    // out again: the door has shut by itself, so it has to be opened
+    await page.evaluate(() => { const { home, dw } = window.__hobnail; home.put(dw, -0.4, 0.42, -Math.PI / 2); });
+    await look(-Math.PI / 2, 0);
+    assert.strictEqual(await label(), 'Open the door');
+    await go(page, 1, 'KeyW');
+    assert(await room(), 'a shut door is shut');
+    await page.keyboard.press('KeyE');
+    await go(page, 1.3);
+    await go(page, 1.8, 'KeyW');
     const c = await state(page);
-    assert.strictEqual(c.mode, 'walk');
-    assert(Math.hypot(c.p[0] - c.truck.x, c.p[2] - c.truck.z) < 7, 'he gets out next to it');
+    assert(!(await room()) && c.foot === 'walk', 'he is outside again');
+    assert(Math.hypot(c.p[0] - c.truck.x, c.p[2] - c.truck.z) < 7, 'next to it');
     await page.keyboard.press('KeyF');
     await page.keyboard.press('KeyE');
     await go(page, 0.2);
@@ -201,13 +256,107 @@ const PARTS = {
     assert((await colours(page)) > 20, 'there is a picture on the tram');
   },
 
+  // the inside of the truck: everything in it is worked by looking at it and pressing E
+  async camper(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    const { see, use, home, looks } = indoors(page, shot);
+    await looks('back', 0.15, 0.45, Math.PI, -0.12);
+    await looks('front', 0.1, -1.3, 0.3, 0.05);
+    await looks('kitchen', 0.35, -0.9, -1.7, -0.25);
+    // the door, the lamps, and the fire
+    assert.strictEqual(await use('door', -0.4, 0.42), 'Shut the door');
+    await go(page, 1.2);
+    assert.strictEqual(await home('h.open'), 0);
+    assert.strictEqual(await use('switch main', -0.4, 0.4), 'Lamps off');
+    assert.strictEqual(await home('h.lit.main'), false);
+    const lit = () => page.evaluate(() => window.__hobnail.indoors.lamps);
+    const dark = await lit();
+    await use('switch main');
+    await go(page, 0.2);
+    assert((await lit()) > dark, 'more lamps burn when they are on');
+    await home('(h.fuel = 0.4)');
+    assert.strictEqual(await use('stove door', -0.35, -1.4), 'Put a log on');
+    await go(page, 3);
+    assert((await home('h.fuel')) > 0.7, 'the log is on');
+    // a mug of tea
+    assert.strictEqual(await use('kettle'), 'Put the kettle on');
+    await go(page, 50);
+    assert.strictEqual(await use('kettle'), 'Make tea');
+    assert.strictEqual(await see('tea', 0.2, -0.6), 'Drink your tea');
+    await page.keyboard.press('KeyE');
+    await go(page, 0.3);
+    assert((await home('h.tea.left')) < 1);
+    // the radio, the map, the cards, the logbook
+    for (const words of ['Switch the radio on', 'Radio Bellows: slow music. Turn on', 'Radio Bellows: a waltz. Turn on']) assert.strictEqual(await use('radio', 0.2, -1.5), words);
+    assert(/The weather\. Here: /.test(await page.locator('.hb-hint').textContent()), await page.locator('.hb-hint').textContent());
+    for (const [id, x, z, screen] of [['map', 0.2, -0.6, 'machines'], ['cards', 0, -1.75, 'work'], ['log', 0.2, -0.3, 'book']]) {
+      await use(id, x, z);
+      await sleep(350);
+      assert.strictEqual((await state(page)).screen, screen, `${id} opens its page`);
+      await page.keyboard.press('Escape');
+      await sleep(350);
+      assert(!(await state(page)).paused && (await home('!!w.room')), `${id}: back in the room`);
+    }
+  },
+
+  // an evening in it: sitting, sleeping, coming back to it, and in small windows
+  async evening(page, shot) {
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    const { see, use, home, looks } = indoors(page, shot);
+    // sitting: he goes down, sees out, and gets up when he walks
+    for (const id of ['back', 'front', 'mate', 'hearth', 'loft']) {
+      await use(id, id === 'mate' ? 0 : id === 'loft' ? 0.3 : 0.1, id === 'mate' ? 1.3 : id === 'loft' ? 0.1 : id === 'front' ? 0.1 : -1.2);
+      assert.strictEqual(await home('w.perch'), id);
+      assert((await colours(page)) > 40, `${id}: a picture`);
+      await shot(`camper-${id}`);
+      await go(page, 0.4, 'KeyW');
+      assert.strictEqual(await home('w.perch'), null, `${id}: up again`);
+    }
+    // to bed: E again to sleep, and it is evening when he wakes
+    assert.strictEqual(await use('bed', 0.1, -1.7), 'Lie down');
+    await page.evaluate(() => { const X = window.__hobnail; X.set({ yaw: X.truck.a.yaw + 1.2, pitch: 0.6 }); });
+    await go(page, 0.2);
+    assert.strictEqual(await page.locator('.hb-look span').textContent(), 'Sleep till dusk');
+    await page.keyboard.press('KeyE');
+    await go(page, 3.5);
+    assert(await page.evaluate(() => window.__hobnail.G.dusk > 0.9 || document.querySelector('.hb-hint').textContent.startsWith('Dusk')), 'it is dusk');
+    await go(page, 0.5, 'KeyW');
+    await looks('dusk', 0.15, 0.45, Math.PI, -0.12);
+    // it is as he left it when he comes back, and in a small window nothing lies on anything else
+    await use('switch fairy', -0.4, 0.4);
+    const was = await home('JSON.stringify(h.lit)');
+    await page.evaluate(() => (location.hash = '#/'));
+    await page.waitForSelector('.hero');
+    await open(page);
+    await button(page, 'Start as the dwarf');
+    await go(page, 0.3);
+    assert.strictEqual(await home('JSON.stringify(h.lit)'), was, 'the lamps are as he left them');
+    for (const [w, h] of [[390, 760], [800, 460]]) {
+      await page.setViewportSize({ width: w, height: h });
+      assert.strictEqual(await see('kettle', -0.35, -1.4), 'Put the kettle on');
+      const clash = await page.evaluate(() => {
+        const L = ['.hb-goal', '.hb-look', '.hb-keys', '.hb-info', '.hb-hint.is-on'].map((q) => [q, document.querySelector(q)]).filter(([, e]) => e && !e.hidden && e.textContent && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.1).map(([q, e]) => [q, e.getBoundingClientRect()]);
+        const out = [];
+        for (const [q, r] of L) if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(`${q} sticks out`);
+        L.forEach(([q, r], i) => L.slice(i + 1).forEach(([p, s]) => { if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) out.push(`${q} and ${p}`); }));
+        return out;
+      });
+      await shot(`camper-${w}`);
+      assert.deepStrictEqual(clash, [], `${w} × ${h}`);
+    }
+  },
+
   // one job from the first load of iron to the landing at the Sleeper's boot, with the keys. The driving between is done in
   // t-hobnail-rules.cjs; here the truck is put down where it has to go.
   async cargo(page, shot) {
     await open(page);
     await button(page, 'Start as the dwarf');
     await go(page, 0.3);
-    await page.keyboard.press('KeyE');
+    await climbIn(page);
     await go(page, 1);
     const { hud, bed, work } = await hauler(page);
     const a = await hud();
@@ -282,7 +431,7 @@ const PARTS = {
     await open(page);
     await button(page, 'Start as the dwarf');
     await go(page, 0.3);
-    await page.keyboard.press('KeyE');
+    await climbIn(page);
     await go(page, 1);
     const { hud, bed, work } = await hauler(page);
     await page.evaluate(() => {
@@ -307,7 +456,7 @@ const PARTS = {
     await button(page, 'Map');
     await row(page, 'Your truck', 'Go to it');
     await go(page, 0.3);
-    await page.keyboard.press('KeyE');
+    await climbIn(page);
     await go(page, 1);
     assert.strictEqual((await state(page)).mode, 'drive', 'he gets in from the water');
     assert.strictEqual((await hud()).acts, 'RHand over the shoulder bearing');
@@ -528,7 +677,7 @@ const PARTS = {
       X.drop(p[0] + 3, p[2]);
     });
     await go(page, 0.3);
-    await page.keyboard.press('KeyE');
+    await climbIn(page);
     await go(page, 0.3);
     assert.strictEqual((await state(page)).mode, 'drive');
     await page.keyboard.press('KeyT');

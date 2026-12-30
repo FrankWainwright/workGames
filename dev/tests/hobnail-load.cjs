@@ -6,7 +6,7 @@ const vm = require('vm');
 const AT = path.resolve(__dirname, '../../games/hobnail');
 const load = (name) => vm.runInThisContext(fs.readFileSync(path.join(AT, `${name}.js`), 'utf8'), { filename: `${name}.js` });
 globalThis.window = globalThis;
-const FILES = ['joints', 'models', 'places', 'land-data', 'land', 'weather', 'grip', 'rope', 'rail', 'chain', 'route', 'haul', 'work', 'trains', 'finds', 'mile', 'life', 'towns', 'talk', 'solid', 'walk', 'drive'];
+const FILES = ['joints', 'models', 'places', 'land-data', 'land', 'weather', 'grip', 'rope', 'rail', 'chain', 'route', 'haul', 'work', 'trains', 'finds', 'mile', 'life', 'towns', 'talk', 'solid', 'walk', 'home', 'drive'];
 
 async function rules() {
   FILES.forEach(load);

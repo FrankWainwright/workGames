@@ -6,7 +6,7 @@
 (() => {
   const H = (globalThis.Hobnail = globalThis.Hobnail || {}), THREE = window.THREE;
   // the number of a material is its place in this list; look.js makes a #define of each
-  const MATS = ['cloth', 'paint', 'metal', 'rubber', 'leather', 'fur', 'skin', 'eye', 'hair', 'hairmass', 'lining', 'light', 'decal', 'decal2', 'key', 'knot', 'screen', 'glass', 'hose', 'rock', 'crystal', 'gold', 'lava', 'rune', 'hull', 'lit', 'pane', 'link', 'leaf', 'bark', 'plain'];
+  const MATS = ['cloth', 'paint', 'metal', 'rubber', 'leather', 'fur', 'skin', 'eye', 'hair', 'hairmass', 'lining', 'light', 'decal', 'decal2', 'key', 'knot', 'screen', 'glass', 'hose', 'rock', 'crystal', 'gold', 'lava', 'rune', 'hull', 'lit', 'pane', 'link', 'leaf', 'bark', 'plain', 'wood', 'weave', 'rug', 'ember'];
 
   async function unzip(text) {
     const s = atob(text), b = new Uint8Array(s.length);

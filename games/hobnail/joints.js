@@ -156,7 +156,7 @@
         else if (j.kind === 'track' || j.kind === 'roll') this.bone[i].set(up);
         else if (j.kind === 'load') { // what it carries: gone at 0; a heap sinks onto its floor as it gets less
           if (v <= 0.001) { this.bone[i].fill(0); this.bone[i][15] = 1; for (let c = 0; c < 3; c++) this.bone[i][12 + c] = point(up, j.at)[c]; }
-          else { for (let c = 0; c < 16; c++) A[c] = c % 5 ? 0 : 1; if (j.heap) { A[5] = v; A[13] = j.at[1] * (1 - v); } if (j.grows) { A[10] = v; A[14] = j.at[2] * (1 - v); } mul(this.bone[i], up, A); }
+          else { for (let c = 0; c < 16; c++) A[c] = c % 5 ? 0 : 1; if (j.heap) { A[5] = v; A[13] = j.at[1] * (1 - v); } if (j.grows) { const c = j.grows === 'x' ? 0 : 2; A[c * 5] = v; A[12 + c] = j.at[c] * (1 - v); } mul(this.bone[i], up, A); }
         }
         else if (j.kind === 'ball') {
           // a foot goes where the leg takes it, but does not lean with it

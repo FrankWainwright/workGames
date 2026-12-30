@@ -19,8 +19,8 @@
 
     // ------------------------------------------------------------ where he is
     put(x, z, y = null) { this.let(); this.mode = 'fall'; this.p = [x, y === null ? H.Land.foot(x, z) + 0.05 : y, z]; this.v = [0, 0, 0]; }
-    aboard(actor, seat) { const p = actor.world(seat.at, seat.bone); this.put(p[0], p[2], p[1] + 0.4); this.S.near(this.p, 60); let f = null; for (const up of [0.2, 0.9, 3]) if (!f || f.n[1] < 0.6) f = this.floor(this.p, up, 1.5) || f; if (f) this.stand(f); }
-    let() { this.on = null; this.hook = null; this.ladder = null; this.near = null; }
+    aboard(actor, seat) { if (this.home && actor === this.home.a && seat.name === 'house') { this.home.put(this, 0, 0.1); return; } const p = actor.world(seat.at, seat.bone); this.put(p[0], p[2], p[1] + 0.4); this.S.near(this.p, 60); let f = null; for (const up of [0.2, 0.9, 3]) if (!f || f.n[1] < 0.6) f = this.floor(this.p, up, 1.5) || f; if (f) this.stand(f); }
+    let() { this.room = null; this.perch = null; this.on = null; this.hook = null; this.ladder = null; this.near = null; }
     /** Remember a place on something that moves. */
     hold(at, who, bone) { if (!who) return { at: [...at], who: null }; const q = who.local(at); return { who, bone, at: point(H.math.back(who.rig.bone[bone]), q), yaw: this.facing(who, bone) }; }
     now(h) { return h.who ? h.who.world(h.at, h.bone) : h.at; }
@@ -37,6 +37,7 @@
 
     // ------------------------------------------------------------ one step
     step(dt, input) { // input: x, y from -1 to 1 (right, forward) and yaw: where the camera looks; jump, line: held or not; aim
+      if (this.room) return this.room.walk(this, dt, input);
       this.events.length = 0; const press = (k) => { const was = this.held[k]; this.held[k] = !!input[k]; return this.held[k] && !was; }, jump = press('jump'), line = press('line');
       this.S.near(this.p, REACH + 20); this.carry(dt);
       if (line) this.shoot(input.aim);
@@ -45,7 +46,7 @@
       const n = Math.ceil(dt / 0.017); for (let i = 0; i < n; i++) this[this.mode](dt / n, input, jump && i === 0);
       if (this.near) { if (this.mode === 'fall') { this.near.at = this.near.who.local(this.p); this.near.v = this.drift; } else this.near = null; }
       if (![...this.p, ...this.v].every(Number.isFinite)) this.back(); else if (this.mode === 'walk') this.safe = this.on && this.on.who ? { who: this.on.who, bone: this.on.bone, at: [...this.on.at] } : { who: null, at: [...this.p] };
-      const v = hypot(this.v[0], this.v[2]); if (this.mode === 'walk') { this.gone += v * dt; this.pace = v; } this.high = this.p[1] - H.Land.foot(this.p[0], this.p[2]); this.still = v < 0.2 && this.mode === 'walk' ? this.still + dt : 0;
+      const v = hypot(this.v[0], this.v[2]); if (this.mode === 'walk') { this.gone += v * dt; this.pace = v; } this.high = this.p[1] - H.Land.foot(this.p[0], this.p[2]); this.still = v < 0.2 && this.mode === 'walk' ? this.still + dt : 0; if (this.home) this.home.enter(this);
       return this.events;
     }
     /** Should he ever be nowhere (a sum that went wrong), he is put back where he last stood. */

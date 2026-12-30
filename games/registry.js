@@ -241,13 +241,13 @@ WorkGames.games = [
     title: 'Hobnail',
     cover: 'games/hobnail/cover.webp',
     description:
-      'An early build of a world to explore. You are a dwarf 1.4 m tall on a planet of walking machines, and the tallest is 1,000 m. Fly over a broken coast of snow, ice, red rock, giant forest and a volcano, then drop to the ground, look up, and climb aboard while they walk. Storms cross the map, magnet trains run round it, and a freighter 1,600 m long floats over all of it and lets a lift down for you. Visit eight towns, fill the logbook, or take the camper truck and its crane wagon and haul boards and iron to the towns: each builds one part for the Sleeper, a 300 m giant who wakes when all seven are in.',
+      'An early build of a world to explore. You are a dwarf 1.4 m tall on a planet of walking machines, and the tallest is 1,000 m. Fly over a broken coast of snow, ice, red rock, giant forest and a volcano, then drop to the ground, look up, and climb aboard while they walk. Storms cross the map, magnet trains run round it, and a freighter 1,600 m long floats over all of it and lets a lift down for you. Visit eight towns, fill the logbook, or make tea in your camper truck, take its wheel and haul boards and iron to the towns: each builds one part for the Sleeper, a 300 m giant who wakes when all seven are in.',
     genre: 'arcade',
     tags: ['Open world', 'Exploring', '3D', 'Early build'],
     players: '1 Player',
     playtime: '5–60 min',
-    controls: 'WASD and mouse, F to fly or land, hold the mouse button for the line gun, Space jumps, E drives the truck, V changes the view, first person too, Q and R load and unload, G unhooks the wagon, T puts the truck on a train, X lets time run faster on the way, J for jobs, L for the logbook, M for the map, Esc pauses. Or a gamepad',
-    pad: 'Left stick moves, right stick looks. A jumps and burns, RT holds the line gun, LB runs, X gets in the truck, where LB loads, RB unloads and B unhooks the wagon. Y flies or lands, Back opens the map.',
+    controls: 'WASD and mouse, F to fly or land, hold the mouse button for the line gun, Space jumps, E uses what you look at, such as the seat at the wheel of your truck, V changes the view, Q and R load and unload, G unhooks the wagon, T puts the truck on a train, X lets time run faster on the way, J for jobs, L for the logbook, M for the map, Esc pauses. Or a gamepad',
+    pad: 'Left stick moves, right stick looks. A jumps and burns, RT holds the line gun, LB runs, X uses what you look at, such as the seat at the wheel of the truck, where LB loads, RB unloads and B unhooks the wagon. Y flies or lands, Back opens the map.',
     isNew: true,
   },
   {

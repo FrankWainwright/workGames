@@ -64,7 +64,7 @@
     d.start = () => { d.on = true; a.parked = false; a.free = true; d.speed = d.steer = d.slide = d.spin = d.sunk = d.brake = d.wide = 0; Object.assign(d.engine, { gear: 1, rpm: IDLE, throttle: 0, load: 0, shift: 0 }); d.sway.fill(0); d.lean = [a.pitch, a.roll]; read(); was = Object.fromEntries(Object.keys(PACKED).map((k) => [k, rig.get(k) || 0])); fold = 0; };
     d.stop = () => { d.on = false; d.speed = d.slide = d.spin = 0; if (haul) haul.pace = 0; };
     d.step = (dt, { x = 0, y: go = 0, brake = false } = {}) => {
-      d.events.length = 0; if (fold < 1) { fold = min(1, fold + dt / 1.6); for (const k in PACKED) rig.set(k, was[k] + (PACKED[k] - was[k]) * fold); if (fold < 1 && d.speed === 0) go = 0; } if (haul && haul.busy) { if (go) haul.halt(); go = 0; brake = true; }
+      d.events.length = 0; if (fold < 1) { fold = min(1, fold + dt / 1.6); for (const k in PACKED) if (!a.home || !H.HOME.OWN.includes(k)) rig.set(k, was[k] + (PACKED[k] - was[k]) * fold); if (fold < 1 && d.speed === 0) go = 0; } if (haul && haul.busy) { if (go) haul.halt(); go = 0; brake = true; }
       const v = d.speed, E = d.engine, way = sign(v), pace = abs(v), g = (d.ground = H.groundAt(a.x, a.z, d.storm)), wet = min(1, H.Land.wet(a.x, a.z) / DRAFT), hooked = haul && haul.hooked, mass = hooked ? 1.2 + haul.weight / 48 : 1; d.wet = wet;
       // the wheel is heavy: it takes most of a second from side to side, and longer the faster it goes
       const most = 34 * (1 - 0.82 * min(1, pace / 17) ** 0.8), turn = (62 - 30 * min(1, pace / TOP)) * dt, to = clamp(-x, -1, 1) * most; d.steer += clamp((to - d.steer) * (1 - exp(-dt * 7)), -turn, turn);
