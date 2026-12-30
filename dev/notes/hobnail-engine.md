@@ -87,7 +87,18 @@ What follows for the order of work:
   does it run better than here on the same PC, how long did it take, and can it be built and checked without somebody sitting in the editor. If two of the four
   come out badly, stay.
 - **What is given up**: opening it by double-clicking `index.html`, and with that playing it on the locked-down PC at work unless that PC allows unknown programs.
-- **Not checked yet**: whether Godot can be installed in the container this is written in. It is not among the conda packages there; its own downloads were not tried.
+
+### Decided: a game of its own, in Godot, with multiplayer, for Linux (30 December 2026)
+
+It is in `standalone/hobnail/`, and its README says how to work on it. What came out of the first day:
+
+- **Godot can be installed here**, from the package server of NixOS, with .NET and the export templates. The finished Linux build starts on an ordinary Ubuntu.
+- **C# and not GDScript.** The rules are arithmetic, thousands of times a picture. The same loop takes 0.25 µs in the browser, 0.21 to 0.27 in C# and 4.2 in
+  GDScript. The price: whoever opens the project needs the .NET edition of Godot and the .NET SDK, and there is no web export. Players need neither.
+- **The rules carried over line by line** and give the same numbers as the browser version; a test compares them. That is what makes multiplayer cheap: giants go
+  by the clock, so they are never sent, and three copies agree on where everything is to within 2 cm.
+- **The four questions of the trial**: it looks like this game; it can be built and checked without the editor; the first version took a day. Whether it runs
+  better than in the browser is **open**, because there is no graphics chip here.
 
 Cheaper steps before that: turn off what the speed test says costs most; put near machines together into fewer things to draw (drawing is the larger half now); let the rules run in a worker beside the picture (saves up to
 about 2 ms of the processor's time); skip what is hidden behind hills and houses.

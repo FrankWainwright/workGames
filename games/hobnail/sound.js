@@ -2,7 +2,7 @@
 //
 //   const sound = Hobnail.makeSound(); sound.on(true);
 //   sound.air({ wind, height, cave, hum, motor, crane, train, sing, rain });     every frame, 0 to 1 each
-//   sound.diesel({ rpm, load, inside } or null);  sound.gear();  sound.brakes()     the truck
+//   sound.diesel({ rpm, load, inside } or null);  sound.gear();  sound.brakes();  sound.beep(inside)     the truck
 //   sound.room(kind)                                                         something in the truck: a door, a drawer, the kettle
 //   sound.step(metres, big);  sound.horn(metres, deep);  sound.foot(kind);  sound.line();  sound.hit();  sound.jet(0..1)
 //
@@ -41,6 +41,8 @@
       /** rpm; load: how hard it works, 0 to 1; inside: heard from the cab. null: it is off. */
       diesel(e) { if (!ok()) return; if (!e) { to(diesel.gain, 0, 0.2); return; } const f = (e.rpm / 60) * 3, k = min(1, (e.rpm - 500) / 1600); to(diesel.gain, (0.085 + 0.05 * k + 0.09 * e.load) * (e.inside ? 0.8 : 1), 0.07); to(diesel.f.frequency, (e.inside ? 130 : 190) + 260 * k + (e.inside ? 260 : 620) * e.load, 0.08); to(diesel.k.gain, (0.5 + 1.3 * e.load) * (e.inside ? 0.45 : 1), 0.08); diesel.notes.forEach(([o, v]) => to(o.frequency, f * v, 0.05)); },
       gear() { if (!ok()) return; const t = ac.currentTime; thump(t, 120, 52, 0.12, 0.3); burst(t, 900, 3, 0.06, 0.12); burst(t + 0.05, 2600, 0.8, 0.22, 0.05); },
+      /** It goes backwards: one soft low note, over and over. */
+      beep(inside) { if (!ok()) return; const t = ac.currentTime, g = node('createGain', { gain: 0 }, inside ? all : room), f = node('createBiquadFilter', { type: 'lowpass', frequency: inside ? 700 : 1500 }, g), o = node('createOscillator', { type: 'triangle', frequency: 587 }, f); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(inside ? 0.045 : 0.07, t + 0.02); g.gain.setValueAtTime(inside ? 0.045 : 0.07, t + 0.2); g.gain.linearRampToValueAtTime(0, t + 0.26); o.start(t); o.stop(t + 0.3); },
       brakes() { if (!ok()) return; const t = ac.currentTime; burst(t, 3800, 0.6, 0.55, 0.13, 'highpass'); thump(t, 90, 45, 0.16, 0.2); },
       jet(v) { if (ok()) to(jet.g.gain, v * 0.22, 0.05); },
       /** metres away; big: tens of metres that the foot measures. */

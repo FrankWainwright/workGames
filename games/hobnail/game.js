@@ -8,13 +8,13 @@
 //   chain.js    who needs what and who brings it                   work.js   how it is cut, lifted, carried and put down
 //   haul.js     what the player carries, for whom, and the crane   route.js  the way there
 //   solid.js    what a machine is to the touch                     walk.js   the dwarf: feet, ladders, line, thrusters
-//   drive.js    the camper truck                              towns.js  what stands in the towns, and who walks there
+//   tow.js, drive.js   the camper truck, and going back       towns.js  what stands in the towns, and who walks there
 //   rail.js, trains.js   the Hoop                             finds.js  places to find, and the logbook
 // And drawing:
 //   look.js     air, light, lines, materials                       ground.js, country.js, water.js   land, what stands on it, sea
 //   models.js   unpacks a model        dwarf.js  poses a dwarf      fx.js     dust, flakes, flames       sound.js
 //   crowd.js    walkers and birds        track.js    the rails          air.js     what hangs in the air
-//   yard.js     the machine yard: every joint on a slider
+//   yard.js     the machine yard: every joint on a slider       backing.js  the line, the lamp and the view behind the truck
 WorkGames.registerGame('hobnail', {
   async mount(root, { signal, storage, exit }) {
     const { kit, h } = WorkGames, at = 'games/hobnail/', THREE_ = () => window.THREE;
@@ -22,7 +22,7 @@ WorkGames.registerGame('hobnail', {
     const { sin, cos, tan, atan2, asin, hypot, exp, min, max, abs, round, floor, ceil, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = (a) => atan2(sin(a), cos(a)), calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const own = (...names) => names.reduce((p, n) => p.then(() => kit.script(`${at}${n}.js`)), Promise.resolve());
     const MACHINES = ['cloudwader', 'basker', 'graveyard', 'millstone', 'lamplighter', 'halfmoon', 'longshanks', 'mile', 'plumbline', 'ropewalk', 'sleeper', 'gannet', 'skimmer', 'hauler', 'tick', 'mudlark', 'skillet', 'fiddler', 'dawdle', 'longhorn', 'whipsaw', 'drover', 'coach', 'ferry', 'boxwagon', 'flaskwagon', 'dray', 'burrow'], BUILT = ['halt', 'upfoot', 'climber', 'upstop', 'elder', 'hulk', 'ear', 'bit', 'terracea', 'terraceb', 'moot', 'market', 'depot', 'works', 'windmill', 'beacon', 'pier', 'logs', 'felled', 'stock', 'stage', 'bough', 'slip'], WALK = ['porter', 'longjohn', 'folk1', 'folk2', 'folk3', 'folk4', 'folk5'], THINGS = ['crates', 'kegs', 'cargo', 'reel', 'pipes', 'bench', 'barrow', 'garden', 'kiosk', 'tank', 'fence', 'pad', 'log', 'boards', 'pigs', 'ore', 'lifter', 'bearing', 'drum', 'lens', 'ram', 'rib', 'pump', 'gyro'], ALL = [...MACHINES, ...BUILT, ...WALK, ...THINGS], INSIDE = ['snug'], SUITS = { visor: 'Long visor', plated: 'Plated', driller: 'Heavy driller', snow: 'Orange' };
-    const prefs = { suit: 'visor', sound: 'on', shake: 'on', hints: true, cam: 3, ...storage.get('prefs', {}) }; if (!SUITS[prefs.suit]) prefs.suit = 'visor'; let pic = null; const save = () => storage.set('prefs', prefs);
+    const prefs = { suit: 'visor', sound: 'on', shake: 'on', hints: true, cam: 3, back: 'tail', ...storage.get('prefs', {}) }; if (!SUITS[prefs.suit]) prefs.suit = 'visor'; let pic = null; const save = () => storage.set('prefs', prefs);
 
     // ================================================================ the page, and loading
     root.classList.add('hb');
@@ -30,7 +30,7 @@ WorkGames.registerGame('hobnail', {
     const STEPS = 9 + ALL.length * 2 + 4; let done = 0; const tick = (text) => { done++; bar.style.width = `${min(100, (done / STEPS) * 100)}%`; if (text) what.textContent = text; return new Promise((r) => setTimeout(r)); };
     await Promise.all([kit.css(`${at}style.css`), kit.script('games/_shared/vendor/three.min.js'), kit.script('games/_shared/library/core.js')]);
     const L = WorkGames.library; await Promise.all([L.load('shapes'), L.font('bebas-neue'), L.font('barlow-condensed')]); await tick();
-    await own('joints', 'models', 'look', 'places', 'land-data', 'land', 'weather', 'grip', 'rope', 'rail', 'chain', 'route', 'haul', 'work', 'trains', 'finds', 'mile', 'ground', 'water', 'dwarf', 'life', 'towns', 'talk', 'crowd', 'solid', 'walk', 'home', 'drive', 'country', 'track', 'air', 'fx', 'homely', 'sound', 'yard', 'picture', 'indoors'); await H.Land.load(); await tick();
+    await own('joints', 'models', 'look', 'places', 'land-data', 'land', 'weather', 'grip', 'rope', 'rail', 'chain', 'route', 'haul', 'work', 'trains', 'finds', 'mile', 'ground', 'water', 'dwarf', 'life', 'towns', 'talk', 'crowd', 'solid', 'walk', 'home', 'tow', 'drive', 'backing', 'country', 'track', 'air', 'fx', 'homely', 'sound', 'yard', 'picture', 'indoors'); await H.Land.load(); await tick();
     await Promise.all([...ALL, ...INSIDE, ...Object.keys(SUITS)].map((id) => kit.script(`${at}models/${id}.js`).then(() => tick()))); if (signal.aborted) return null;
     const THREE = THREE_(), Land = H.Land, HOME = H.PLACES.home, KINDS = ['snow', 'sea', 'canyon', 'forest', 'heath', 'cinder', 'pit'], hole = H.PLACES.hole, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -64,7 +64,7 @@ WorkGames.registerGame('hobnail', {
 
     // ================================================================ state
     // mode: 'title' (behind the menu), 'fly', 'walk', 'drive', 'yard'
-    let mode = 'title', paused = true, yaw = 0, pitch = 0, t = 0, shake = 0, dusk = 0, duskTo = 0, duskAt = 300, wide = 72, speed = 60, wheel = 1, target = null, locked = false, dragging = null, lineHeld = false, region = '', regionAt = 0, foot = 0, light = null, slowest = 0, camBack = 3.4, ride = '', horn = 40, bare = false, still = 0;
+    let mode = 'title', paused = true, yaw = 0, pitch = 0, t = 0, shake = 0, dusk = 0, duskTo = 0, duskAt = 300, wide = 72, peek = false, looked = 9, speed = 60, wheel = 1, target = null, locked = false, dragging = null, lineHeld = false, region = '', regionAt = 0, foot = 0, light = null, slowest = 0, camBack = 3.4, ride = '', horn = 40, bare = false, still = 0;
     let tight = false, train = 1, craning = 0; const vel = V(), CAMS = [['Close', 2.3, 0.95], ['Behind', 3.5, 1.05], ['Far', 9, 1.6], ['First person', 0, 1.12]], DAY = V(-0.5, 0.5, -0.7).normalize(), EVE = V(0.62, 0.24, -0.75).normalize();
     const mixed = { snow: 0, sea: 0, canyon: 0, forest: 0, heath: 0, cinder: 0, pit: 0, dusk: 0, cave: 0 }, air = { ...mixed, snow: 1 };
     const facing = () => V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)), lookAt = (x, y, z) => { yaw = atan2(x - eye.x, z - eye.z); pitch = clamp(atan2(y - eye.y, hypot(x - eye.x, z - eye.z)), -1.5, 1.5); };
@@ -77,7 +77,7 @@ WorkGames.registerGame('hobnail', {
       fly: [['Mouse', 'look'], ['W A S D', 'fly'], ['Space C', 'up, down'], ['Shift', 'fast'], ['Wheel', 'speed'], ['F', 'become the dwarf'], ['M', 'map'], ['N', 'day, dusk']],
       walk: [['Mouse', 'look'], ['W A S D', 'walk'], ['Space', 'jump, hold to burn'], ['Click', 'hold: line gun'], ['Shift', 'run'], ['E', 'use what you look at'], ['V', 'camera'], ['F', 'fly'], ['M', 'map'], ['J', 'jobs'], ['L', 'logbook'], ['N', 'day, dusk']],
       room: [['Mouse', 'look'], ['W A S D', 'walk, get up'], ['E', 'use what you look at'], ['M', 'map'], ['J', 'jobs'], ['L', 'logbook'], ['N', 'day, dusk']],
-      drive: [['W S', 'drive, reverse'], ['A D', 'steer'], ['Space', 'brake'], ['Q R', 'load, unload'], ['G', 'unhook the wagon'], ['E', 'leave the wheel'], ['V', 'camera'], ['T', 'take the train'], ['M', 'map'], ['J', 'jobs'], ['L', 'logbook']],
+      drive: [['W S', 'drive, reverse'], ['A D', 'steer'], ['Space', 'brake'], ['C', 'look out of the back'], ['Q R', 'load, unload'], ['G', 'unhook the wagon'], ['E', 'leave the wheel'], ['V', 'camera'], ['T', 'take the train'], ['M', 'map'], ['J', 'jobs'], ['L', 'logbook']],
       rail: [['Mouse', 'look'], ['E', 'leave the wheel'], ['T', 'where to get off'], ['X', 'hold: faster'], ['V', 'camera'], ['M', 'map'], ['J', 'jobs']],
     };
     const listKeys = () => { const K = KEYS[mode === 'drive' && rails.trip ? 'rail' : dw.room ? 'room' : mode]; keys.replaceChildren(...(prefs.hints && K ? [...K, ['H', 'hide this']].map(([k, w]) => h('p', {}, h('kbd', {}, k), w)) : [])); }, metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : m >= 20 ? `${round(m / 5) * 5} m` : `${round(m)} m`), tallness = (a) => a.set ? `${round(a.set.nose - a.set.tail)} m long` : `${a.tall >= 10 ? round(a.tall).toLocaleString('en') : a.tall.toFixed(1)} m tall`;
@@ -164,16 +164,20 @@ WorkGames.registerGame('hobnail', {
       home.step(dt, { packed: under_(), roofed: !!rails.trip, clock: hour(), have: spoils, t: life.t }); const near = hypot(eye.x - burrow.x, eye.y - burrow.y, eye.z - burrow.z); for (const e of home.events) if (near < 12 || dw.room) sound.room(e);
       if (asleep > 0 && (asleep -= dt) <= 1.2 && lids.classList.contains('is-shut')) { lids.classList.remove('is-shut'); duskTo = duskTo > 0.5 ? 0 : 1; dusk = duskTo; duskAt = duskTo ? 200 : 420; home.fuel = max(0.1, home.fuel - 0.45); home.kettle.heat = 0; home.kettle.on = false; hurry(); say(duskTo ? 'Dusk. The stove has burned low' : 'Morning. The stove has burned low', 4); }
       { const q = eye.y - burrow.y < 6 && home.holds(burrow.local([eye.x, eye.y, eye.z])); for (const c of bodies.get(burrow).children) if (c.userData.part === 'glow') c.visible = !q; } // the halos of the lamps outside would come through the walls
-      const shut = inside() ? (dw.room && dw.q[0] < -1.5 ? 0.2 : 1 - 0.55 * home.open) : 0; sound.home({ shut, near: dw.room ? 1 : mode === 'drive' && CAMS[prefs.cam][1] === 0 ? 0.5 : clamp(1 - near / 9, 0, 0.35) * (0.3 + 0.7 * home.open), fire: home.fire, kettle: home.kettle.on || home.kettle.heat > 0.95 ? home.kettle.heat : 0, water: home.water, rain: NOW.rain + NOW.snow * 0.15 + NOW.sand * 0.6 + NOW.ash * 0.2, radio: home.radio });
+      const shut = inside() ? (dw.room && dw.q[0] < -1.5 ? 0.2 : 1 - 0.55 * home.open) : 0; sound.home({ shut, near: dw.room ? 1 : mode === 'drive' && CAMS[prefs.cam][1] === 0 && !peeking() ? 0.5 : clamp(1 - near / 9, 0, 0.35) * (0.3 + 0.7 * home.open), fire: home.fire, kettle: home.kettle.on || home.kettle.heat > 0.95 ? home.kettle.heat : 0, water: home.water, rain: NOW.rain + NOW.snow * 0.15 + NOW.sand * 0.6 + NOW.ash * 0.2, radio: home.radio });
       indoors.step(dt, { t, eye, dusk, dim: NOW.k * 0.8, inside: inside() });
     }
 
     // ================================================================ menus
     const panel = kit.overlay(root); let screen = '';
+    /** Going back with trailers: A and D say where the tail goes and the truck steers for it, or he turns the wheel himself, with or without the line. */
+    const BACK = [['tail', 'Steer the tail'], ['line', 'By hand, with the line'], ['hand', 'By hand']]; if (!BACK.some((q) => q[0] === prefs.back)) prefs.back = 'tail'; truck.help = prefs.back === 'tail' ? 'tail' : 'hand'; const back = H.makeBacking(look, truck, haul); look.scene.add(back.all);
+    const peeking = () => peek && mode === 'drive' && !rails.trip; function look_back(v) { peek = v; if (v) { yaw = wrap(back.yaw() + PI); pitch = -0.42; } else { yaw = burrow.yaw; pitch = CAMS[prefs.cam][1] === 0 ? -0.05 : -0.2; } hurry(); }
     const opts = () => [
       { id: 'suit', label: 'Dwarf', value: prefs.suit, choices: Object.entries(SUITS).map(([value, label]) => ({ value, label })), onChange: (v) => { suit(v).then(() => { G.dwarf.b.visible = mode === 'walk' || mode === 'drive' || mode === 'title'; save(); }); } },
       { id: 'sound', label: 'Sound', value: prefs.sound, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.sound = v; sound.on(v === 'on'); save(); } },
       { id: 'shake', label: 'Shaking', value: prefs.shake, choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }], onChange: (v) => { prefs.shake = v; save(); } },
+      { id: 'back', label: 'Reversing', value: prefs.back, choices: BACK.map(([value, label]) => ({ value, label })), onChange: (v) => { prefs.back = v; truck.help = v === 'tail' ? 'tail' : 'hand'; save(); } },
     ];
     function begin() { paused = false; screen = ''; panel.hide(); hud.hidden = bare; sound.on(prefs.sound === 'on'); sound.hush(false); canvas.focus({ preventScroll: true }); lock(); }
     function title() { mode = 'title'; paused = true; screen = 'title'; hud.hidden = true; G.dwarf.b.visible = true; panel.show({ kicker: 'Early build', title: 'Hobnail', text: haul.awake ? 'The Sleeper is awake. You are still 1.4 m tall.' : 'You are 1.4 m tall. The machines are up to 1,000 m. One of them, the Sleeper, still lacks seven parts, and you have a truck with a crane.', options: opts(), buttons: [{ label: 'Start as the dwarf', primary: true, onClick: () => { arrive(); begin(); } }, { label: 'Start flying', onClick: () => { toFly(V(burrow.x - 60, Land.at(burrow.x - 60, burrow.z + 40) + 55, burrow.z + 40)); lookOut(); begin(); } }, { label: 'Map', onClick: () => machines('title') }, { label: 'Graphics', onClick: () => graphics('title') }, { label: 'Leave', onClick: exit }] }); }
@@ -246,11 +250,11 @@ WorkGames.registerGame('hobnail', {
       if (e.repeat) return; const k = e.code;
       if (k === 'Escape') { if (yardOpen) yardOpen.leave(); else if (screen === 'machines' || screen === 'work' || screen === 'ticket' || screen === 'book') { panel.el.querySelector('.btn--primary').click(); } else if (screen === 'picture') picture.leave(); else if (screen === 'pause') begin(); else pause(); return; }
       if (!play()) return;
-      if (k === 'KeyF') { if (mode === 'fly') land(); else toFly(); } else if (k === 'KeyM' || k === 'Tab') { e.preventDefault(); machines('play'); } else if (k === 'KeyN') { duskTo = duskTo > 0.5 ? 0 : 1; duskAt = 420; } else if (k === 'KeyE') useKey(); else if (k === 'KeyJ') work('play'); else if (k === 'KeyL') book('play'); else if ((mode === 'drive' || (dw.room && rails.trip)) && k === 'KeyT') ticket(); else if (rails.trip && (k === 'KeyQ' || k === 'KeyR' || k === 'KeyG')) say('Not while the truck is on a tray or a train'); else if (mode === 'drive' && (k === 'KeyQ' || k === 'KeyR')) craneKey(k === 'KeyQ'); else if (mode === 'drive' && k === 'KeyG') { const did = truck.couple(); if (did === 'on' || did === 'off') sound.hit(0.8); say({ on: 'The wagon is hooked on', off: `The wagon stays here. ${key('G')} hooks it on again`, far: 'Back the truck up to the bar of the wagon', '': 'The crane is still at work' }[did], 3); asked = null; } else if (k === 'KeyV' && !dw.room) { prefs.cam = (prefs.cam + 1) % CAMS.length; save(); say(CAMS[prefs.cam][0], 1.5); } else if (k === 'KeyH') { prefs.hints = !prefs.hints; save(); listKeys(); } else if (k === 'KeyP') { bare = !bare; hud.hidden = bare; }
+      if (k === 'KeyF') { if (mode === 'fly') land(); else toFly(); } else if (k === 'KeyM' || k === 'Tab') { e.preventDefault(); machines('play'); } else if (k === 'KeyN') { duskTo = duskTo > 0.5 ? 0 : 1; duskAt = 420; } else if (k === 'KeyE') useKey(); else if (k === 'KeyJ') work('play'); else if (k === 'KeyL') book('play'); else if ((mode === 'drive' || (dw.room && rails.trip)) && k === 'KeyT') ticket(); else if (rails.trip && (k === 'KeyQ' || k === 'KeyR' || k === 'KeyG')) say('Not while the truck is on a tray or a train'); else if (mode === 'drive' && (k === 'KeyQ' || k === 'KeyR')) craneKey(k === 'KeyQ'); else if (mode === 'drive' && k === 'KeyG') { const did = truck.couple(); if (did === 'on' || did === 'off') sound.hit(0.8); say({ on: 'The wagon is hooked on', off: `The wagon stays here. ${key('G')} hooks it on again`, far: 'Back the truck up to the bar of the wagon', '': 'The crane is still at work' }[did], 3); asked = null; } else if (k === 'KeyC' && mode === 'drive' && !rails.trip) look_back(!peek); else if (k === 'KeyV' && !dw.room) { if (peeking()) look_back(false); prefs.cam = (prefs.cam + 1) % CAMS.length; save(); say(CAMS[prefs.cam][0], 1.5); } else if (k === 'KeyH') { prefs.hints = !prefs.hints; save(); listKeys(); } else if (k === 'KeyP') { bare = !bare; hud.hidden = bare; }
       else if (/^Digit[1-4]$/.test(k)) { suit(Object.keys(SUITS)[+k[5] - 1]).then(() => { G.dwarf.b.visible = mode !== 'fly'; save(); }); }
     });
-    const pad = kit.pad(signal, () => (yardOpen || !play() ? { stick: 'menu' } : mode === 'fly' ? { stick: 'none', a: 'Space', b: 'KeyC', rt: 'ShiftLeft', y: 'KeyF', back: 'KeyM', rs: 'KeyN' } : mode === 'drive' ? { stick: 'none', a: 'Space', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV', lb: rails.trip ? 'KeyX' : 'KeyQ', rb: 'KeyR', b: 'KeyG', ls: 'KeyT' } : { stick: 'none', a: 'Space', rt: 'Pad:line', lt: dw.room && rails.trip ? 'KeyT' : undefined, lb: 'ShiftLeft', ls: 'KeyX', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV', b: 'KeyN' }));
-    const key = (k) => (pad && pad.on ? { Q: 'LB', R: 'RB', G: 'B', W: 'RT', E: 'X', T: 'LS', X: mode === 'drive' ? 'LB' : 'LS' }[k] : k);
+    const pad = kit.pad(signal, () => (yardOpen || !play() ? { stick: 'menu' } : mode === 'fly' ? { stick: 'none', a: 'Space', b: 'KeyC', rt: 'ShiftLeft', y: 'KeyF', back: 'KeyM', rs: 'KeyN' } : mode === 'drive' ? { stick: 'none', a: 'Space', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: truck.back || peeking() ? 'KeyC' : 'KeyV', lb: rails.trip ? 'KeyX' : 'KeyQ', rb: 'KeyR', b: 'KeyG', ls: 'KeyT' } : { stick: 'none', a: 'Space', rt: 'Pad:line', lt: dw.room && rails.trip ? 'KeyT' : undefined, lb: 'ShiftLeft', ls: 'KeyX', x: 'KeyE', y: 'KeyF', back: 'KeyM', rs: 'KeyV', b: 'KeyN' }));
+    const key = (k) => (pad && pad.on ? { Q: 'LB', R: 'RB', G: 'B', W: 'RT', E: 'X', T: 'LS', X: mode === 'drive' ? 'LB' : 'LS', C: 'RS' }[k] : k);
     function craneKey(load) {
       if (haul.busy) { haul.halt(); say('The crane stops when this piece is down', 2.5); return; } if (load ? haul.load() : haul.put()) { asked = null; say(''); return; } const l = haul.look();
       say(abs(truck.speed) > 0.6 ? 'Stop first' : l.note || (load ? (l.load ? l.load.text : 'Nothing to load here. Stop beside a heap of boards or iron') : haul.bed.length ? 'There is no room to put it down here' : 'The bed is empty'), 3.5);
@@ -258,7 +262,7 @@ WorkGames.registerGame('hobnail', {
     const isLocked = () => document.pointerLockElement === canvas; canvas.tabIndex = -1;
     function lock() { if (isLocked() || !canvas.requestPointerLock || (pad && pad.on)) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* the mouse is dragged instead */ } }
     function unlock() { lineHeld = false; if (isLocked()) document.exitPointerLock(); }
-    const turnBy = (x, y) => { const k = 0.0023 * (wide / 72); yaw = wrap(yaw - x * k); pitch = clamp(pitch - y * k, -1.5, 1.5); still = 0; };
+    const turnBy = (x, y) => { const k = 0.0023 * (wide / 72); yaw = wrap(yaw - x * k); pitch = clamp(pitch - y * k, -1.5, 1.5); still = looked = 0; }; // looked: seconds since he turned his head
     document.addEventListener('pointerlockchange', () => { const now = isLocked(); if (locked && !now && play()) pause(); locked = now; }, { signal });
     canvas.addEventListener('pointerdown', (e) => { if (!play()) return; canvas.focus({ preventScroll: true }); if (dw.room && mode === 'walk' && isLocked()) { useKey(); return; } if (isLocked() || e.button === 2) { lineHeld = !dw.room; return; } lock(); dragging = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }, { signal });
     window.addEventListener('pointerup', () => { lineHeld = false; dragging = null; }, { signal }); canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
@@ -266,7 +270,7 @@ WorkGames.registerGame('hobnail', {
     canvas.addEventListener('wheel', (e) => { if (!play()) return; e.preventDefault(); if (mode === 'fly') { wheel = clamp(wheel * exp(-e.deltaY * 0.0012), 0.1, 8); say(`Speed ${wheel.toFixed(1)}`, 1); } else camBack = clamp(camBack * exp(e.deltaY * 0.001), 1.2, 30); }, { signal, passive: false });
     kit.onHide(signal, () => pause());
     const read = () => { const d = kb.isDown, x = (d('KeyD') ? 1 : 0) - (d('KeyA') ? 1 : 0) + pad.x, y = (d('KeyW') ? 1 : 0) - (d('KeyS') ? 1 : 0) - pad.y; return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), up: (d('Space') ? 1 : 0) - (d('KeyC') ? 1 : 0), fast: d('ShiftLeft', 'ShiftRight'), jump: d('Space'), line: lineHeld || d('KeyR', 'Pad:line') }; };
-    const byKeys = (dt) => { const d = kb.isDown, x = (d('ArrowRight') ? 1 : 0) - (d('ArrowLeft') ? 1 : 0) + pad.rx * 1.5, y = (d('ArrowUp') ? 1 : 0) - (d('ArrowDown') ? 1 : 0) - pad.ry * 1.1; if (x || y) { yaw = wrap(yaw - x * dt * 1.7); pitch = clamp(pitch + y * dt * 1.2, -1.5, 1.5); } };
+    const byKeys = (dt) => { const d = kb.isDown, x = (d('ArrowRight') ? 1 : 0) - (d('ArrowLeft') ? 1 : 0) + pad.rx * 1.5, y = (d('ArrowUp') ? 1 : 0) - (d('ArrowDown') ? 1 : 0) - pad.ry * 1.1; if (x || y) { looked = 0; yaw = wrap(yaw - x * dt * 1.7); pitch = clamp(pitch + y * dt * 1.2, -1.5, 1.5); } };
 
     // ================================================================ one step
     function flying(dt, i) {
@@ -288,7 +292,7 @@ WorkGames.registerGame('hobnail', {
       reach += ((truck.engine.shift > 0 ? 1 : 0) - reach) * (1 - exp(-dt * 14)); const a = clamp((truck.steer / 34) * 0.8 * 2 * PI, -1.05, 1.05), at = (q) => { const c = cos(q) * WHEEL.r, s = sin(q) * WHEEL.r; return [c, WHEEL.y - s * WHEEL.up + 0.02, WHEEL.z - s * WHEEL.back - 0.1]; }, L = at(-0.35 + a), R = at(PI + 0.35 + a), G_ = [-0.35, 0.56, 0.27]; return [L, R.map((v, i) => v + (G_[i] - v) * reach)];
     }
     function pose(dt) {
-      const { d, b } = G.dwarf; head.on = false; const own = (mode === 'walk' || mode === 'drive') && (CAMS[prefs.cam][1] === 0 || tight || !!dw.room); b.visible = true; b.userData.mine.value = own ? 1 : 0; let what = 'stand', o = { dt };
+      const { d, b } = G.dwarf; head.on = false; const own = (mode === 'walk' || mode === 'drive') && ((CAMS[prefs.cam][1] === 0 && !peeking()) || tight || !!dw.room); b.visible = true; b.userData.mine.value = own ? 1 : 0; let what = 'stand', o = { dt };
       if (mode === 'title') { b.position.set(HOME.stand[0], Land.at(...HOME.stand), HOME.stand[1]); b.rotation.y = 0.8; d.pose('stand', t, { dt, nod: -0.2 }); return; }
       if (mode === 'drive') { const p = burrow.world(SEAT); b.position.set(p[0], p[1], p[2]); b.rotation.set(burrow.pitch, burrow.yaw, burrow.roll, 'YXZ'); d.pose('drive', t, { dt, look: clamp(truck.steer * 0.01, -0.4, 0.4), hands: hands(dt) }); return; }
       if (dw.room) { // in the metres of the truck, and he leans with it
@@ -299,10 +303,10 @@ WorkGames.registerGame('hobnail', {
       d.pose(what, t, { ...o, gone: dw.gone, speed: dw.pace, nod: what === 'walk' ? 0 : nod, look: what === 'stand' || what === 'hang' ? turn : 0, climb: dw.climbed || 0 });
     }
     function camera(dt) {
-      if (mode === 'walk' && dw.room) { eye.set(...home.eyes(dw)); tight = true; return; }
+      if (mode === 'walk' && dw.room) { eye.set(...home.eyes(dw)); tight = true; return; } if (peeking()) { eye.set(...back.eye()); tight = false; return; }
       if (mode === 'walk' || mode === 'drive') {
         const [name, far, up] = CAMS[prefs.cam], first = far === 0, f = facing(), drive = mode === 'drive', c = drive ? burrow.world(first ? [0, 3.1, 2.4] : [0, 3.4 + 1.3 * train, -5 * train]) : [dw.p[0], dw.p[1] + up, dw.p[2]]; void name; let l = first ? 0 : drive ? max(11, far * 3) + 7 * train * (1 - craning) + 3 * craning : (far * camBack) / 3.4;
-        train += clamp((haul.hooked ? 1 : 0) - train, -dt, dt); craning += clamp((haul.busy ? 1 : 0) - craning, -dt * 0.8, dt * 0.8); if (drive && !first && craning > 0) { const k = craning * craning * (3 - 2 * craning), w = dray.world([0, 2.6, 1]); for (let i = 0; i < 3; i++) c[i] += (w[i] - c[i]) * k; } // the whole train in the picture, and the crane while it works
+        train += clamp((haul.hooked ? 1 : 0) - train, -dt, dt); craning += clamp((haul.busy ? 1 : 0) - craning, -dt * 0.8, dt * 0.8); if (drive && !first && craning > 0) { const k = craning * craning * (3 - 2 * craning), w = dray.world([0, 2.6, 1]); for (let i = 0; i < 3; i++) c[i] += (w[i] - c[i]) * k; } if (drive && !first && back.k > 0.01 && !rails.trip) { const k = back.k * (1 - craning), w = back.middle(); for (let i = 0; i < 3; i++) c[i] += (w[i] - c[i]) * k; l += (15 - l) * k; } // the tail, when it goes back; the whole train in the picture, and the crane while it works
         const off = drive ? 0 : 0.2; // it stands a little to one side, so that he is not in the way
         if (l && !drive) { S.near(c, 190); const w = [-f.x - cos(yaw) * off, -f.y, -f.z + sin(yaw) * off], k = hypot(...w), hit = S.ray(c, w.map((v) => v / k), l * k + 0.4); if (hit) l = max(0, (hit.t - 0.3) / k); for (let q = 0.5; q < l; q += 0.2) if (solid(c[0] + w[0] * q, c[2] + w[2] * q, c[1] + w[1] * q, 0.2)) { l = max(0, q - 0.3); break; } tight = l < min(far, tight ? 1.75 : 1.45); if (tight) { l = 0; c[1] = dw.p[1] + CAMS[3][2]; } } else tight = false; // no room behind him: his own eyes
         // low over the ground and looking up is where giants are giants: the eye slides along the ground, never through it
@@ -383,6 +387,7 @@ WorkGames.registerGame('hobnail', {
       }
       // what the crane could do from here
       if (mode !== 'drive' && !onRails() && !carRows().length && !(dw.room && rails.trip)) { if (acts.firstChild) acts.replaceChildren(); return; } if ((askAt -= dt) > 0 && asked) return; askAt = 0.16; asked = mode !== 'drive' || rails.trip ? {} : haul.look(); const L = [...railRows(), ...carRows()], row = (k, text, off) => L.push([k, text, off ? 'is-off' : '']);
+      if (mode === 'drive' && !rails.trip && (truck.back || peek)) { if (truck.bent > 0.62 && truck.help === 'hand') row('', 'Folding up. Pull forward to straighten it'); row(key('C'), peek ? 'Look ahead again' : 'Look out of the back'); }
       if (mode !== 'drive' || rails.trip) { /* nothing for the crane */ } else if (asked.busy) row('', `${asked.does || 'The crane folds up'}`); else { if (asked.load) row(key('Q'), asked.load.text, !asked.load.can); if (asked.put) row(key('R'), asked.put.text); if (!haul.hooked && truck.canCouple()) row(key('G'), 'Hook the wagon on'); if (asked.note) row('', asked.note); }
       const now = JSON.stringify(L); if (now !== guide.was || !acts.firstChild) { guide.was = now; acts.replaceChildren(...L.map(([k, text, c]) => h('p', { class: c }, k ? h('kbd', {}, k) : null, text))); }
     }
@@ -472,9 +477,10 @@ WorkGames.registerGame('hobnail', {
       if (faults % 10 === 3) try { dw.back(); if (dw.lost > 1 || faults > 12) { if (mode !== 'fly') { mode = 'walk'; GO.home(); } else toFly({ x: burrow.x, y: burrow.y + 60, z: burrow.z }); say('Something went wrong there. You are back at the truck', 6); } } catch { /* the next picture says what is left of it */ }
     };
     /** One step at the wheel, and what comes of it: what the wheels throw up, smoke from the stack, bangs, and a word when it digs itself in. */
-    const TRAIL = { road: [1, 0.4], snow: [0, 0.8], drift: [0, 1.4], ice: [0, 0.35], dust: [1, 1], sand: [1, 1.3], moss: [3, 0.35], mud: [3, 0.8], grass: [1, 0.35], ash: [-1, 1], water: [2, 0.8] }; let warnedDeep = -1e9, stuckFor = 0, rolled = 0, puffed = 0;
+    const TRAIL = { road: [1, 0.4], snow: [0, 0.8], drift: [0, 1.4], ice: [0, 0.35], dust: [1, 1], sand: [1, 1.3], moss: [3, 0.35], mud: [3, 0.8], grass: [1, 0.35], ash: [-1, 1], water: [2, 0.8] }; let warnedDeep = -1e9, stuckFor = 0, rolled = 0, puffed = 0, beep = 0;
     function trucking(dt, i) {
-      truck.storm = NOW; for (const e of truck.step(dt, { x: i.x, y: i.y || pad.rt - pad.lt, brake: i.jump })) { if (e.kind === 'shift') sound.gear(); else { sound.hit(e.hard); shake = max(shake, e.hard * 0.3); } }
+      truck.storm = NOW; for (const e of truck.step(dt, { x: peeking() && truck.help === 'tail' && truck.back ? -i.x : i.x, y: i.y || pad.rt - pad.lt, brake: i.jump, stick: !!pad.x })) { if (e.kind === 'shift') sound.gear(); else if (e.kind === 'fold' || e.kind === 'behind') { sound.hit(0.35 + 0.4 * e.hard); if (prefs.shake === 'on' && !calm) shake = max(shake, 0.03 + 0.06 * e.hard); say(e.kind === 'fold' ? 'Folded up. Pull forward until it is straight again' : 'Something stands in the way behind', 3.5); } else { sound.hit(e.hard); shake = max(shake, e.hard * 0.3); } }
+      back.step(dt, { line: prefs.back !== 'hand', dusk }); if (peek && truck.speed > 4) look_back(false); if (truck.back && truck.speed < -0.2) { if ((beep -= dt) < 0) { beep = truck.bent > 0.62 && truck.help === 'hand' ? 0.42 : 1.15; sound.beep(CAMS[prefs.cam][1] === 0 && !peek); } } else beep = 0.3;
       const g = truck.ground, E = truck.engine, pace = abs(truck.speed), spin = truck.spin; if (!g) return; const [colour, much] = TRAIL[g.id] || TRAIL.grass, damp = colour === 1 ? 1 - 0.85 * NOW.rain : 1, any = Math.random;
       if (rolled > 3 && pace < 0.05 && truck.brake > 0.2) { sound.brakes(); rolled = 0; } else rolled = max(rolled * (pace < 0.05 ? 0 : 1), pace);
       const behind = (z, big) => { const s = any() < 0.5 ? 1.2 : -1.2; fx.puff(burrow.world([s, 0.25, z]), { n: 1, size: big, up: 0.5 + big * 0.3, wide: 0.5, life: 1.4 + big * 0.7, strong: min(0.75, 0.25 + 0.4 * much), colour }); };
@@ -482,17 +488,22 @@ WorkGames.registerGame('hobnail', {
       if (spin > 0.12 && g.id !== 'road') { if (any() < dt * 26 * spin) behind(-2.4, 0.9); if (any() < dt * 30 * spin) sky.pour(burrow.world([any() < 0.5 ? 1.2 : -1.2, 0.5, -2.6]), { n: 3, r: 0.3, up: 3.4, out: 2.4, size: 0.11, colour: colour === 0 || colour === 2 ? 0 : 1, low: burrow.y - 1 }); }
       puffed += dt * (1.2 + (E.rpm / 2100) * 3 + E.load * 9); if (puffed > 1) { puffed = 0; const p = burrow.world(STACK); fx.puff(p, { n: 1, size: 0.22 + 0.42 * E.load, up: 1.5 + E.load * 1.6, wide: 0.15, life: 1.1 + E.load * 1.4, strong: 0.16 + 0.5 * E.load, colour: E.load > 0.45 ? -1 : 0 }); }
       stuckFor = truck.sunk > 0.4 && E.throttle > 0.4 && pace < 3.2 ? stuckFor + dt : 0; if (stuckFor > 1.4 && t - warnedDeep > 40) { warnedDeep = t; say(`${g.name}: it is digging itself in. Keep it slow and steer for harder ground`, 6); }
-      sound.diesel({ rpm: E.rpm, load: E.load, inside: CAMS[prefs.cam][1] === 0 });
+      sound.diesel({ rpm: E.rpm, load: E.load, inside: CAMS[prefs.cam][1] === 0 && !peeking() });
     }
     const STACK = [-1.6, 4.86, 1.16];
+    /** The cab, or the tail he looks out of, carries his eyes round with it. When he has not turned his head for a while they come back: ahead, or behind the last trailer when it goes back. */
+    function steeredView(dt, turned, swung) {
+      if (peeking()) { yaw = wrap(yaw + swung); return; } const first = CAMS[prefs.cam][1] === 0, rear = back.k > 0.5; if (first) yaw = wrap(yaw + turned); if (looked < (first ? 5 : 1.6) || dragging) return;
+      if (rear ? !first : abs(truck.speed) > 3) yaw = wrap(yaw + wrap((rear ? back.yaw() : burrow.yaw) - yaw) * (1 - exp(-dt * 1.6)));
+    }
     const frame = (dt, now, draw = true) => {
       fit(now); if (yardOpen) { t += dt; yardOpen.step(dt); return; }
       const go = !paused || mode === 'title', step = go ? dt : 0; t += step; if (stale > 0) { stale--; if (!go) { hurry(); weather(0); dress(0); } } // twice, because what is worth drawing depends on the size of the picture before
       if (go) {
-        const i = read(); if (play()) byKeys(dt); still = i.x || i.y || i.jump || i.line ? 0 : still + dt;
+        const i = read(); if (play()) byKeys(dt); still = i.x || i.y || i.jump || i.line ? 0 : still + dt; looked += dt;
         // held: time runs faster, for as long as the PC keeps up, but not into the halt where the truck gets off
         if (play() && kb.isDown('KeyX') && ((inside() && rails.trip && (rails.trip.state === 'wait' || (rails.trip.state === 'ride' && rails.trip.set.line.when(rails.trip.to, rails.trip.set.t) > 6))) || onRails() || carRows().length)) { const from = performance.now(); for (let n = 0; n < 8 && performance.now() - from < 13; n++) { traffic(step); life.step(step); hauling(step); railing(); if (mode === 'walk') dw.step(step, { x: 0, y: 0, yaw }), (yaw = wrap(yaw + (dw.turned || 0))); if (mode === 'drive' && !rails.trip) break; } }
-        const wasYaw = burrow.yaw; traffic(step); pacedTo(); const ev = life.step(step).slice(); pacing(step); hauling(step); railing(); if (!paused) finding(step); if (mode === 'fly') flying(dt, i); else if (mode === 'walk') walking(dt, i); else if (mode === 'drive' && rails.trip) { truck.speed = 0; yaw = wrap(yaw + wrap(burrow.yaw - wasYaw)); } else if (mode === 'drive') { S.skip = haul.hooked ? TRAIN : burrow; S.near([burrow.x, burrow.y, burrow.z], 30); trucking(dt, i); S.skip = null; if (!kb.isDown('ArrowLeft', 'ArrowRight') && !dragging && still > 0.6) yaw = wrap(yaw + wrap(burrow.yaw - yaw) * (1 - exp(-dt * (abs(truck.speed) > 3 ? 1.6 : 0)))); } else showing();
+        const wasYaw = burrow.yaw, tailWas = back.yaw(); if (mode !== 'drive' || rails.trip) { if (peek || back.k) { peek = false; back.off(); } } traffic(step); pacedTo(); const ev = life.step(step).slice(); pacing(step); hauling(step); railing(); if (!paused) finding(step); if (mode === 'fly') flying(dt, i); else if (mode === 'walk') walking(dt, i); else if (mode === 'drive' && rails.trip) { truck.speed = 0; yaw = wrap(yaw + wrap(burrow.yaw - wasYaw)); } else if (mode === 'drive') { S.skip = haul.hooked ? TRAIN : burrow; S.near([burrow.x, burrow.y, burrow.z], 30); trucking(dt, i); S.skip = null; steeredView(dt, wrap(burrow.yaw - wasYaw), wrap(back.yaw() - tailWas)); } else showing();
         camera(dt); footfalls(ev); spill(step); weather(step);
         living(step); pose(dt); const hook = mode === 'walk' && dw.hook && G.dwarf.b.visible; if (hook) { const p = dw.now(dw.hook), a = dw.p, s = dw.yaw; fx.line([a[0] - cos(s) * 0.1 + sin(s) * 0.16, a[1] + 1.45, a[2] + sin(s) * 0.1 + cos(s) * 0.16], p, dw.mode === 'line' ? 1 : 0.6); } else fx.line(null); fx.jets(dw.p, dw.yaw, mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0); sound.jet(mode === 'walk' && dw.mode === 'fall' && dw.burn ? 1 : 0);
         dress(step);
@@ -501,7 +512,7 @@ WorkGames.registerGame('hobnail', {
         for (const a of life.all) if (a.cutting && Math.random() < dt * 16 && away(a) < 1200) fx.puff(a.hot, { n: 2, size: 1.1, wide: 1.4, up: -1.6, colour: 1, life: 2.4 });
         readouts(dt); if ((kept += step) > 45) { kept = 0; keep(); }
       }
-      if (!draw) return; const inCab = (mode === 'drive' && CAMS[prefs.cam][1] === 0) || !!dw.room, f = inCab ? leaning() : facing(), e = eye.clone(); if (shake > 0.002) { const q = shake; e.x += sin(t * 61) * q * 0.5; e.y += sin(t * 73 + 1) * q; e.z += cos(t * 57) * q * 0.5; shake *= exp(-dt * 3.2); }
+      if (!draw) return; const inCab = (mode === 'drive' && CAMS[prefs.cam][1] === 0 && !peeking()) || !!dw.room, f = inCab ? leaning() : facing(), e = eye.clone(); if (shake > 0.002) { const q = shake; e.x += sin(t * 61) * q * 0.5; e.y += sin(t * 73 + 1) * q; e.z += cos(t * 57) * q * 0.5; shake *= exp(-dt * 3.2); }
       const push = mode === 'fly' ? clamp(speed / 900, 0, 0.4) : mode === 'walk' ? clamp((abs(dw.v[1]) - 22) / 60, 0, 0.5) : 0, fov = 72 + push * 14; wide += (fov - wide) * (1 - exp(-dt * 4));
       meter.draw(() => look.frame({ eye: e, aim: e.clone().add(f), up: inCab ? CABIN.up : undefined, fov: wide, time: Land.time, fast: calm ? 0 : push * 0.6, dark: dusk * 0.3 }), pic.rate || screen === 'picture'); look.hurry = false;
     }, loop = kit.loop(signal, (dt, now) => {
