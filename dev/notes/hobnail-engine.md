@@ -90,7 +90,7 @@ What follows for the order of work:
 
 ### Decided: a game of its own, in Godot, with multiplayer, for Linux (30 December 2026)
 
-It is in `standalone/hobnail/`, and its README says how to work on it. What came out of the first day:
+It is in a repository of its own, `Smylay/hobnail`, and the README there says how to work on it. What came out of the first day:
 
 - **Godot can be installed here**, from the package server of NixOS, with .NET and the export templates. The finished Linux build starts on an ordinary Ubuntu.
 - **C# and not GDScript.** The rules are arithmetic, thousands of times a picture. The same loop takes 0.25 µs in the browser, 0.21 to 0.27 in C# and 4.2 in
