@@ -1001,7 +1001,7 @@ WorkGames.registerGame('contrail', {
     // the whole sky drifts on the wind, so the clusters keep changing shape. Their edges are
     // stippled, and a puff dissolves as the camera flies into it.
     // Shared cloud lighting constants keep puffs and horizontal underdeck sheets seamlessly blended.
-    const CLOUD_CAP = 3400;
+    const CLOUD_CAP = 4800;
     const cloudU = {
       wind: { value: new THREE.Vector2(5, 2), type: 'vec2' },
       sunDir: { value: skyUniforms.sunDir.value, type: 'vec3' },
@@ -1044,6 +1044,8 @@ WorkGames.registerGame('contrail', {
     let cloudPuffs = new Float32Array(0);
     /** Every 2D horizontal shelf as [x, y, z, halfW, halfL, rotY, density], for shadows & fly-throughs. */
     let cloudDeckShelves = [];
+    /** Real cloud base footprints that can spawn rain shafts (pre-wind world coords). */
+    let cloudRainSources = [];
     /** The weather mode the sky was last built for. */
     let cloudMode = '';
     // The puffs are drawn nearest first, so the hidden parts of farther ones fail the depth test
@@ -1299,6 +1301,7 @@ WorkGames.registerGame('contrail', {
       const col = new THREE.Color(weather.tint);
       const puffs = [];
       const shelves = [];
+      const rainSources = [];
       let n = 0;
       let sn = 0;
 
@@ -1328,65 +1331,6 @@ WorkGames.registerGame('contrail', {
         sn++;
       }
 
-      // Helper: generates volumetric puff clusters first, then fits the 2D underdeck strictly inside their footprint
-      function spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, sizeMin, sizeMax, flatRatio, density, budget = Infinity) {
-        const ca = Math.cos(rot), sa = Math.sin(rot);
-        const shelfScale = Math.min(halfW, halfL) * 0.85;
-        let maxAbsX = 0;
-        let maxAbsZ = 0;
-        let sumX = 0;
-        let sumZ = 0;
-        let spawned = 0;
-
-        for (let a = 0; a < anchors && n < CLOUD_CAP; a++) {
-          const isCenter = a === 0 && anchors > 2;
-          const ringCount = Math.max(1, anchors - (anchors > 2 ? 1 : 0));
-          const ringAng = (a / ringCount) * Math.PI * 2 + (r() - 0.5) * 0.75;
-          const ringRad = isCenter ? (r() * 0.22) : (0.42 + r() * 0.26);
-          const lx = Math.cos(ringAng) * ringRad * halfW;
-          const lz = Math.sin(ringAng) * ringRad * halfL;
-          const cx = sx + lx * ca - lz * sa;
-          const cz = sz + lx * sa + lz * ca;
-
-          const size = Math.max(sizeMin, Math.min(sizeMax, shelfScale * (0.90 + r() * 0.35)));
-          const ang = windAng + (r() - 0.5) * 0.45;
-          const pca = Math.cos(ang), psa = Math.sin(ang);
-          const many = Math.min(Math.round((low ? 10 : 18) + size / (low ? 220 : 110)), Math.max(4, Math.floor(budget / anchors)));
-
-          for (let k = 0; k < many && n < CLOUD_CAP; k++) {
-            const rr = Math.pow(r(), 0.62);
-            const t = r() * Math.PI * 2;
-            const px = Math.cos(t) * rr * size * 0.60;
-            const pz = Math.sin(t) * rr * size * 0.34;
-            const dome = Math.sqrt(Math.max(0, 1 - rr * rr));
-            const lift = dome * (0.25 + r() * 0.75);
-            const radX = size * (low ? 0.40 : 0.33) * (0.65 + 0.35 * dome) * (0.85 + r() * 0.35);
-            const radY = radX * (flatRatio + r() * 0.16);
-            const wx = cx + px * pca - pz * psa;
-            const wz = cz + px * psa + pz * pca;
-            pushPuff(wx, sy + lift * size * 0.26 + radY * 0.38, wz, radX, radY, lift, 0.95 + r() * 0.05);
-
-            // Track actual puff reach in the shelf's local rotated frame
-            const dx = wx - sx;
-            const dz = wz - sz;
-            const locX = Math.abs(dx * ca + dz * sa) + radX * 0.35;
-            const locZ = Math.abs(-dx * sa + dz * ca) + radX * 0.35;
-            if (locX > maxAbsX) maxAbsX = locX;
-            if (locZ > maxAbsZ) maxAbsZ = locZ;
-            sumX += wx;
-            sumZ += wz;
-            spawned++;
-          }
-        }
-
-        // Fit the 2D underdeck to 82% of the actual puff bounding box so puffs always overhang the flat edge
-        if (spawned > 0) {
-          const fitX = sumX / spawned;
-          const fitZ = sumZ / spawned;
-          pushSheet(fitX, sy, fitZ, maxAbsX * 0.82, maxAbsZ * 0.82, rot, 0.74, density);
-        }
-      }
-
       // Helper to push a sheet with custom RGB tint (used by two-layer underdeck weather).
       function pushSheetCol(x, y, z, halfW, halfL, rotY, shade, density, rr, gg, bb) {
         if (sn >= STRATUS_CAP) return;
@@ -1406,214 +1350,365 @@ WorkGames.registerGame('contrail', {
         n++;
       }
 
-      // 1. High-altitude stratus strips (softened width/edges along wind)
-      if (weather.mode !== 'haze' && weather.mode !== 'fogbank' && weather.mode !== 'underdeck') {
-        const stripCount = weather.mode === 'cirrus' ? 20 : weather.mode === 'overcast' ? 28 : 22;
+      function pushRainSource(x, y, z, halfW, halfL, rotY, weight = 1.0) {
+        if (weight <= 0 || halfW <= 0 || halfL <= 0) return;
+        rainSources.push({ x, y, z, halfW, halfL, rotY, weight });
+      }
+
+      // Helper: builds a dense, gap-free cluster of smaller rounded puffs using phyllotaxis
+      // disc packing, then fits the 2D underdeck strictly inside their actual puff hull.
+      function spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, sizeMin, sizeMax, flatRatio, density, budget = Infinity, opts = {}) {
+        const ca = Math.cos(rot), sa = Math.sin(rot);
+        const underScale = opts.underScale !== undefined ? opts.underScale : 0.78;
+        const sheetShade = opts.sheetShade !== undefined ? opts.sheetShade : 0.74;
+        const sheetDensity = opts.sheetDensity !== undefined ? opts.sheetDensity : density;
+        const liftScale = opts.liftScale !== undefined ? opts.liftScale : 0.25;
+        const puffScale = opts.puffScale !== undefined ? opts.puffScale : 1.0;
+        const shadeMin = opts.shadeMin !== undefined ? opts.shadeMin : 0.94;
+        const shadeMax = opts.shadeMax !== undefined ? opts.shadeMax : 1.04;
+        const tint = opts.tint || null;
+        const rainWeight = opts.rainWeight || 0;
+        const sheetYOff = opts.sheetYOff !== undefined ? opts.sheetYOff : 0;
+        const puffYOff = opts.puffYOff !== undefined ? opts.puffYOff : 0.40;
+        const golden = 2.399963229728653;
+        const baseAng = r() * Math.PI * 2;
+        const avgReach = Math.hypot(halfW, halfL) * 0.72;
+        const shelfScale = Math.min(halfW, halfL) * 0.88;
+        // Scale puff size gently with cell spacing so neighboring anchors always overlap seamlessly.
+        const spacingSize = (avgReach / Math.sqrt(Math.max(1, anchors))) * 1.48;
+        let maxAbsX = 0;
+        let maxAbsZ = 0;
+        let sumX = 0;
+        let sumZ = 0;
+        let spawned = 0;
+
+        for (let a = 0; a < anchors && n < CLOUD_CAP; a++) {
+          // Phyllotaxis disc packing keeps the center full (no donut gap between core and rim).
+          const frac = (a + 0.35) / Math.max(1, anchors);
+          const radDist = anchors === 1 ? 0 : Math.sqrt(frac) * 0.72;
+          const angPos = baseAng + a * golden + (r() - 0.5) * 0.38;
+          const lx = Math.cos(angPos) * radDist * halfW;
+          const lz = Math.sin(angPos) * radDist * halfL;
+          const cx = sx + lx * ca - lz * sa;
+          const cz = sz + lx * sa + lz * ca;
+
+          const rawSize = Math.max(shelfScale * 0.92, spacingSize) * (0.86 + r() * 0.30);
+          const size = Math.max(sizeMin, Math.min(sizeMax, rawSize));
+          const ang = windAng + (r() - 0.5) * 0.45;
+          const pca = Math.cos(ang), psa = Math.sin(ang);
+          const many = Math.min(
+            Math.round((low ? 10 : 18) + size / (low ? 220 : 115)),
+            Math.max(5, Math.floor(budget / Math.max(1, anchors))),
+          );
+
+          for (let k = 0; k < many && n < CLOUD_CAP; k++) {
+            const rr = Math.pow(r(), 0.60);
+            const t = r() * Math.PI * 2;
+            const px = Math.cos(t) * rr * size * 0.58;
+            const pz = Math.sin(t) * rr * size * 0.38;
+            const dome = Math.sqrt(Math.max(0, 1 - rr * rr));
+            const lift = dome * (0.28 + r() * 0.72);
+            const radX = size * (low ? 0.39 : 0.32) * puffScale * (0.68 + 0.32 * dome) * (0.84 + r() * 0.34);
+            const radY = radX * (flatRatio + r() * 0.16);
+            const wx = cx + px * pca - pz * psa;
+            const wz = cz + px * psa + pz * pca;
+            const wy = sy + lift * size * liftScale + radY * puffYOff;
+            const shadeK = shadeMin + (shadeMax - shadeMin) * lift;
+            if (tint) {
+              pushPuffCol(wx, wy, wz, radX, radY, lift, 0.95 + r() * 0.05, tint[0] * shadeK, tint[1] * shadeK, tint[2] * shadeK);
+            } else {
+              pushPuff(wx, wy, wz, radX, radY, lift, 0.95 + r() * 0.05, shadeK);
+            }
+
+            // Track actual puff reach in the shelf's local rotated frame
+            const dx = wx - sx;
+            const dz = wz - sz;
+            const locX = Math.abs(dx * ca + dz * sa) + radX * 0.35;
+            const locZ = Math.abs(-dx * sa + dz * ca) + radX * 0.35;
+            if (locX > maxAbsX) maxAbsX = locX;
+            if (locZ > maxAbsZ) maxAbsZ = locZ;
+            sumX += wx;
+            sumZ += wz;
+            spawned++;
+          }
+        }
+
+        // Fit the 2D underdeck strictly inside the actual puff hull so puffs always overhang softly.
+        if (spawned > 0) {
+          const fitX = sumX / spawned;
+          const fitZ = sumZ / spawned;
+          const uw = maxAbsX * underScale;
+          const ul = maxAbsZ * underScale;
+          const uy = sy + sheetYOff;
+          if (opts.noSheet !== true) {
+            if (tint) {
+              pushSheetCol(fitX, uy, fitZ, uw, ul, rot, sheetShade, sheetDensity, tint[0], tint[1], tint[2]);
+            } else {
+              pushSheet(fitX, uy, fitZ, uw, ul, rot, sheetShade, sheetDensity);
+            }
+          }
+          if (rainWeight > 0) pushRainSource(fitX, uy, fitZ, uw, ul, rot, rainWeight);
+        }
+      }
+
+      // 1. High-altitude stratus strips (softened width/edges along wind; omitted in storm/underdeck/sheet modes)
+      if (weather.mode !== 'haze' && weather.mode !== 'fogbank' && weather.mode !== 'underdeck' && weather.mode !== 'thunder') {
+        const stripCount = weather.mode === 'cirrus' ? 24 : weather.mode === 'overcast' ? 14 : 20;
         const sheetWindRot = Math.PI * 0.5 - windAng;
         for (let i = 0; i < stripCount && sn < STRATUS_CAP; i++) {
           const sx = (r() * 2 - 1) * 15500;
           const sz = (r() * 2 - 1) * 15500;
-          const sy = 5600 + r() * 1400;
+          const sy = (weather.mode === 'cirrus' ? 4900 : 5600) + r() * 1600;
           const rot = sheetWindRot + (r() - 0.5) * 0.16;
-          const halfLen = 2800 + r() * 2800;
-          const halfWid = 520 + r() * 440;
-          const dens = weather.mode === 'cirrus' ? 0.5 : 0.62;
+          const halfLen = 2800 + r() * 3200;
+          const halfWid = 460 + r() * 480;
+          const dens = weather.mode === 'cirrus' ? 0.52 : 0.45;
           pushSheet(sx, sy, sz, halfWid, halfLen, rot, 0.9, dens);
         }
       }
 
-      // 2. Main cloud formations (all volumetric cloud modes start from 2D shelves, kept clear of terrain peaks)
+      // 2. Main cloud formations (all volumetric cloud modes use smaller rounded puffs + tucked underdecks)
       let maxTerrainH = 0;
       if (heights) for (let i = 0; i < heights.length; i++) if (heights[i] > maxTerrainH) maxTerrainH = heights[i];
       const clearDeck = (base, pad = 280) => Math.max(base, maxTerrainH + pad);
       const sheetWindRot = Math.PI * 0.5 - windAng;
+
       if (weather.mode === 'underdeck') {
-        // Two-layer cloud sandwich: BOTH layers get matching horizontal base sheets AND sculpted
-        // volumetric puffs tinted identically so puffs and sheets blend into one solid mass.
+        // Two-layer sunset sandwich: BOTH layers are cohesive billowing seas of smaller rounded puffs
+        // with tightly tucked matching underdecks — never bare giant flat slabs slicing the sky.
         const cols = low ? 3 : 4;
         const cells = cols * cols;
-        const step = 28500 / cols;
-        const grow = step / 7200;
-        const lowerBase = clearDeck(1220, 320);
-        const upperBase = Math.max(3540, lowerBase + 1850);
+        const step = 26400 / cols;
+        const grow = step / 6600;
+        const lowerBase = clearDeck(1160, 290);
+        const upperBase = Math.max(3850, lowerBase + 2250);
         weatherLook.ceilingY = upperBase;
-        // Lower cloud sea: pale blue-grey billowing tops, shaded troughs, safely above terrain peaks.
+        const lowerBudget = Math.floor(CLOUD_CAP * 0.48);
+        const upperBudget = CLOUD_CAP - lowerBudget;
+
+        // Lower cloud sea: pale cool silver-blue rounded cumulus billows safely above terrain peaks.
         for (let c = 0; c < cells && sn < STRATUS_CAP; c++) {
-          const sx = ((c % cols) - (cols - 1) / 2) * step + (r() - 0.5) * 2000;
-          const sz = (Math.floor(c / cols) - (cols - 1) / 2) * step + (r() - 0.5) * 2000;
-          const sy = lowerBase + (r() - 0.5) * 160;
-          const rot = sheetWindRot + (r() - 0.5) * 0.3;
-          const halfW = (3800 + r() * 1300) * grow;
-          const halfL = (4200 + r() * 1500) * grow;
-          const lr = 0.78, lg = 0.85, lb = 0.96;
-          pushSheetCol(sx, sy, sz, halfW, halfL, rot, 0.76, 0.96, lr, lg, lb);
-          const anchors = low ? 3 : 5;
-          for (let a = 0; a < anchors && n < CLOUD_CAP; a++) {
-            const cx = sx + (r() - 0.5) * halfW * 1.15;
-            const cz = sz + (r() - 0.5) * halfL * 1.15;
-            const size = 1250 + r() * 1450;
-            const many = low ? 5 : 9;
-            for (let k = 0; k < many && n < CLOUD_CAP; k++) {
-              const radX = size * (0.38 + r() * 0.22);
-              const radY = radX * (0.32 + r() * 0.14);
-              const s = 0.88 + r() * 0.18;
-              pushPuffCol(cx + (r() - 0.5) * size, sy + 60 + r() * 190, cz + (r() - 0.5) * size, radX, radY, 0.5 + r() * 0.5, 0.95, lr * s, lg * s, lb * s);
-            }
-          }
-        }
-        // Upper brooding slate ceiling: matching sheets AND fluffy puffs underneath and above.
-        for (let c = 0; c < cells && sn < STRATUS_CAP; c++) {
-          if (r() < (weather.gapChance || 0.14)) continue;
-          const sx = ((c % cols) - (cols - 1) / 2) * step + (r() - 0.5) * 2200;
-          const sz = (Math.floor(c / cols) - (cols - 1) / 2) * step + (r() - 0.5) * 2200;
-          const sy = upperBase + (r() - 0.5) * 200;
+          const sx = ((c % cols) - (cols - 1) / 2) * step + (r() - 0.5) * 1200;
+          const sz = (Math.floor(c / cols) - (cols - 1) / 2) * step + (r() - 0.5) * 1200;
+          const sy = lowerBase + (r() - 0.5) * 180;
           const rot = sheetWindRot + (r() - 0.5) * 0.25;
-          const halfW = (3900 + r() * 1300) * grow;
-          const halfL = (4300 + r() * 1500) * grow;
-          const rift = r() < 0.25;
-          const ur = rift ? 0.74 : 0.48;
-          const ug = rift ? 0.82 : 0.57;
-          const ub = rift ? 0.94 : 0.74;
-          pushSheetCol(sx, sy, sz, halfW, halfL, rot, 0.35, rift ? 0.7 : 0.96, ur, ug, ub);
-          const anchors = low ? 3 : 5;
-          for (let a = 0; a < anchors && n < CLOUD_CAP; a++) {
-            const cx = sx + (r() - 0.5) * halfW * 1.1;
-            const cz = sz + (r() - 0.5) * halfL * 1.1;
-            const size = 1250 + r() * 1500;
-            const many = low ? 5 : 9;
-            for (let k = 0; k < many && n < CLOUD_CAP; k++) {
-              const radX = size * (0.38 + r() * 0.22);
-              const radY = radX * (0.36 + r() * 0.16);
-              const above = k % 2 === 0;
-              const py = above ? sy + radY * 0.42 + r() * 140 : sy - radY * 0.26 - r() * 90;
-              const s = above ? 1.12 + r() * 0.18 : 0.88 + r() * 0.16;
-              pushPuffCol(cx + (r() - 0.5) * size, py, cz + (r() - 0.5) * size, radX, radY, above ? 0.8 : 0.2, 0.94, ur * s, ug * s, ub * s);
-            }
-          }
+          const halfW = (3200 + r() * 850) * grow;
+          const halfL = (3500 + r() * 900) * grow;
+          const anchors = low ? 5 : 8;
+          const perCell = Math.max(12, Math.floor((lowerBudget - n) / Math.max(1, cells - c)));
+          spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, 1050, 2100, 0.70, 0.98, perCell, {
+            tint: [0.80, 0.87, 0.97],
+            sheetShade: 0.72,
+            underScale: 0.76,
+            liftScale: 0.20,
+            puffScale: 1.06,
+            shadeMin: 0.92,
+            shadeMax: 1.06,
+          });
+        }
+
+        // Upper brooding slate ceiling: overlapping rounded puff banks leaving a wide golden horizon slot.
+        const upperStartN = n;
+        for (let c = 0; c < cells && sn < STRATUS_CAP; c++) {
+          // Occasional thin rift on outer edge cells only so there's never a gaping square hole overhead.
+          const isEdge = (c % cols === 0 || c % cols === cols - 1 || c < cols || c >= cells - cols);
+          const rift = isEdge && r() < (weather.gapChance || 0.14);
+          const sx = ((c % cols) - (cols - 1) / 2) * step + (r() - 0.5) * 1300;
+          const sz = (Math.floor(c / cols) - (cols - 1) / 2) * step + (r() - 0.5) * 1300;
+          const sy = upperBase + (r() - 0.5) * 190;
+          const rot = sheetWindRot + (r() - 0.5) * 0.22;
+          const halfW = (rift ? 2400 : 3350 + r() * 900) * grow;
+          const halfL = (rift ? 2600 : 3650 + r() * 950) * grow;
+          const anchors = low ? 5 : (rift ? 5 : 8);
+          const perCell = Math.max(12, Math.floor((upperBudget - (n - upperStartN)) / Math.max(1, cells - c)));
+          const tint = rift ? [0.70, 0.79, 0.92] : [0.54, 0.63, 0.79];
+          spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, 1100, 2200, 0.68, rift ? 0.88 : 0.98, perCell, {
+            tint,
+            sheetShade: rift ? 0.48 : 0.30,
+            sheetDensity: rift ? 0.82 : 0.98,
+            underScale: 0.76,
+            liftScale: 0.18,
+            puffScale: 1.08,
+            puffYOff: 0.26,
+            sheetYOff: -30,
+            shadeMin: 0.86,
+            shadeMax: 1.08,
+            rainWeight: rift ? 0 : 0.55,
+          });
         }
       } else if (weather.mode === 'overcast') {
+        // Cohesive rolling overcast deck built from overlapping smaller rounded puff banks.
         const cols = low ? 3 : 4;
         const cells = cols * cols;
-        const step = 27200 / cols;
-        const grow = step / 6800;
-        const anchors = low ? 4 : 6;
+        const step = 25800 / cols;
+        const grow = step / 6450;
+        const anchors = low ? 6 : 9;
         const deckBase = clearDeck(2450, 300);
         weatherLook.ceilingY = deckBase;
         for (let c = 0; c < cells && sn < STRATUS_CAP; c++) {
-          if (r() < (weather.gapChance || 0)) continue;
-          const sx = ((c % cols) - (cols - 1) / 2) * step + (r() - 0.5) * 2400;
-          const sz = (Math.floor(c / cols) - (cols - 1) / 2) * step + (r() - 0.5) * 2400;
-          const sy = deckBase + (r() - 0.5) * 220;
-          const rot = sheetWindRot + (r() - 0.5) * 0.28;
-          const halfW = (3800 + r() * 1400) * grow;
-          const halfL = (4200 + r() * 1600) * grow;
-          spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, 1100, 2400, 0.68, 1.0, (CLOUD_CAP - n) / (cells - c));
+          const sx = ((c % cols) - (cols - 1) / 2) * step + (r() - 0.5) * 1400;
+          const sz = (Math.floor(c / cols) - (cols - 1) / 2) * step + (r() - 0.5) * 1400;
+          const sy = deckBase + (r() - 0.5) * 200;
+          const rot = sheetWindRot + (r() - 0.5) * 0.26;
+          // Vary bank size subtly instead of deleting whole cells, giving soft natural sky breaks.
+          const thin = r() < (weather.gapChance || 0.16);
+          const halfW = (thin ? 2350 : 3250 + r() * 950) * grow;
+          const halfL = (thin ? 2650 : 3550 + r() * 1050) * grow;
+          const cellAnchors = thin ? Math.max(4, anchors - 3) : anchors;
+          const perCell = Math.max(12, Math.floor((CLOUD_CAP - n) / Math.max(1, cells - c)));
+          spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, cellAnchors, 980, 2100, 0.70, thin ? 0.90 : 1.0, perCell, {
+            underScale: 0.76,
+            sheetShade: thin ? 0.62 : 0.44,
+            liftScale: 0.22,
+            puffScale: 1.05,
+            shadeMin: thin ? 0.92 : 0.84,
+            shadeMax: 1.04,
+            rainWeight: thin ? 0 : 0.8,
+          });
         }
       } else if (weather.mode === 'strato') {
-        const deckY = clearDeck(2200 + r() * 500, 300);
-        const shelfCount = low ? 5 : 8;
+        // Broken cloud: distinct flat-bottomed stratocumulus banks built from crisp smaller rounded puffs.
+        const deckY = clearDeck(2200 + r() * 450, 300);
+        weatherLook.ceilingY = deckY;
+        const shelfCount = low ? 7 : 11;
         for (let s = 0; s < shelfCount && sn < STRATUS_CAP; s++) {
-          const sx = (r() * 2 - 1) * 11500;
-          const sz = (r() * 2 - 1) * 11500;
-          const sy = deckY + (r() - 0.5) * 220;
-          const rot = sheetWindRot + (r() - 0.5) * 0.28;
-          const halfW = 2600 + r() * 1500;
-          const halfL = 3200 + r() * 1800;
-          const anchors = low ? 4 : 7;
-          spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, 1100, 2400, 0.68, 1.0, (CLOUD_CAP - n) / (shelfCount - s));
+          const sx = (r() * 2 - 1) * 12000;
+          const sz = (r() * 2 - 1) * 12000;
+          const sy = deckY + (r() - 0.5) * 260;
+          const rot = sheetWindRot + (r() - 0.5) * 0.34;
+          const small = s >= shelfCount - 3;
+          const halfW = small ? (1200 + r() * 750) : (2100 + r() * 1100);
+          const halfL = small ? (1450 + r() * 850) : (2550 + r() * 1250);
+          const anchors = small ? (low ? 3 : 4) : (low ? 5 : 8);
+          const perShelf = Math.max(12, Math.floor((CLOUD_CAP - n) / Math.max(1, shelfCount - s)));
+          spawnShelfCluster(sx, sy, sz, halfW, halfL, rot, anchors, 880, 1950, 0.72, 0.98, perShelf, {
+            underScale: 0.77,
+            sheetShade: small ? 0.76 : 0.62,
+            liftScale: 0.26,
+            rainWeight: small ? 0 : 0.5,
+          });
         }
       } else if (weather.mode === 'thunder') {
-        // Towering thunderheads: flared lower cumulus base + tall central pillar + wide anvil top
-        const baseFloor = clearDeck(1450, 280);
-        weatherLook.ceilingY = baseFloor + 650;
-        const shelfCount = low ? 5 : 8;
+        // Sculpted towering cumulonimbus thunderheads: dense filled dark base + overlapping
+        // cauliflower column + flaring rounded anvil cap, all built from smaller rounded puffs.
+        const baseFloor = clearDeck(1780, 320);
+        weatherLook.ceilingY = baseFloor + 260;
+        const shelfCount = low ? 6 : 10;
+        const golden = 2.399963229728653;
+
         for (let s = 0; s < shelfCount && sn < STRATUS_CAP; s++) {
           const sx = (r() * 2 - 1) * 12500;
           const sz = (r() * 2 - 1) * 12500;
-          const base = baseFloor + r() * 550;
-          const rot = sheetWindRot + (r() - 0.5) * 0.35;
+          const base = baseFloor + r() * 380;
+          const rot = sheetWindRot + (r() - 0.5) * 0.38;
           const ca = Math.cos(rot), sa = Math.sin(rot);
-          const towers = low ? 2 : 3;
+          const size = 1550 + r() * 950;
+          const towerH = size * (1.20 + r() * 0.35);
+          const budget = Math.max(24, Math.floor((CLOUD_CAP - n) / Math.max(1, shelfCount - s)));
 
+          // 1. Dense filled dark cumulus base bank (no hollow ring!)
           let maxBaseX = 0;
           let maxBaseZ = 0;
           let sumBaseX = 0;
           let sumBaseZ = 0;
           let baseCount = 0;
-
-          for (let a = 0; a < towers && n < CLOUD_CAP; a++) {
-            const lx = (r() * 2 - 1) * 900;
-            const lz = (r() * 2 - 1) * 1200;
+          const baseAnchors = low ? 6 : 10;
+          const baseMany = Math.max(4, Math.min(low ? 5 : 8, Math.floor((budget * 0.42) / baseAnchors)));
+          const baseRot = r() * Math.PI * 2;
+          for (let a = 0; a < baseAnchors && n < CLOUD_CAP; a++) {
+            const frac = (a + 0.3) / baseAnchors;
+            const rd = Math.sqrt(frac) * size * 1.15;
+            const ang = baseRot + a * golden + (r() - 0.5) * 0.35;
+            const lx = Math.cos(ang) * rd;
+            const lz = Math.sin(ang) * rd * 0.85;
             const cx = sx + lx * ca - lz * sa;
             const cz = sz + lx * sa + lz * ca;
-            const size = 1400 + r() * 1700;
-
-            // 1. Flared dark cumulus base skirt around the foot of the pillar
-            const skirtMany = low ? 6 : 10;
-            for (let b = 0; b < skirtMany && n < CLOUD_CAP; b++) {
-              const ang = (b / skirtMany) * Math.PI * 2 + (r() - 0.5) * 0.5;
-              const rad = size * (0.48 + r() * 0.34);
-              const wx = cx + Math.cos(ang) * rad;
-              const wz = cz + Math.sin(ang) * rad * 0.85;
-              const radX = size * (0.34 + r() * 0.14);
-              const radY = radX * 0.62;
-              pushPuff(wx, base + radY * 0.45 + r() * 120, wz, radX, radY, 0.08 + r() * 0.12, 0.96, 0.72);
+            for (let k = 0; k < baseMany && n < CLOUD_CAP; k++) {
+              const rr = Math.pow(r(), 0.65);
+              const t = r() * Math.PI * 2;
+              const wx = cx + Math.cos(t) * rr * size * 0.34;
+              const wz = cz + Math.sin(t) * rr * size * 0.30;
+              const radX = size * (0.25 + r() * 0.11);
+              const radY = radX * (0.68 + r() * 0.14);
+              const wy = base + radY * 0.36 + r() * size * 0.14;
+              pushPuff(wx, wy, wz, radX, radY, 0.10 + r() * 0.18, 0.97 + r() * 0.03, 0.64 + r() * 0.14);
 
               const dx = wx - sx;
               const dz = wz - sz;
-              const locX = Math.abs(dx * ca + dz * sa) + radX * 0.3;
-              const locZ = Math.abs(-dx * sa + dz * ca) + radX * 0.3;
+              const locX = Math.abs(dx * ca + dz * sa) + radX * 0.35;
+              const locZ = Math.abs(-dx * sa + dz * ca) + radX * 0.35;
               if (locX > maxBaseX) maxBaseX = locX;
               if (locZ > maxBaseZ) maxBaseZ = locZ;
               sumBaseX += wx;
               sumBaseZ += wz;
               baseCount++;
             }
+          }
 
-            // 2. Vertical convective pillar + spreading upper anvil
-            const many = low ? 14 : 24;
-            for (let k = 0; k < many && n < CLOUD_CAP; k++) {
-              const hFrac = k / many;
-              const spread = hFrac > 0.72 ? 0.88 : (0.50 - hFrac * 0.20);
-              const rr = Math.pow(r(), 0.65);
-              const t = r() * Math.PI * 2;
-              const px = Math.cos(t) * rr * size * spread;
-              const pz = Math.sin(t) * rr * size * spread * 0.7;
-              const radX = size * (hFrac > 0.75 ? 0.40 : 0.30) * (0.85 + r() * 0.3);
-              const radY = radX * (hFrac > 0.75 ? 0.48 : 0.82);
-              const y = base + hFrac * size * 1.15 + radY * 0.45;
-              const shade = 0.74 + hFrac * 0.34;
-              pushPuff(cx + px * ca - pz * sa, y, cz + px * sa + pz * ca, radX, radY, hFrac, 0.96 + r() * 0.04, shade);
+          // 2. Overlapping tiered cauliflower column rising seamlessly into a rounded spreading anvil.
+          const tiers = low ? 5 : 7;
+          const remaining = Math.max(tiers * 6, budget - baseCount);
+          const perTier = Math.floor(remaining / tiers);
+          for (let ti = 0; ti < tiers && n < CLOUD_CAP; ti++) {
+            const hFrac = (ti + 0.35) / tiers;
+            // Taper gently through the waist, then flare smoothly outward into a rounded anvil crown.
+            const anvil = hFrac > 0.66 ? Math.pow((hFrac - 0.66) / 0.34, 1.35) : 0;
+            const spread = (0.68 - hFrac * 0.24) + anvil * 0.85;
+            const count = ti === tiers - 1 ? perTier + 4 : perTier;
+            const tierY = base + size * 0.18 + hFrac * towerH;
+            const driftAlong = anvil * size * 0.32;
+            const shadeBase = 0.72 + hFrac * 0.38;
+            for (let k = 0; k < count && n < CLOUD_CAP; k++) {
+              const frac = (k + 0.3) / Math.max(1, count);
+              const rr = Math.sqrt(frac) * size * spread;
+              const ang = ti * 1.1 + k * golden + (r() - 0.5) * 0.4;
+              const lx = Math.cos(ang) * rr * 0.92;
+              const lz = Math.sin(ang) * rr * 0.80 + driftAlong;
+              const wx = sx + lx * ca - lz * sa;
+              const wz = sz + lx * sa + lz * ca;
+              const radX = size * (anvil > 0 ? (0.28 + r() * 0.11) : (0.26 + r() * 0.12));
+              const radY = radX * (anvil > 0.3 ? (0.62 + r() * 0.16) : (0.74 + r() * 0.16));
+              const wy = tierY + (r() - 0.5) * size * 0.16 + radY * 0.22;
+              pushPuff(wx, wy, wz, radX, radY, Math.min(1, hFrac + 0.1), 0.96 + r() * 0.04, shadeBase + (r() - 0.35) * 0.10);
             }
           }
 
-          // Size the base underdeck strictly to 78% of the lower base puffs so it never pokes out
+          // Fit dark storm underdeck strictly inside the filled base puffs and register as a heavy rain source.
           if (baseCount > 0) {
-            pushSheet(sumBaseX / baseCount, base + 90, sumBaseZ / baseCount, maxBaseX * 0.78, maxBaseZ * 0.78, rot, 0.28, 1.0);
+            const fitX = sumBaseX / baseCount;
+            const fitZ = sumBaseZ / baseCount;
+            const uw = maxBaseX * 0.76;
+            const ul = maxBaseZ * 0.76;
+            pushSheet(fitX, base + 40, fitZ, uw, ul, rot, 0.24, 1.0);
+            pushRainSource(fitX, base + 40, fitZ, uw, ul, rot, 1.0);
           }
         }
       } else if (weather.mode === 'cirrus') {
-        // Clear weather: a scatter of thin, high wisps stretched along the wind.
-        const wisps = low ? Math.round((weather.count || 26) * 0.6) : weather.count || 26;
-        for (let i = 0; i < wisps && n < CLOUD_CAP && sn < STRATUS_CAP; i++) {
-          const cx = (r() * 2 - 1) * 14000;
-          const cz = (r() * 2 - 1) * 14000;
-          const sheetRot = sheetWindRot + (r() - 0.5) * 0.3;
-          const ca = Math.cos(sheetRot), sa = Math.sin(sheetRot);
-          const size = 1400 + r() * 2200;
-          const base = 4400 + r() * 1200;
-          // Bright, stretched stratus under-ribbon aligned with the cirrus puffs
-          pushSheet(cx, base - 45, cz, size * 0.24, size * 1.15, sheetRot, 0.92, 0.62);
-          const many = low ? 8 : 14;
-          for (let k = 0; k < many && n < CLOUD_CAP; k++) {
-            const along = ((k / many) - 0.5) * size * 1.8 + (r() - 0.5) * 220;
-            const across = (r() - 0.5) * size * 0.20;
-            const radX = size * (0.36 + r() * 0.20);
-            const radY = radX * (0.26 + r() * 0.10);
-            pushPuff(cx + along * ca - across * sa, base + (r() - 0.5) * 110, cz + along * sa + across * ca, radX, radY, 0.80 + r() * 0.20, 0.78 + r() * 0.18);
-          }
+        // Clear weather: sleek pure high-altitude feathered sheets aligned with the wind
+        // (no blobby flat puffs clipping through strips), plus a few small high puff wisps.
+        const ribbons = low ? Math.round((weather.count || 26) * 0.5) : Math.round((weather.count || 26) * 0.7);
+        for (let i = 0; i < ribbons && sn < STRATUS_CAP; i++) {
+          const cx = (r() * 2 - 1) * 14500;
+          const cz = (r() * 2 - 1) * 14500;
+          const sheetRot = sheetWindRot + (r() - 0.5) * 0.22;
+          const size = 1600 + r() * 2400;
+          const base = 4400 + r() * 1400;
+          pushSheet(cx, base, cz, size * 0.24, size * 1.15, sheetRot, 0.92, 0.56 + r() * 0.16);
+        }
+        // Occasional dainty fair-weather puff wisps kept well below the cirrus ribbons.
+        const wisps = low ? 3 : 5;
+        const wispBase = clearDeck(2850, 300);
+        for (let w = 0; w < wisps && n < CLOUD_CAP; w++) {
+          const sx = (r() * 2 - 1) * 13500;
+          const sz = (r() * 2 - 1) * 13500;
+          const sy = wispBase + r() * 700;
+          spawnShelfCluster(sx, sy, sz, 750 + r() * 450, 950 + r() * 550, sheetWindRot + (r() - 0.5) * 0.4, 2, 720, 1250, 0.74, 0.92, Infinity, {
+            underScale: 0.72,
+            sheetShade: 0.80,
+          });
         }
       } else if (weather.mode === 'haze' || weather.mode === 'fogbank') {
+        // Pure 2D sheets — clean desert haze / valley fog look preserved as-is.
         const isFog = weather.mode === 'fogbank';
         const bands = low ? 10 : 16;
         for (let i = 0; i < bands && sn < STRATUS_CAP; i++) {
@@ -1626,6 +1721,7 @@ WorkGames.registerGame('contrail', {
           pushSheet(cx, base, cz, halfW, halfL, rot, 0.70, isFog ? 0.56 : 0.44);
         }
       } else {
+        // Fair-weather cumulus: the hero cloud look preserved with crisp rounded smaller puffs.
         const shelfCount = low ? 7 : 12;
         const cumBase = clearDeck(1650, 260);
         for (let s = 0; s < shelfCount && sn < STRATUS_CAP; s++) {
@@ -1640,9 +1736,9 @@ WorkGames.registerGame('contrail', {
         }
       }
 
-
       cloudPuffs = new Float32Array(puffs);
       cloudDeckShelves = shelves;
+      cloudRainSources = rainSources;
       cloudMode = weather.mode;
       const [vr, vg, vb] = weather.veil || [0.886, 0.91, 0.94];
       veilU.veilColor.value.setRGB(vr, vg, vb).multiply(col);
@@ -1849,7 +1945,7 @@ WorkGames.registerGame('contrail', {
     function updateRain(dt) {
       const wId = activeWeather ? activeWeather.id : '';
       const wGain = RAIN_BY_WEATHER[wId] || 0;
-      const on = sortie && prefs.quality !== 'low' && wGain > 0;
+      const on = sortie && prefs.quality !== 'low' && wGain > 0 && cloudRainSources.length > 0;
       if (!on) {
         rainShafts = [];
         rainCurtains.count = 0;
@@ -1858,41 +1954,72 @@ WorkGames.registerGame('contrail', {
       const cam = camera.position;
       const wx = cloudU.wind.value.x;
       const wz = cloudU.wind.value.y;
-      const ceilY = Math.max(850, weatherLook.ceilingY || 1450);
-      const want = Math.max(3, Math.round(RAIN_CAP * wGain));
-      // Advance existing shafts with the wind and retire expired or distant ones.
+      const t = fxU.time.value;
+      const offX = wx * t;
+      const offZ = wz * t;
+      const want = Math.max(2, Math.round(RAIN_CAP * wGain));
+      // Advance existing shafts and retire expired or distant ones (position stays locked to parent cloud).
       for (let i = rainShafts.length - 1; i >= 0; i--) {
         const s = rainShafts[i];
         s.age += dt;
-        s.x += wx * dt;
-        s.z += wz * dt;
-        if (s.age >= s.life || Math.hypot(s.x - cam.x, s.z - cam.z) > 12500) {
+        const sx = s.baseX + offX;
+        const sz = s.baseZ + offZ;
+        if (s.age >= s.life || Math.hypot(sx - cam.x, sz - cam.z) > 14000) {
           rainShafts.splice(i, 1);
         }
       }
-      // Sporadically spawn new rain shafts under clouds around the camera.
-      if (rainShafts.length < want && Math.random() < Math.min(1, dt * 1.4)) {
-        const a = Math.random() * Math.PI * 2;
-        const d = 1400 + Math.random() * 6800;
-        const rx = cam.x + Math.cos(a) * d;
-        const rz = cam.z + Math.sin(a) * d;
-        const gY = groundAt(rx, rz);
-        const topY = Math.max(gY + 520, ceilY - 80 + Math.random() * 140);
-        const h = Math.max(420, topY - gY);
-        const hw = 240 + Math.random() * 360;
-        rainShafts.push({
-          x: rx,
-          y: gY + h * 0.5,
-          z: rz,
-          hw,
-          hh: h * 0.52,
-          age: 0,
-          life: 10 + Math.random() * 10,
-          seed: Math.random(),
-          alpha: (0.28 + Math.random() * 0.28) * wGain,
-        });
+      // Spawn new rain shafts strictly underneath actual cloud bases within range of the camera.
+      if (rainShafts.length < want && Math.random() < Math.min(1, dt * 1.8)) {
+        const cands = [];
+        for (let i = 0; i < cloudRainSources.length; i++) {
+          const src = cloudRainSources[i];
+          const cx = src.x + offX;
+          const cz = src.z + offZ;
+          const dist = Math.hypot(cx - cam.x, cz - cam.z);
+          if (dist < 12500) cands.push({ src, dist });
+        }
+        if (cands.length) {
+          // Weighted pick preferring heavier rain bases (thunderheads / thick overcast).
+          let totalW = 0;
+          for (const c of cands) totalW += c.src.weight;
+          let pick = Math.random() * totalW;
+          let chosen = cands[0].src;
+          for (const c of cands) {
+            pick -= c.src.weight;
+            if (pick <= 0) {
+              chosen = c.src;
+              break;
+            }
+          }
+          // Sample strictly inside the cloud's tucked underdeck footprint (radius <= 0.48).
+          const ca = Math.cos(chosen.rotY);
+          const sa = Math.sin(chosen.rotY);
+          const rr = Math.sqrt(Math.random()) * 0.48;
+          const ang = Math.random() * Math.PI * 2;
+          const lx = Math.cos(ang) * rr * chosen.halfW;
+          const lz = Math.sin(ang) * rr * chosen.halfL;
+          const baseX = chosen.x + lx * ca - lz * sa;
+          const baseZ = chosen.z + lx * sa + lz * ca;
+          const gY = groundAt(baseX + offX, baseZ + offZ);
+          const topY = chosen.y + 60;
+          const h = Math.max(360, topY - gY);
+          const hw = clamp(Math.min(chosen.halfW, chosen.halfL) * (0.24 + Math.random() * 0.16), 220, 680);
+          rainShafts.push({
+            baseX,
+            baseZ,
+            topY,
+            gY,
+            hw,
+            hh: h * 0.52,
+            y: gY + h * 0.5,
+            age: 0,
+            life: 11 + Math.random() * 11,
+            seed: Math.random(),
+            alpha: (0.28 + Math.random() * 0.24) * wGain * chosen.weight,
+          });
+        }
       }
-      rainCol.copy(scene.fog.color).lerp(new THREE.Color(0.68, 0.72, 0.78), 0.45);
+      rainCol.copy(scene.fog.color).lerp(new THREE.Color(0.58, 0.64, 0.72), 0.50);
       let n = 0;
       for (const s of rainShafts) {
         if (n >= RAIN_CAP) break;
@@ -1902,9 +2029,9 @@ WorkGames.registerGame('contrail', {
         if (a < 0.02) continue;
         const o3 = n * 3;
         const o4 = n * 4;
-        rainCurtains.centre[o3] = s.x;
+        rainCurtains.centre[o3] = s.baseX + offX;
         rainCurtains.centre[o3 + 1] = s.y;
-        rainCurtains.centre[o3 + 2] = s.z;
+        rainCurtains.centre[o3 + 2] = s.baseZ + offZ;
         rainCurtains.info[o4] = s.hw;
         rainCurtains.info[o4 + 1] = s.hh;
         rainCurtains.info[o4 + 2] = 0.85;
@@ -2397,6 +2524,7 @@ WorkGames.registerGame('contrail', {
       autumn:    ['cumulus', 'cumulus', 'broken', 'overcast', 'underdeck', 'clear', 'lowfog'],
       arctic:    ['overcast', 'underdeck', 'broken', 'clear', 'clear'],
       mediterranean: ['clear', 'clear', 'cumulus', 'haze', 'underdeck'],
+      cloudcity: ['underdeck', 'cumulus', 'clear', 'broken'],
     };
 
 
@@ -2424,6 +2552,7 @@ WorkGames.registerGame('contrail', {
       desert: { name: 'Desert', land: ['#e8d4a2', '#d2b27a', '#bb945e', '#a47c5c', '#f2e8d4'], tree: 0x707040, trees: 'crowns', forest: [0.66, 0.7], snow: 1.8, shallow: 0x4cc6b2 },
       autumn: { name: 'Autumn', land: ['#d2c290', '#8e8a4c', '#6e6438', '#7a7068', '#e6eaee'], tree: 0x985a30, floor: 0x5f5a32, treeCols: [0x985a30, 0xa8863e, 0x7a4028, 0x55653a], forest: [0.52, 0.58] },
       arctic: { name: 'Arctic', land: ['#c4ced3', '#8c9b92', '#74837b', '#72767d', '#f3f6f9'], tree: 0x22382c, trees: 'cones', forest: [0.55, 0.6], snow: 0.55, sea: 0x1b3346, shallow: 0x3f7f8c },
+      cloudcity: { name: 'Cloud City', land: ['#dce8f2', '#c8d6e4', '#9aaec2', '#7e93aa', '#f2f7fb'], tree: 0x4b7f98, forest: [1, 1], snow: 2.0, sea: 0x11497c, shallow: 0x2c8fb8 },
     };
     // Cohesive biome ↔ terrain matrix: each terrain only rolls biomes that suit its geography.
     // Mediterranean is exclusively paired with Massif (optionally blending down into flatlands).
@@ -2453,6 +2582,7 @@ WorkGames.registerGame('contrail', {
       tropical: { amount: 0.85, top: 480, patch: [0.34, 0.48], hedge: 0.84, tints: [[1, 1, 1], [0.85, 1, 0.82], [1.14, 1.14, 0.86], [1.05, 1.18, 0.95], [0.96, 0.86, 0.7], [1.2, 1.24, 1]] },
       desert: { amount: 0.7, top: 45, patch: [0.6, 0.66], hedge: 0.86, tints: [[1, 1, 1], [0.62, 0.92, 0.55], [0.7, 0.95, 0.6], [0.92, 0.85, 0.7], [0.56, 0.82, 0.5], [1.05, 1, 0.9]] },
       arctic: { amount: 0, top: 0, patch: [1, 1], hedge: 1, tints: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]] },
+      cloudcity: { amount: 0, top: 0, patch: [1, 1], hedge: 1, tints: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]] },
     };
     function weighted(r, table) {
       const list = Object.entries(table);
@@ -4383,6 +4513,21 @@ WorkGames.registerGame('contrail', {
         powerKinds: ['solar', 'thermal', 'wind'],
         roofStyle: 'flat',
       },
+      cloudcity: {
+        name: 'Cloud Citadel',
+        walls: [0xf2f6fa, 0xe1eaf2, 0xd0ddea, 0xffffff],
+        frame: 0x45607c,
+        deck: 0xdce6f0,
+        runway: 0x4b5c6e,
+        glass: 0x2f7ea8,
+        accent: 0x3ec6ee,
+        accent2: 0xe6a64c,
+        glow: 0x62e2ff,
+        lawn: 0x4e8a78,
+        pool: 0x2aa8d4,
+        powerKinds: ['solar', 'wind', 'fusion'],
+        roofStyle: 'vault',
+      },
     };
     const archStyleOf = (spec) => ARCH_STYLES[(spec && spec.biome) || 'temperate'] || ARCH_STYLES.temperate;
     // Slowly rotating scenery sub-meshes (wind turbine rotors, radar dishes) cleared on rebuild.
@@ -4793,6 +4938,217 @@ WorkGames.registerGame('contrail', {
       for (const b of city.solids) addSolid(b);
       detailGroup.add(group);
       towns.push(city);
+    }
+
+    /** Cloud City floating sky-island biome: real cities elevated over open ocean on tapered hulls
+     *  with a blue hazy stipple-dithered trail underneath and interconnected skybridges. */
+    function buildFloatingCityIslands(seed, style, sunDir, low) {
+      const r = rng(seed + 777);
+      const hullMat = P(0xe4edf5, { tex: 'concrete' });
+      const hullRibMat = P(0x4a6480, { tex: 'concrete' });
+      const hullDarkMat = P(0x2d4258, { tex: 'concrete' });
+      const rimGlowMat = B(style.glow);
+      const deckMat = P(style.deck, { tex: 'plaza' });
+      const bridgeMat = P(0xd2e0ec, { tex: 'concrete' });
+      const bridgeRailMat = B(style.glow);
+
+      // Shared stipple-dithered blue hazy trail shader underneath each floating island.
+      const plumeMat = keep(new THREE.ShaderMaterial({
+        uniforms: { ...fxU },
+        side: THREE.DoubleSide,
+        vertexShader: `uniform float fogNear; uniform float fogFar;
+          varying vec2 vUv; varying float vFog;
+          void main(){
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mv;
+            vFog = smoothstep(fogNear, fogFar, -mv.z);
+          }`,
+        fragmentShader: `uniform float time; uniform vec3 fogColor;
+          varying vec2 vUv; varying float vFog;
+          ${STIPPLE}
+          void main(){
+            // vUv.y: 1 at the hull underside -> 0 at the bottom tip of the trail.
+            float t = clamp(vUv.y, 0.0, 1.0);
+            float streak = 0.68 + 0.32 * sin(vUv.x * 37.699 + time * 1.6 + (1.0 - t) * 7.0)
+                                * (0.78 + 0.22 * cos(vUv.x * 18.85 - time * 2.3));
+            float pulse = 0.88 + 0.12 * sin(time * 2.4 - t * 6.0);
+            float cov = pow(t, 0.82) * smoothstep(0.0, 0.14, t) * streak * pulse * 0.82;
+            if (cov < 0.05) discard;
+            STIPPLE_CUT(cov)
+            vec3 topCol = vec3(0.46, 0.88, 1.00);
+            vec3 midCol = vec3(0.24, 0.58, 0.92);
+            vec3 botCol = vec3(0.16, 0.36, 0.68);
+            vec3 col = t > 0.52 ? mix(midCol, topCol, (t - 0.52) / 0.48) : mix(botCol, midCol, t / 0.52);
+            gl_FragColor = vec4(mix(col, fogColor, vFog * 0.72), 1.0);
+          }`,
+      }));
+
+      // Plan 1 central metro citadel + 4 satellite city islands in an organic ring over the ocean.
+      const islands = [
+        { x: 0, z: 0, y: 860, tier: 'metro', rad: 1080 },
+      ];
+      const satCount = low ? 3 : 4;
+      const baseAng = r() * Math.PI * 2;
+      for (let i = 0; i < satCount; i++) {
+        const ang = baseAng + (i / satCount) * Math.PI * 2 + (r() - 0.5) * 0.35;
+        const dist = 3100 + r() * 900;
+        const y = 660 + r() * 340;
+        const tier = i % 2 === 0 ? 'city' : 'town';
+        const rad = tier === 'city' ? 760 + r() * 110 : 600 + r() * 90;
+        islands.push({
+          x: Math.cos(ang) * dist,
+          z: Math.sin(ang) * dist,
+          y,
+          tier,
+          rad,
+        });
+      }
+
+      // Build each floating island: elevated real city + tapered Cloud City hull + dithered blue trail.
+      for (let i = 0; i < islands.length; i++) {
+        const isl = islands[i];
+        const land = (px, pz) => (Math.hypot(px - isl.x, pz - isl.z) <= isl.rad ? isl.y : -500);
+        const shape = Contrail.survey(land, isl.x, isl.z, isl.tier);
+        const city = Contrail.makeCity({
+          x: isl.x,
+          z: isl.z,
+          tier: isl.tier,
+          shape,
+          seed: seed + 131 * i + 17,
+          land,
+          style,
+          biome: 'cloudcity',
+          sun: { x: sunDir.x, y: sunDir.y, z: sunDir.z },
+          low,
+        });
+        addTown(city);
+
+        const g = new THREE.Group();
+        g.position.set(isl.x, isl.y, isl.z);
+
+        // Top deck cap slightly wider than the city edge so buildings never float over nothing.
+        const rTop = isl.rad * 1.04;
+        const capH = 26;
+        const cap = new THREE.Mesh(archCylGeo(24), deckMat);
+        cap.scale.set(rTop, capH, rTop);
+        cap.position.y = -capH * 0.5 + 2;
+        g.add(cap);
+
+        // Glowing cyan perimeter ring framing the Cloud City rim.
+        const rim = new THREE.Mesh(archCylGeo(24), rimGlowMat);
+        rim.scale.set(rTop * 1.015, 7, rTop * 1.015);
+        rim.position.y = -capH * 0.65;
+        g.add(rim);
+
+        // Multi-tiered tapered Cloud City underside hull.
+        const tiers = [
+          { r0: 0.99, r1: 0.80, h: 68, mat: hullMat, glow: false },
+          { r0: 0.78, r1: 0.68, h: 24, mat: hullRibMat, glow: true },
+          { r0: 0.66, r1: 0.42, h: 120, mat: hullMat, glow: false },
+          { r0: 0.40, r1: 0.28, h: 36, mat: hullDarkMat, glow: true },
+          { r0: 0.26, r1: 0.11, h: 150, mat: hullMat, glow: false },
+          { r0: 0.10, r1: 0.025, h: 130, mat: hullDarkMat, glow: false },
+        ];
+        let curY = -capH + 2;
+        for (const t of tiers) {
+          const geo = new THREE.CylinderGeometry(rTop * t.r0, rTop * t.r1, t.h, 20);
+          ownGeos.push(geo);
+          const mesh = new THREE.Mesh(geo, t.mat);
+          mesh.position.y = curY - t.h * 0.5;
+          g.add(mesh);
+          if (t.glow) {
+            const band = new THREE.Mesh(archCylGeo(20), rimGlowMat);
+            band.scale.set(rTop * t.r1 * 1.03, 5, rTop * t.r1 * 1.03);
+            band.position.y = curY - t.h + 4;
+            g.add(band);
+          }
+          curY -= t.h;
+        }
+
+        // Bright repulsor core ring at the bottom tip of the spire.
+        const core = new THREE.Mesh(archCylGeo(16), rimGlowMat);
+        core.scale.set(rTop * 0.11, 14, rTop * 0.11);
+        core.position.y = curY + 26;
+        g.add(core);
+
+        // Blue hazy stipple-dithered trail cone extending downward toward the ocean.
+        const trailH = isl.tier === 'metro' ? 680 : 520;
+        const trailGeo = new THREE.CylinderGeometry(rTop * 0.46, rTop * 0.06, trailH, 18, 1, true);
+        ownGeos.push(trailGeo);
+        const trail = new THREE.Mesh(trailGeo, plumeMat);
+        trail.position.y = curY + 120 - trailH * 0.5;
+        g.add(trail);
+
+        // Inner tighter brighter blue core trail for layered depth.
+        const innerGeo = new THREE.CylinderGeometry(rTop * 0.22, rTop * 0.02, trailH * 0.78, 14, 1, true);
+        ownGeos.push(innerGeo);
+        const innerTrail = new THREE.Mesh(innerGeo, plumeMat);
+        innerTrail.position.y = curY + 120 - trailH * 0.39;
+        g.add(innerTrail);
+
+        // Solid hull collision cylinder so jets cannot clip straight through the underside.
+        addArchCol(isl.x, isl.z, rTop * 0.62, isl.y - 260, isl.y, 'a floating city hull');
+        detailGroup.add(g);
+      }
+
+      // Interconnected elevated skybridges linking the central citadel to satellites & neighbors.
+      const pairs = [];
+      for (let i = 1; i < islands.length; i++) {
+        pairs.push([islands[0], islands[i]]);
+        const next = 1 + (i % (islands.length - 1));
+        if (next !== i) pairs.push([islands[i], islands[next]]);
+      }
+      const seenPairs = new Set();
+      for (const [a, b] of pairs) {
+        const key = [islands.indexOf(a), islands.indexOf(b)].sort().join('-');
+        if (seenPairs.has(key)) continue;
+        seenPairs.add(key);
+
+        const pA = new THREE.Vector3(a.x, a.y - 8, a.z);
+        const pB = new THREE.Vector3(b.x, b.y - 8, b.z);
+        const dir = new THREE.Vector3().subVectors(pB, pA);
+        const totalDist = dir.length();
+        if (totalDist < a.rad + b.rad + 100) continue;
+        const unit = dir.clone().divideScalar(totalDist);
+
+        // Trim endpoints to each island's rim deck.
+        const start = pA.clone().addScaledVector(unit, a.rad * 0.96);
+        const end = pB.clone().addScaledVector(unit, -b.rad * 0.96);
+        const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+        const span = start.distanceTo(end);
+
+        const bGrp = new THREE.Group();
+        bGrp.position.copy(mid);
+        bGrp.lookAt(end);
+
+        const deck = new THREE.Mesh(archBoxGeo(), bridgeMat);
+        deck.scale.set(28, 10, span);
+        bGrp.add(deck);
+
+        for (const side of [-1, 1]) {
+          const rail = new THREE.Mesh(archBoxGeo(), bridgeRailMat);
+          rail.scale.set(3, 4, span);
+          rail.position.set(side * 15, 7, 0);
+          bGrp.add(rail);
+        }
+
+        // Mid-span stabilizer pylon with faint blue dithered hover trail on long spans.
+        const pod = new THREE.Mesh(archCylGeo(10), hullRibMat);
+        pod.scale.set(18, 34, 18);
+        pod.position.y = -20;
+        bGrp.add(pod);
+
+        const podTrailGeo = new THREE.CylinderGeometry(16, 3, 140, 10, 1, true);
+        ownGeos.push(podTrailGeo);
+        const podTrail = new THREE.Mesh(podTrailGeo, plumeMat);
+        podTrail.position.y = -98;
+        bGrp.add(podTrail);
+
+        detailGroup.add(bGrp);
+      }
+
+      return islands;
     }
 
     /** Retro-futuristic airport / spaceport with runways, star terminal, control tower & hex pads. */
@@ -5805,6 +6161,10 @@ WorkGames.registerGame('contrail', {
         const free = (x, z, d) => nodes.concat(landmarks).every((n) => Math.hypot(n.x - x, n.z - z) >= d) && villages.every((n) => Math.hypot(n.x - x, n.z - z) >= d);
         villages.push(...Contrail.findSites({ land: heightAt, seed: seed + 900 + villages.length, want, clear: free, tries: low ? 500 : 900 }));
       };
+      if (terrainSpec && terrainSpec.biome === 'cloudcity') {
+        buildFloatingCityIslands(seed, archStyle, skyUniforms.sunDir.value, low);
+        return;
+      }
       // The city of the mission stands where the mission wants it. The others take the best ground on the map, before
       // anything else does.
       if (harbour) villages.push({ ...harbour, tier: 'metro', shape: Contrail.survey(heightAt, harbour.x, harbour.z, 'metro') });
@@ -6811,23 +7171,6 @@ WorkGames.registerGame('contrail', {
     const AIM_SENS = { low: 0.0012, med: 0.002, high: 0.0032 };
     const AIM_PITCH = 1.35; // the aim stays within about 77° of level
     const aim = { yaw: 0, pitch: 0, dir: V(0, 0, 1) };
-    // The left stick of a controller leads the nose: the further it is pushed, the further off the nose the aim is and
-    // the harder the jet turns. Along the other axis the aim stays where it was, so a turn keeps its height.
-    const lean = { x: 0, y: 0 };
-    const LEAN = { x: 0.7, y: 0.6 }; // radians off the nose
-    function aimWithStick(dt) {
-      const ease = Math.min(1, dt * 9);
-      const nose = { yaw: Math.atan2(player.fwd.x, player.fwd.z), pitch: Math.asin(clamp(player.fwd.y, -1, 1)) };
-      const back = prefs.pitch === 'flight' ? 1 : -1;
-      for (const [axis, to] of [['x', pad.x], ['y', pad.y * back]]) {
-        if (!to && !lean[axis]) continue;
-        lean[axis] += (to * LEAN[axis] - lean[axis]) * ease;
-        if (!to && Math.abs(lean[axis]) < 0.01) lean[axis] = 0;
-        if (axis === 'x') aim.yaw = nose.yaw - lean.x;
-        else aim.pitch = clamp(nose.pitch + lean.y, -AIM_PITCH, AIM_PITCH);
-      }
-      setAimDir();
-    }
     function setAimDir() {
       const c = Math.cos(aim.pitch);
       aim.dir.set(Math.sin(aim.yaw) * c, Math.sin(aim.pitch), Math.cos(aim.yaw) * c);
@@ -6986,10 +7329,6 @@ WorkGames.registerGame('contrail', {
         aim.pitch = clamp(aim.pitch - mouse.dy * k, -AIM_PITCH, AIM_PITCH);
         setAimDir();
       }
-      aimWithStick(dt);
-      // The right stick flies by hand: loops and rolls.
-      if (!pitch) pitch = pad.ry * (prefs.pitch === 'flight' ? 1 : -1);
-      if (!roll) roll = pad.rx;
       mouse.dx = mouse.dy = 0;
       const byHand = !!debugStick || pitch !== 0 || roll !== 0;
       if (debugStick) ({ pitch = 0, roll = 0, yaw = 0 } = debugStick);
@@ -10102,9 +10441,6 @@ WorkGames.registerGame('contrail', {
       }
     }
     const keys = kit.keyboard(signal, onKey);
-    const PAD = { stick: 'none', dpad: 'wasd', rt: 'KeyW', lt: 'KeyS', rb: 'KeyJ', lb: 'KeyF', a: 'Space', b: 'KeyR', x: 'KeyT', y: 'KeyC' };
-    const PAD_BASE = { stick: 'menu', right: 'scroll', start: () => showTitle() }; // the contract board and the hangar are a page, not a panel
-    const pad = kit.pad(signal, () => (state === 'base' || state === 'brief' ? PAD_BASE : PAD));
     canvas.addEventListener(
       'pointerdown',
       (e) => {
@@ -10163,7 +10499,7 @@ WorkGames.registerGame('contrail', {
     }
     const prefOptions = () => [
       { id: 'mouse', label: 'Mouse speed', value: prefs.mouse, choices: [{ value: 'low', label: 'Low' }, { value: 'med', label: 'Medium' }, { value: 'high', label: 'High' }] },
-      { id: 'pitch', label: 'Arrow keys, sticks', value: prefs.pitch, choices: [{ value: 'flight', label: '↓ pulls up' }, { value: 'arcade', label: '↑ pulls up' }] },
+      { id: 'pitch', label: 'Arrow keys', value: prefs.pitch, choices: [{ value: 'flight', label: '↓ pulls up' }, { value: 'arcade', label: '↑ pulls up' }] },
       { id: 'sound', label: 'Sound', value: prefs.sound, choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
       { id: 'quality', label: 'Graphics', value: prefs.quality, choices: [{ value: 'high', label: 'High' }, { value: 'low', label: 'Fast' }] },
       { id: 'shake', label: 'Camera shake', value: prefs.shake, choices: [{ value: 'off', label: 'Off' }, { value: 'low', label: 'Low' }, { value: 'full', label: 'Full' }] },
