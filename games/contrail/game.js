@@ -2557,9 +2557,9 @@ WorkGames.registerGame('contrail', {
     // Cohesive biome ↔ terrain matrix: each terrain only rolls biomes that suit its geography.
     // Mediterranean is exclusively paired with Massif (optionally blending down into flatlands).
     const TERRAIN_BIOMES = {
-      islands: { tropical: 3, temperate: 2, arctic: 1 },
+      islands: { tropical: 3, temperate: 2, arctic: 1, cloudcity: 2 },
       basin: { temperate: 3, tropical: 2, autumn: 2, arctic: 1 },
-      coast: { temperate: 3, tropical: 2, autumn: 2, arctic: 1 },
+      coast: { temperate: 3, tropical: 2, autumn: 2, arctic: 1, cloudcity: 1 },
       flatlands: { temperate: 3, autumn: 2, arctic: 1, desert: 1 },
       mountains: { temperate: 3, autumn: 2, arctic: 2, desert: 1 },
       canyon: { desert: 4, autumn: 2 },
